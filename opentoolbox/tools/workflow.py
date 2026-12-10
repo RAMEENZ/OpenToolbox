@@ -1,0 +1,313 @@
+"""Chaîne d'actions : enchaîner plusieurs outils sur les mêmes fichiers (ex. redimensionner → filigrane → compresser)."""
+from __future__ import annotations
+
+import json
+import tempfile
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QComboBox, QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
+    QVBoxLayout, QWidget,
+)
+
+from ..core import (
+    BatchTool, FileList, Job, OptionsForm, RunPanel, Tool, ToolError, error, header, make_output_dir, panel, run_batch,
+)
+from . import REGISTRY, icon_for, register
+
+CAT = "Fichiers"
+PREF_KEY = "workflow/chains"
+
+
+def chain_tools() -> list[BatchTool]:
+    """Outils utilisables comme étape : traitements de fichiers qui produisent des fichiers."""
+    return [t for t in REGISTRY if isinstance(t, BatchTool) and t.writes_output and not t.accept_dirs
+            and not t.modifies_inputs and t.id != "pdf-split-bookmarks"]
+
+
+def load_chains() -> dict[str, list[dict]]:
+    from ..theme import prefs
+
+    try:
+        data = json.loads(prefs().get(PREF_KEY, "{}") or "{}")
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        return {}
+
+
+def save_chains(chains: dict) -> None:
+    from ..theme import prefs
+
+    prefs().set(PREF_KEY, json.dumps(chains, ensure_ascii=False))
+
+
+def accepts(tool: BatchTool, p: Path) -> bool:
+    return not tool.extensions or p.suffix.lower().lstrip(".") in tool.extensions
+
+
+def run_chain(job: Job, steps: list[tuple[BatchTool, dict]], paths: list[Path], final_out: Path) -> list[Path]:
+    current = list(paths)
+    with tempfile.TemporaryDirectory(prefix="otb-chain-") as tmp:
+        for k, (tool, opts) in enumerate(steps, 1):
+            job.check()
+            last = k == len(steps)
+            files = [p for p in current if accepts(tool, p)]
+            skipped = len(current) - len(files)
+            if not files:
+                exts = ", ".join(sorted({p.suffix.lower() or "(sans extension)" for p in current}))
+                raise ToolError(f"étape {k} « {tool.name} » : aucun fichier compatible (les fichiers à ce stade sont : "
+                                f"{exts}). Changez l'ordre des étapes ou ajoutez une conversion.")
+            if skipped:
+                job.log(f"Étape {k} : {skipped} fichier(s) non compatibles ignorés.")
+            if len(files) < tool.min_files:
+                raise ToolError(f"étape {k} « {tool.name} » : il faut au moins {tool.min_files} fichiers.")
+            msg = tool.validate(opts)
+            if msg:
+                raise ToolError(f"étape {k} « {tool.name} » : {msg}")
+            out = final_out if last else Path(tmp) / f"etape{k}"
+            out.mkdir(parents=True, exist_ok=True)
+            job.log(f"— Étape {k}/{len(steps)} : {tool.name} ({len(files)} fichier(s))")
+            results = run_batch(job, tool, files, opts, out)
+            # un outil peut produire un dossier (ex. découpe) : on en prend les fichiers
+            expanded: list[Path] = []
+            for r in results:
+                expanded += sorted(x for x in r.rglob("*") if x.is_file()) if r.is_dir() else [r]
+            if not expanded:
+                raise ToolError(f"étape {k} « {tool.name} » n'a produit aucun fichier.")
+            current = expanded
+    return current
+
+
+class StepItem(QListWidgetItem):
+    def __init__(self, tool: BatchTool, opts: dict):
+        super().__init__()
+        self.tool, self.opts = tool, opts
+        self.refresh_text()
+
+    def refresh_text(self):
+        self.setText(f"{icon_for(self.tool)}  {self.tool.name}")
+        self.setToolTip(self.tool.description)
+
+
+@register
+class Workflow(Tool):
+    id = "workflow"
+    name = "Chaîne d'actions"
+    category = CAT
+    description = ("Enchaîne plusieurs outils sur les mêmes fichiers en une fois (ex. redimensionner → filigrane → "
+                   "compresser) et mémorise vos chaînes pour les réutiliser.")
+    keywords = "chaîne actions enchaîner automatiser macro recette lot plusieurs étapes workflow pipeline"
+
+    def create_widget(self):
+        return WorkflowPage(self)
+
+
+class WorkflowPage(QWidget):
+    def __init__(self, tool):
+        super().__init__()
+        self.tool = tool
+        lay = QVBoxLayout(self)
+        lay.addWidget(header(tool))
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Chaîne :"))
+        self.chain_combo = QComboBox()
+        self.chain_combo.setMinimumWidth(260)
+        self.chain_combo.activated.connect(self.load_selected)
+        top.addWidget(self.chain_combo)
+        for label, fn in (("💾 Enregistrer", self.save_chain), ("Supprimer", self.delete_chain)):
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            top.addWidget(b)
+        top.addStretch()
+        lay.addLayout(top)
+
+        body = QHBoxLayout()
+        self.files = FileList((), False, "Déposez les fichiers à traiter")
+        body.addWidget(self.files, 3)
+        steps_box, sl = panel("Étapes")
+        add_row = QHBoxLayout()
+        self.picker = QComboBox()
+        for t in sorted(chain_tools(), key=lambda t: (t.category, t.name)):
+            self.picker.addItem(f"{icon_for(t)}  {t.name}   — {t.category}", t.id)
+        add = QPushButton("＋ Ajouter")
+        add.clicked.connect(self.add_step)
+        add_row.addWidget(self.picker, 1)
+        add_row.addWidget(add)
+        sl.addLayout(add_row)
+        self.steps = QListWidget()
+        self.steps.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+        self.steps.currentItemChanged.connect(self.show_options)
+        sl.addWidget(self.steps, 1)
+        mv = QHBoxLayout()
+        for label, fn in (("↑", lambda: self.move(-1)), ("↓", lambda: self.move(1)), ("Retirer", self.remove_step)):
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            mv.addWidget(b)
+        mv.addStretch()
+        sl.addLayout(mv)
+        steps_box.setMinimumWidth(300)
+        body.addWidget(steps_box, 2)
+        self.opt_box, self.opt_lay = panel("Réglages de l'étape")
+        self.opt_box.setMinimumWidth(300)
+        self.opt_box.setMaximumWidth(420)
+        self.form: OptionsForm | None = None
+        self.opt_hint = QLabel("Sélectionnez une étape pour régler ses options.")
+        self.opt_hint.setObjectName("Muted")
+        self.opt_hint.setWordWrap(True)
+        self.opt_lay.addWidget(self.opt_hint)
+        self.opt_lay.addStretch()
+        body.addWidget(self.opt_box, 2)
+        lay.addLayout(body, 3)
+        self.panel = RunPanel("Lancer la chaîne", show_log=True)
+        self.panel.run_btn.clicked.connect(self.run)
+        lay.addWidget(self.panel, 2)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.run)
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.steps, activated=self.remove_step,
+                  context=Qt.ShortcutContext.WidgetShortcut)
+        self.refresh_chains()
+
+    # étapes
+    def tool_by_id(self, tid: str) -> BatchTool | None:
+        return next((t for t in chain_tools() if t.id == tid), None)
+
+    def add_step(self, tid: str | None = None, opts: dict | None = None):
+        t = self.tool_by_id(tid or self.picker.currentData())
+        if not t:
+            return
+        if opts is None:
+            opts = OptionsForm(t.options).values() if t.options else {}
+        it = StepItem(t, dict(opts))
+        self.steps.addItem(it)
+        self.steps.setCurrentItem(it)
+
+    def remove_step(self):
+        r = self.steps.currentRow()
+        if r >= 0:
+            self.steps.takeItem(r)
+
+    def move(self, d: int):
+        r = self.steps.currentRow()
+        if r < 0 or not 0 <= r + d < self.steps.count():
+            return
+        it = self.steps.takeItem(r)
+        self.steps.insertItem(r + d, it)
+        self.steps.setCurrentRow(r + d)
+
+    def show_options(self, cur, _prev=None):
+        if self.form is not None:
+            self.form.setParent(None)
+            self.form.deleteLater()
+            self.form = None
+        if not isinstance(cur, StepItem):
+            self.opt_hint.setText("Sélectionnez une étape pour régler ses options.")
+            return
+        if not cur.tool.options:
+            self.opt_hint.setText(f"« {cur.tool.name} » n'a pas de réglage.")
+            return
+        self.opt_hint.setText(cur.tool.description)
+        form = OptionsForm(cur.tool.options)
+        form.form.setRowWrapPolicy(form.form.RowWrapPolicy.WrapLongRows)  # libellés lisibles dans un panneau étroit
+        for k, v in cur.opts.items():
+            if k in form.rows:
+                form.set_value(k, v)
+        form.changed.connect(lambda: cur.opts.update(form.values()))
+        cur.opts.update(form.values())
+        self.opt_lay.insertWidget(1, form)
+        self.form = form
+
+    def current_steps(self) -> list[tuple[BatchTool, dict]]:
+        res = []
+        for i in range(self.steps.count()):
+            it = self.steps.item(i)
+            if isinstance(it, StepItem):
+                res.append((it.tool, dict(it.opts)))
+        return res
+
+    # chaînes enregistrées
+    def refresh_chains(self, select: str | None = None):
+        self.chain_combo.clear()
+        self.chain_combo.addItem("(nouvelle chaîne)", None)
+        examples = {
+            "Photos pour le web": [("img-resize", {"mode": "long", "size": 1600}), ("img-metadata", {}),
+                                   ("img-compress", {})],
+            "Scans vers PDF léger": [("images-to-pdf", {}), ("pdf-ocr", {}), ("pdf-compress", {})],
+        }
+        chains = load_chains()
+        if not chains:  # exemples proposés au premier lancement
+            chains = {k: [{"tool": t, "opts": o} for t, o in v] for k, v in examples.items()
+                      if all(self.tool_by_id(t) for t, _ in v)}
+            save_chains(chains)
+        for name in sorted(chains):
+            self.chain_combo.addItem(name, name)
+        if select:
+            i = self.chain_combo.findData(select)
+            if i >= 0:
+                self.chain_combo.setCurrentIndex(i)
+
+    def load_selected(self):
+        name = self.chain_combo.currentData()
+        self.steps.clear()
+        if not name:
+            return
+        for step in load_chains().get(name, []):
+            t = self.tool_by_id(step.get("tool", ""))
+            if t is None:
+                continue
+            base = OptionsForm(t.options).values() if t.options else {}
+            base.update(step.get("opts") or {})
+            self.add_step(t.id, base)
+        if self.steps.count():
+            self.steps.setCurrentRow(0)
+
+    def save_chain(self):
+        steps = self.current_steps()
+        if not steps:
+            error(self, "Ajoutez au moins une étape.")
+            return
+        cur = self.chain_combo.currentData() or ""
+        name, ok = QInputDialog.getText(self, self.tool.name, "Nom de la chaîne :", text=cur)
+        if not ok or not name.strip():
+            return
+        chains = load_chains()
+        chains[name.strip()] = [{"tool": t.id, "opts": {k: v for k, v in o.items()
+                                                        if not any(x.key == k and x.kind == "password"
+                                                                   for x in t.options)}}
+                                for t, o in steps]
+        save_chains(chains)
+        self.refresh_chains(name.strip())
+
+    def delete_chain(self):
+        name = self.chain_combo.currentData()
+        if not name:
+            return
+        if QMessageBox.question(self, self.tool.name, f"Supprimer la chaîne « {name} » ?") != \
+                QMessageBox.StandardButton.Yes:
+            return
+        chains = load_chains()
+        chains.pop(name, None)
+        save_chains(chains)
+        self.refresh_chains()
+        self.steps.clear()
+
+    # exécution
+    def run(self):
+        if self.panel.job and self.panel.job.isRunning():
+            return
+        paths = self.files.paths()
+        steps = self.current_steps()
+        if not paths:
+            error(self, "Ajoutez des fichiers.")
+            return
+        if not steps:
+            error(self, "Ajoutez au moins une étape.")
+            return
+        first = steps[0][0]
+        if not any(accepts(first, p) for p in paths):
+            error(self, f"La première étape (« {first.name} ») n'accepte aucun des fichiers ajoutés.")
+            return
+        label = self.chain_combo.currentData() or "Chaîne d'actions"
+        out = make_output_dir(label if label.startswith("Chaîne") else f"Chaîne - {label}")
+        self.panel.log(f"Dossier de résultats : {out}")
+        self.panel.start(lambda job: run_chain(job, steps, paths, out), out)

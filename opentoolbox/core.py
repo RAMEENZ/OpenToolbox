@@ -971,6 +971,8 @@ class BatchTool(Tool):
     run_label = "Lancer"
     writes_output = True
     drop_text = "Glissez-déposez vos fichiers ici"
+    # options qui modifient ou suppriment les fichiers d'origine (désactivées par défaut via MCP)
+    modifies_inputs: tuple[str, ...] = ()
 
     def process(self, job: Job, path: Path, opts: dict, out: Path):  # -> Path | list[Path] | None
         raise NotImplementedError
@@ -1064,61 +1066,68 @@ class BatchPage(QWidget):
             out = make_output_dir(self.tool.name)
         tool = self.tool
 
-        def target(p: Path) -> Path | None:
-            if not tool.writes_output:
-                return None
-            return p.parent if beside else out
-
         def work(job: Job):
-            results: list[Path] = []
-            failures = 0
-            for comp in install:
-                job.log(f"Installation de {comp.name} ({comp.size}), une seule fois…")
-                comp.installer(job)
-                job.log(f"✔ {comp.name} installé.")
-                job.fraction(0)
-            if tool.combine:
-                t = target(paths[0])
-                before = _snapshot(t)
-                try:
-                    r = tool.process_all(job, paths, opts, t)
-                except BaseException:
-                    _remove_new(t, before, job)
-                    raise
-                results += _as_list(r)
-            else:
-                for i, p in enumerate(paths):
-                    job.check()
-                    job.segment(i, len(paths))
-                    t = target(p)
-                    before = _snapshot(t)
-                    try:
-                        r = tool.process(job, p, opts, t)
-                        results += _as_list(r)
-                    except (Cancelled, KeyboardInterrupt):
-                        _remove_new(t, before, job)
-                        raise
-                    except ToolError as e:
-                        _remove_new(t, before, job)
-                        failures += 1
-                        job.log(f"✖ {p.name} : {e}")
-                    except Exception as e:  # noqa: BLE001
-                        _remove_new(t, before, job)
-                        failures += 1
-                        job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
-            for r in results:
-                size = f" ({human_size(r.stat().st_size)})" if r.is_file() else ""
-                job.log(f"→ {r}{size}")
-            if failures:
-                job.log(f"{failures} fichier(s) en échec.")
-                if not results:
-                    raise ToolError(f"Aucun fichier traité ({failures} échec{'s' if failures > 1 else ''}) — "
-                                    "voir les détails.")
-            return results
+            return run_batch(job, tool, paths, opts, out, beside, install)
 
         if out:
             self.panel.log(f"Dossier de résultats : {out}")
         self.panel.start(work, out)
+
+
+def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Path | None, beside: bool = False,
+              install: list | None = None) -> list[Path]:
+    """Traite paths avec tool (fichier par fichier ou d'un coup) ; utilisé par l'interface et le serveur MCP."""
+
+    def target(p: Path) -> Path | None:
+        if not tool.writes_output:
+            return None
+        return p.parent if beside else out
+
+    results: list[Path] = []
+    failures = 0
+    for comp in install or []:
+        job.log(f"Installation de {comp.name} ({comp.size}), une seule fois…")
+        comp.installer(job)
+        job.log(f"✔ {comp.name} installé.")
+        job.fraction(0)
+    if tool.combine:
+        t = target(paths[0])
+        before = _snapshot(t)
+        try:
+            r = tool.process_all(job, paths, opts, t)
+        except BaseException:
+            _remove_new(t, before, job)
+            raise
+        results += _as_list(r)
+    else:
+        for i, p in enumerate(paths):
+            job.check()
+            job.segment(i, len(paths))
+            t = target(p)
+            before = _snapshot(t)
+            try:
+                r = tool.process(job, p, opts, t)
+                results += _as_list(r)
+            except (Cancelled, KeyboardInterrupt):
+                _remove_new(t, before, job)
+                raise
+            except ToolError as e:
+                _remove_new(t, before, job)
+                failures += 1
+                job.log(f"✖ {p.name} : {e}")
+            except Exception as e:  # noqa: BLE001
+                _remove_new(t, before, job)
+                failures += 1
+                job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
+    for r in results:
+        size = f" ({human_size(r.stat().st_size)})" if r.is_file() else ""
+        job.log(f"→ {r}{size}")
+    if failures:
+        job.log(f"{failures} fichier(s) en échec.")
+        if not results:
+            raise ToolError(f"Aucun fichier traité ({failures} échec{'s' if failures > 1 else ''}) — "
+                            "voir les détails.")
+    return results
 
 
 def _snapshot(d: Path | None) -> set[Path] | None:

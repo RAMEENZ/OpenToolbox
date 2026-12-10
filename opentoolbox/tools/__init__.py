@@ -70,6 +70,13 @@ ICONS = {
     "processes": "⚙️", "speaker-test": "🔈", "mic-test": "🎙️", "webcam": "📷", "keyboard-test": "⌨️",
     "calculator": "🧮", "everyday-calc": "💶", "loan": "🏦", "timezones": "🕐", "timer": "⏱️", "notes": "🗒️",
     "aspect-ratio": "📐", "barcode": "▮",
+    # v1.5
+    "income-tax": "🏛️", "mileage": "🚗", "paid-leave": "🏖️", "severance": "📤", "rent-review": "🏠", "bmi": "⚖️",
+    "recipe": "🍲",
+    "pdf-redact": "⬛", "pdf-to-excel": "📊", "pdf-split-bookmarks": "🔖", "pdf-bookmarks": "🔖", "pdf-form": "📋",
+    "id-photo": "🪪", "img-blur": "🫣",
+    "screen-record": "⏺️", "dictaphone": "🎙️", "video-timelapse": "⏩",
+    "secure-delete": "🔥", "epub": "📚", "startup": "🚀", "workflow": "⛓️",
 }
 
 CATEGORY_ICON = dict(CATEGORIES)
@@ -85,9 +92,11 @@ def register(cls):
 
 
 def load_all() -> list[Tool]:
-    if not REGISTRY:
-        from . import (  # noqa: F401
-            pdf, pdf_extra, images, images_extra, ocr, media, media_extra, documents, documents_extra, text,
-            text_extra, devtools, files, files_extra, system, system_extra, utilities, utilities_extra,
-        )
+    # les imports enregistrent les outils une seule fois, même si un module a déjà été importé ailleurs
+    from . import (  # noqa: F401
+        pdf, pdf_extra, images, images_extra, ocr, media, media_extra, documents, documents_extra, text,
+        text_extra, devtools, files, files_extra, system, system_extra, utilities, utilities_extra,
+        utilities_fr, pdf_more, images_more, media_more, files_more, documents_more, system_more,
+        workflow,  # en dernier : propose les outils déjà enregistrés
+    )
     return REGISTRY

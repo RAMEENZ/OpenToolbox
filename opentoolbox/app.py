@@ -799,6 +799,9 @@ class MainWindow(QMainWindow):
         a = QAction("Composants…", self)
         a.triggered.connect(self.show_deps)
         h.addAction(a)
+        a = QAction("Connecter à une IA (MCP)…", self)
+        a.triggered.connect(self.show_mcp)
+        h.addAction(a)
         a = QAction(f"À propos d'{APP_NAME}", self)
         a.triggered.connect(lambda: QMessageBox.about(
             self, APP_NAME,
@@ -806,6 +809,11 @@ class MainWindow(QMainWindow):
             f"{len(self.tools)} outils, tout est traité localement.</p>"
             "<p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p>"))
         h.addAction(a)
+
+    def show_mcp(self):
+        from .mcp_dialog import McpDialog
+
+        McpDialog(self).exec()
 
     def open_files(self):
         files, _ = QFileDialog.getOpenFileNames(self, "Ouvrir des fichiers")
@@ -956,6 +964,10 @@ def install_translations(app: QApplication) -> None:
 
 
 def main() -> int:
+    if "--mcp" in sys.argv[1:]:  # serveur MCP pour les assistants IA (stdio, sans fenêtre)
+        from .mcp_server import serve
+
+        return serve()
     if sys.platform == "win32":
         try:
             import ctypes

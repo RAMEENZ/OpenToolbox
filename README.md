@@ -14,7 +14,7 @@
 
 <p align="center">
 Fusionner des PDF, compresser des vidéos, convertir des images, créer une facture, lire le texte d'un scan,<br>
-calculer un prêt… <b>180 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
+calculer un prêt… <b>200 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ calculer un prêt… <b>180 outils</b> réunis dans une seule application, sans 
 |---|---|
 | 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
 | 📦 **Rien à installer** | FFmpeg, 7-Zip et la reconnaissance de texte (OCR) sont inclus. LibreOffice, facultatif, s'installe en un clic depuis l'application. |
-| 🧰 **180 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
+| 🧰 **200 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
 | 🌓 **Clair ou sombre** | Suit le thème de votre système, ou choisissez-le. |
@@ -52,27 +52,27 @@ calculer un prêt… <b>180 outils</b> réunis dans une seule application, sans 
 ## 🧰 Les outils
 
 <details>
-<summary><b>📄 PDF</b> — 29 outils</summary>
+<summary><b>📄 PDF</b> — 34 outils</summary>
 
-fusionner, découper, extraire/réordonner, supprimer des pages, inverser, pivoter, compresser, protéger (AES-256), retirer le mot de passe, PDF ↔ images, extraire le texte, métadonnées (supprimer / modifier titre et auteur), informations, numéroter les pages, filigrane, OCR, plusieurs pages par feuille, livret à plier, uniformiser le format (A4…), signer avec une image, extraire les images, rogner les marges, pages blanches (supprimer / insérer), noir et blanc, aplatir, réparer, comparer deux versions
-
-</details>
-<details>
-<summary><b>🖼️ Images</b> — 23 outils</summary>
-
-convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web
+fusionner, découper, extraire/réordonner, supprimer des pages, inverser, pivoter, compresser, protéger (AES-256), retirer le mot de passe, PDF ↔ images, extraire le texte, métadonnées (supprimer / modifier titre et auteur), informations, numéroter les pages, filigrane, OCR, plusieurs pages par feuille, livret à plier, uniformiser le format (A4…), signer avec une image, extraire les images, rogner les marges, pages blanches (supprimer / insérer), noir et blanc, aplatir, réparer, comparer deux versions, **caviarder** (IBAN, e-mails, noms…), **remplir un formulaire** (et en série depuis un CSV), **signets** (créer, modifier, découper par chapitre), **tableaux vers Excel**
 
 </details>
 <details>
-<summary><b>🎬 Vidéo et audio</b> — 36 outils</summary>
+<summary><b>🖼️ Images</b> — 25 outils</summary>
 
-convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations
+convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web, **photo d'identité** (35 × 45, passeport, visa ; planche 10 × 15), **flouter / masquer des zones**
 
 </details>
 <details>
-<summary><b>📝 Documents</b> — 10 outils</summary>
+<summary><b>🎬 Vidéo et audio</b> — 39 outils</summary>
 
-Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF)
+convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations, **enregistreur d'écran**, **dictaphone**, **timelapse**
+
+</details>
+<details>
+<summary><b>📝 Documents</b> — 11 outils</summary>
+
+Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF), **livre numérique EPUB** (Markdown, texte, HTML)
 
 </details>
 <details>
@@ -82,21 +82,21 @@ JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots,
 
 </details>
 <details>
-<summary><b>🗂️ Fichiers</b> — 16 outils</summary>
+<summary><b>🗂️ Fichiers</b> — 18 outils</summary>
 
-renommage par lot, doublons, ZIP, extraction d'archives, ranger un dossier, espace disque, chiffrement (AES-256-GCM), découper/recoller, comparer deux dossiers, dossiers vides, exporter l'arborescence, identifier le vrai type d'un fichier, classer des photos par date (EXIF), réparer l'encodage (accents cassés), rechercher/remplacer dans des fichiers, fusionner des fichiers texte/CSV
-
-</details>
-<details>
-<summary><b>🖥️ Système</b> — 13 outils</summary>
-
-rester éveillé, pixels morts / nettoyage du clavier, vitesse du disque, vitesse Internet, informations système, presse-papiers, synthèse vocale, outils réseau, gestionnaire de processus et ports ouverts, test des haut-parleurs / générateur de son, test du micro, test de la webcam, test du clavier
+renommage par lot, doublons, ZIP, extraction d'archives, ranger un dossier, espace disque, chiffrement (AES-256-GCM), découper/recoller, comparer deux dossiers, dossiers vides, exporter l'arborescence, identifier le vrai type d'un fichier, classer des photos par date (EXIF), réparer l'encodage (accents cassés), rechercher/remplacer dans des fichiers, fusionner des fichiers texte/CSV, **effacement sécurisé**, **chaîne d'actions** (enchaîner plusieurs outils, chaînes mémorisées)
 
 </details>
 <details>
-<summary><b>🧰 Utilitaires</b> — 9 outils</summary>
+<summary><b>🖥️ Système</b> — 14 outils</summary>
 
-convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution
+rester éveillé, pixels morts / nettoyage du clavier, vitesse du disque, vitesse Internet, informations système, presse-papiers, synthèse vocale, outils réseau, gestionnaire de processus et ports ouverts, test des haut-parleurs / générateur de son, test du micro, test de la webcam, test du clavier, **programmes au démarrage**
+
+</details>
+<details>
+<summary><b>🧰 Utilitaires</b> — 16 outils</summary>
+
+convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution, **impôt sur le revenu** (barème 2026), **frais kilométriques**, **congés payés**, **indemnité de licenciement / rupture conventionnelle**, **révision de loyer (IRL)**, **IMC et calories**, **recette : ajuster les quantités**
 
 </details>
 
@@ -138,6 +138,32 @@ sont pas déjà installés sur le système.
 - Résultats dans un **dossier daté** ou **à côté des fichiers d'origine** (Préférences, Ctrl+,).
 - **Icône dans la zone de notification** : favoris, « Rester éveillé » en un clic, fonctionnement en arrière-plan.
 
+## 🤖 Utiliser OpenToolbox depuis une IA (MCP)
+
+OpenToolbox est aussi un **serveur [MCP](https://modelcontextprotocol.io)** : un assistant IA (Claude Code,
+Claude Desktop, Cursor, LM Studio…) peut utiliser ses outils pour fusionner des PDF, convertir des vidéos, extraire
+du texte, redimensionner des images… **directement sur votre ordinateur**. Rien n'est envoyé par OpenToolbox, et les
+fichiers d'origine ne sont pas modifiés : les résultats sont écrits dans de nouveaux fichiers.
+
+Ouvrez **Aide › Connecter à une IA (MCP)…** : la commande à copier y est prête. Par exemple, pour Claude Code :
+
+```bash
+claude mcp add --scope user opentoolbox -- /chemin/vers/OpenToolbox --mcp
+```
+
+Pour les autres clients, ajoutez à leur configuration :
+
+```json
+{ "mcpServers": { "opentoolbox": { "command": "/chemin/vers/OpenToolbox", "args": ["--mcp"] } } }
+```
+
+- **Environ 160 outils exposés** : tous les outils de traitement de fichiers, de texte et les générateurs. Les pages
+  interactives (tests du matériel, minuteurs…) ne le sont pas.
+- **Mode compact** (`--mcp --compact`) : seulement 3 outils (`find_tools`, `get_tool_schema`, `run_tool`), pour les
+  clients qui chargent la liste complète des outils dans leur contexte.
+- **Vous gardez la main** : choix des catégories accessibles, et options qui modifient les fichiers d'origine
+  désactivées par défaut.
+
 ## 🛠️ Pour les développeurs
 
 ### Lancer depuis les sources
@@ -166,6 +192,10 @@ Chaque outil est une classe enregistrée avec `@register` dans `opentoolbox/tool
 - `TransformTool` : texte en entrée, résultat mis à jour en direct (`transform()`).
 - `GeneratorTool` : options puis `generate()`.
 - `Tool` : page entièrement personnalisée (`create_widget()`).
+
+Les outils `BatchTool`, `TransformTool` et `GeneratorTool` sont **exposés automatiquement au serveur MCP**
+(`opentoolbox/mcp_server.py`) : leurs `Opt` deviennent le schéma JSON des paramètres. Si une option modifie ou
+supprime les fichiers d'origine, déclarez-la dans `modifies_inputs` ; `mcp_exclude = True` retire un outil du serveur.
 
 Les contributions sont les bienvenues : ouvrez une *issue* pour proposer un outil ou signaler un problème.
 

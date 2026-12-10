@@ -105,6 +105,7 @@ class CompareFolders(BatchTool):
 @register
 class EmptyFolders(BatchTool):
     id = "empty-folders"
+    modifies_inputs = ("delete",)
     name = "Supprimer les dossiers vides"
     category = CAT
     description = "Trouve les dossiers vides (ou ne contenant que des fichiers système comme .DS_Store, Thumbs.db) et les met à la corbeille."
@@ -302,6 +303,7 @@ def identify(p: Path) -> tuple[str, str]:
 @register
 class FileType(BatchTool):
     id = "file-type"
+    modifies_inputs = ("fix",)
     name = "Identifier le vrai type d'un fichier"
     category = CAT
     description = "Lit la signature interne des fichiers pour reconnaître leur vrai format, même sans extension ou avec une mauvaise extension, et peut la corriger."
@@ -362,6 +364,7 @@ def taken_at(p: Path) -> tuple[dt.datetime, str]:
 @register
 class PhotosByDate(BatchTool):
     id = "photos-by-date"
+    modifies_inputs = ("move",)
     name = "Classer des photos par date"
     category = CAT
     description = "Renomme photos et vidéos d'après leur date de prise de vue (EXIF) et/ou les range par année et mois."
