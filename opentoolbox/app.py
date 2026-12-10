@@ -592,6 +592,14 @@ class MainWindow(QMainWindow):
         brand_row.addWidget(logo)
         brand_row.addWidget(brand, 1)
         sl.addLayout(brand_row)
+        self.update_btn = QPushButton()  # « nouvelle version disponible » (masqué sinon)
+        self.update_btn.setObjectName("UpdateButton")
+        self.update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_btn.setToolTip("Voir les nouveautés et installer la mise à jour")
+        self.update_btn.hide()
+        self._update_release = None
+        self.update_btn.clicked.connect(lambda: self.show_updates(self._update_release))
+        sl.addWidget(self.update_btn)
         self.home_btn = QPushButton("🏠   Accueil")
         self.home_btn.setObjectName("NavButton")
         self.home_btn.setCheckable(True)
@@ -848,6 +856,9 @@ class MainWindow(QMainWindow):
         a = QAction("Connecter à une IA (MCP)…", self)
         a.triggered.connect(self.show_mcp)
         h.addAction(a)
+        a = QAction("Mises à jour…", self)
+        a.triggered.connect(lambda: self.show_updates())
+        h.addAction(a)
         a = QAction(f"À propos d'{APP_NAME}", self)
         a.triggered.connect(lambda: QMessageBox.about(
             self, APP_NAME,
@@ -855,6 +866,35 @@ class MainWindow(QMainWindow):
             f"{len(self.tools)} outils, tout est traité localement.</p>"
             "<p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p>"))
         h.addAction(a)
+
+    # ------------------------------------------------------------------ mises à jour
+
+    def startup_updates(self):
+        from . import updater
+        from .update_dialog import AutoChecker, ask_consent
+
+        try:
+            updater.cleanup_old()
+        except OSError:
+            pass
+        ask_consent(self)
+        stage = updater.pending_stage()
+        if stage is not None:
+            self.show_update_button(f"⬆️  Installer la version {stage.name.rsplit('-', 1)[-1]}", None)
+            return
+        self._checker = AutoChecker(self)
+        self._checker.found.connect(lambda rel: self.show_update_button(f"⬆️  Version {rel.version} disponible", rel))
+        self._checker.maybe_check()
+
+    def show_update_button(self, text, release):
+        self._update_release = release
+        self.update_btn.setText(text)
+        self.update_btn.show()
+
+    def show_updates(self, release=None):
+        from .update_dialog import UpdateDialog
+
+        UpdateDialog(self, release).exec()
 
     def show_mcp(self):
         from .mcp_dialog import McpDialog
@@ -994,6 +1034,16 @@ class MainWindow(QMainWindow):
         from .tools.system import INHIBITOR
 
         INHIBITOR.stop()
+        if not getattr(self, "update_launched", False):
+            # une mise à jour téléchargée (« plus tard ») s'installe à la fermeture, sans relancer
+            from . import updater
+
+            stage = updater.pending_stage()
+            if stage is not None and updater.can_self_update() is None:
+                try:
+                    updater.launch_installer(stage, relaunch=False)
+                except OSError:
+                    pass
         super().closeEvent(e)
         QApplication.quit()
 
@@ -1033,6 +1083,7 @@ def main() -> int:
     apply_theme(app)
     w = MainWindow()
     w.show()
+    QTimer.singleShot(2500, w.startup_updates)
     # fichiers passés en argument (« Ouvrir avec ») : proposer les outils compatibles
     args = [Path(a) for a in sys.argv[1:] if Path(a).exists()]
     if args:

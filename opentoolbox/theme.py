@@ -59,6 +59,8 @@ QToolTip {{ background: {t['surface']}; color: {t['text']}; border: 1px solid {t
 #NavButton {{ text-align: left; padding: 8px 10px; border: none; border-radius: 8px; background: transparent; font-weight: 600; }}
 #NavButton:hover {{ background: {tint(t['accent'], 0.10)}; }}
 #NavButton:checked {{ background: {t['accent_soft']}; color: {t['accent']}; }}
+#UpdateButton {{ background: {t['accent']}; color: {t['accent_text']}; border: none; border-radius: 6px; padding: 7px 10px; text-align: left; font-weight: 600; }}
+#UpdateButton:hover {{ background: {t['accent_hover']}; }}
 
 /* --- champs --- */
 QLineEdit, QPlainTextEdit, QTextEdit, QTextBrowser, QSpinBox, QDoubleSpinBox, QComboBox {{

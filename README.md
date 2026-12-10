@@ -116,6 +116,16 @@ convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidie
 
 Construit sur Ubuntu 22.04 : fonctionne sur la plupart des distributions récentes en 64 bits (x86_64).
 
+### Mises à jour
+Plus besoin de retourner sur GitHub : **Aide › Mises à jour…** télécharge la nouvelle version, vérifie son
+empreinte SHA-256, puis la met en place en quelques secondes au redémarrage (ou à la fermeture, si vous préférez
+attendre). Réglages, favoris, composants et modèles d'IA sont conservés ; en cas de problème, l'ancienne version
+est remise en place.
+
+Au premier lancement, OpenToolbox vous demande s'il peut vérifier lui-même, une fois par jour, qu'une nouvelle
+version existe : seule la liste des versions publiées sur GitHub est consultée, rien n'est envoyé ni installé sans
+votre accord. Piloté par une IA (MCP), il ne vérifie jamais rien.
+
 ## 🧩 Composants
 
 | Composant | Sert à | Dans les versions téléchargées |
