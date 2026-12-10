@@ -30,7 +30,7 @@ calculer un prêt… <b>240 outils</b> réunis dans une seule application, sans 
 | | |
 |---|---|
 | 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
-| 📦 **Rien à installer** | FFmpeg, 7-Zip et la reconnaissance de texte (OCR) sont inclus. LibreOffice, facultatif, s'installe en un clic depuis l'application. |
+| 📦 **Rien à installer** | FFmpeg, 7-Zip, l'OCR (28 langues), LibreOffice et les modèles d'IA sont inclus : un seul téléchargement, tout fonctionne hors ligne. |
 | 🧰 **240 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
@@ -126,18 +126,30 @@ Au premier lancement, OpenToolbox vous demande s'il peut vérifier lui-même, un
 version existe : seule la liste des versions publiées sur GitHub est consultée, rien n'est envoyé ni installé sans
 votre accord. Piloté par une IA (MCP), il ne vérifie jamais rien.
 
-## 🧩 Composants
+## 🧩 Tout est inclus
 
-| Composant | Sert à | Dans les versions téléchargées |
+Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors ligne** dès le premier lancement.
+
+| Composant | Sert à | Dans la version téléchargée |
 |---|---|---|
 | FFmpeg | vidéo et audio | ✅ inclus |
 | 7-Zip | archives 7Z, RAR, ZIP protégés | ✅ inclus |
-| Tesseract (OCR) | lire le texte des scans et images | ✅ inclus (français et anglais ; les autres langues se téléchargent automatiquement, 1 à 15 Mo) |
-| LibreOffice | Office ↔ PDF fidèle (PowerPoint, ODT, ancien .doc…) | ➕ un clic dans **Aide › Composants** (≈ 300 Mo, sans droits administrateur). Word, Excel, CSV et Markdown se convertissent déjà sans lui. |
-| Modèles d'IA | transcription (Whisper), détourage, agrandissement (Real-ESRGAN), traduction (Argos), gomme magique (LaMa), colorisation (DDColor), séparation voix/musique (MDX-Net), résumé (Qwen2.5) | ➕ téléchargés à la première utilisation, après votre accord (2 Mo à 1,6 Go selon le modèle), puis utilisés **hors ligne**. Gérés (et supprimables) dans **Aide › Composants**. |
+| Tesseract (OCR) | lire le texte des scans et images | ✅ inclus, 28 langues |
+| LibreOffice | Word, Excel, PowerPoint, OpenDocument ↔ PDF | ✅ inclus |
+| Microsoft Office | les mêmes conversions, au rendu le plus fidèle | 🔎 **détecté automatiquement** sous Windows : s'il est installé, Word, Excel et PowerPoint sont utilisés en priorité (macros désactivées, fichiers ouverts en lecture seule) |
+| Modèles d'IA | transcription (Whisper), détourage, agrandissement, gomme magique, colorisation, séparation voix/musique, résumé (Qwen2.5), traduction français ↔ anglais | ✅ inclus (un modèle par outil) |
+| Modèles plus gros | transcription précise, résumé 1,5B, traduction espagnol, allemand, italien, portugais, néerlandais | ➕ facultatifs : **Aide › Composants**, seulement à votre demande |
 
-Lancé depuis les sources, OpenToolbox télécharge lui-même FFmpeg et 7-Zip à la première utilisation s'ils ne
-sont pas déjà installés sur le système.
+### 🔒 Sécurité et confidentialité
+
+- **Traitement 100 % local** : vos fichiers ne quittent jamais l'ordinateur. Aucune télémétrie, aucun compte.
+- Les seules connexions sont celles que vous demandez : outils réseau (test de débit, téléchargement de vidéo,
+  vérification de site), vérification des mises à jour (avec votre accord) et modèles facultatifs.
+- **Chaque fichier téléchargé est vérifié** par son empreinte SHA-256, à une adresse figée : un fichier modifié
+  ou inattendu est refusé et supprimé. Les mises à jour sans empreinte publiée sont refusées.
+- Documents Office convertis **sans exécuter leurs macros** ; archives extraites sans pouvoir écrire hors du
+  dossier choisi.
+- Piloté par une IA (MCP), OpenToolbox n'accède **jamais** au réseau : adresses web et partages réseau refusés.
 
 ## 🎯 Ergonomie
 

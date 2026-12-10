@@ -1,0 +1,143 @@
+"""Test de fumée : chaque outil est lancé avec ses réglages par défaut sur des fichiers d'essai générés.
+
+    python tests/smoke_test.py            (tous les outils)
+    python tests/smoke_test.py pdf-merge  (un seul)
+
+Échoue (code 1) si un outil lève une exception inattendue. Les refus explicites (ToolError : « aucune image dans ce
+PDF », « réglage requis »…) sont normaux. Les outils dont un composant ou un modèle manque sont ignorés.
+Lancé par GitHub Actions sous Linux et Windows.
+"""
+from __future__ import annotations
+
+import shutil
+import sys
+import tempfile
+import traceback
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from opentoolbox.core import headless_qt_env, headless_qt_fonts  # noqa: E402
+
+headless_qt_env()
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+app = QApplication([])
+headless_qt_fonts()
+
+from opentoolbox import core  # noqa: E402
+from opentoolbox.components import get_component  # noqa: E402
+from opentoolbox.core import BatchTool, Job, ToolError, run_batch  # noqa: E402
+from opentoolbox.mcp_server import opt_default  # noqa: E402
+from opentoolbox.tools import load_all  # noqa: E402
+from opentoolbox.tools.text import GeneratorTool, TransformTool  # noqa: E402
+
+SAMPLE = "Bonjour le monde ! Texte d'essai avec accents : é à ç ; lien https://exemple.fr?utm_source=x.\nLigne 2 : 42."
+
+
+def make_fixtures(d: Path) -> list[Path]:
+    from docx import Document
+    from openpyxl import Workbook
+    from PIL import Image, ImageDraw
+    from PySide6.QtGui import QPageSize, QPdfWriter, QTextDocument
+
+    doc = QTextDocument()
+    doc.setHtml("<h1>Facture n° 12</h1><p>Total : 1 250,00 € — échéance le 31/12/2026.</p>"
+                "<p style='page-break-after:always'>Texte é à ç.</p><h2>Annexe</h2><p>Deuxième page.</p>")
+    w = QPdfWriter(str(d / "document.pdf"))
+    w.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+    doc.print_(w)
+    del w
+    im = Image.new("RGB", (900, 600), (120, 170, 230))
+    dr = ImageDraw.Draw(im)
+    dr.rectangle((0, 350, 900, 600), fill=(40, 90, 150))
+    dr.ellipse((300, 150, 500, 350), fill=(230, 200, 60))
+    im.save(d / "photo.jpg", quality=90)
+    im.save(d / "image.png")
+    dx = Document()
+    dx.add_heading("Contrat", 0)
+    dx.add_paragraph("Le loyer mensuel est de 850 euros.")
+    dx.save(d / "contrat.docx")
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Nom", "Âge", "Ville"])
+    ws.append(["Alice", 30, "Paris"])
+    wb.save(d / "tableau.xlsx")
+    (d / "donnees.csv").write_text("nom;age\nAlice;30\nÉmile;41\n", encoding="utf-8")
+    (d / "notes.txt").write_text(("Bonjour le monde. Accents : é à ç.\n" * 40), encoding="utf-8")
+    (d / "notes.md").write_text("# Titre\n\nTexte **gras**.\n\n- un\n- deux\n", encoding="utf-8")
+    (d / "page.html").write_text("<html><head><title>Article</title></head><body><nav>menu</nav><article><p>"
+                                 + "Contenu principal de l'article. " * 30 + "</p></article></body></html>",
+                                 encoding="utf-8")
+    (d / "sous-titres.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nBonjour.\n", encoding="utf-8")
+    (d / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                                '<circle cx="5" cy="5" r="4" fill="#4f46e5"/></svg>', encoding="utf-8")
+    with zipfile.ZipFile(d / "archive.zip", "w") as z:
+        z.writestr("a.txt", "a")
+    ff = core.find_exe("ffmpeg")
+    if ff:
+        import subprocess
+
+        subprocess.run([ff, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:d=4", "-f", "lavfi",
+                        "-i", "sine=f=440:d=4", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(d / "video.mp4")],
+                       check=True)
+        subprocess.run([ff, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=f=330:d=4", str(d / "son.wav")],
+                       check=True)
+    return sorted(p for p in d.iterdir() if p.is_file())
+
+
+def main() -> int:
+    only = set(sys.argv[1:])
+    base = Path(tempfile.mkdtemp(prefix="otb-smoke-"))
+    (base / "entrees").mkdir()
+    fixtures = make_fixtures(base / "entrees")
+    failures, counts = [], {"ok": 0, "refus": 0, "ignoré": 0}
+    for t in load_all():
+        if only and t.id not in only:
+            continue
+        o = {x.key: opt_default(x) for x in getattr(t, "options", [])}
+        try:
+            if isinstance(t, GeneratorTool):
+                t.generate(o)
+            elif isinstance(t, TransformTool):
+                t.transform(SAMPLE, o)
+            elif isinstance(t, BatchTool):
+                exts = tuple(e.lower() for e in t.extensions)
+                cands = [p for p in fixtures if not exts or p.suffix.lower().lstrip(".") in exts]
+                if not cands or t.validate(o):
+                    counts["ignoré"] += 1
+                    continue
+                work = Path(tempfile.mkdtemp(dir=base, prefix=t.id + "-"))
+                n = max(t.min_files, 1)
+                inputs = []
+                for i, p in enumerate((cands * n)[:n]):
+                    q = work / f"{i}-{p.name}"
+                    shutil.copy(p, q)
+                    inputs.append(q)
+                if t.accept_dirs and not exts:
+                    inputs = [work]
+                if any(not get_component(k).installed() for k in t.needs_install(inputs, o)):
+                    counts["ignoré"] += 1
+                    continue
+                job = Job(lambda j: None)
+                core._CURRENT.job = job
+                out = work / "sortie"
+                out.mkdir()
+                run_batch(job, t, inputs, o, out if t.writes_output else None)
+            else:
+                continue
+            counts["ok"] += 1
+        except ToolError:
+            counts["refus"] += 1
+        except Exception:  # noqa: BLE001
+            failures.append((t.id, traceback.format_exc()[-1200:]))
+            print(f"✖ {t.id}\n{failures[-1][1]}", flush=True)
+    shutil.rmtree(base, ignore_errors=True)
+    print(f"{counts['ok']} réussis, {counts['refus']} refus explicites, {counts['ignoré']} ignorés, "
+          f"{len(failures)} ERREUR(S)")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -152,8 +152,9 @@ class AutoSubtitles(BatchTool):
     keywords = "sous-titres automatiques sous-titrer vidéo traduire whisper srt incruster accessibilité réseaux ia"
     extensions = VIDEO_EXT
     options = [
-        Opt("model", "Modèle de reconnaissance", "choice", "small",
-            [("base", "Rapide (≈ 155 Mo)"), ("small", "Précis (≈ 360 Mo)"), ("turbo", "Très précis, lent (≈ 1 Go)")]),
+        Opt("model", "Modèle de reconnaissance", "choice", "base",
+            [("base", "Rapide (inclus)"), ("small", "Précis (à télécharger, ≈ 360 Mo)"),
+             ("turbo", "Très précis, lent (à télécharger, ≈ 1 Go)")]),
         Opt("lang", "Langue parlée", "choice", "fr", [("fr", "Français"), ("en", "Anglais"), ("es", "Espagnol"),
                                                        ("de", "Allemand"), ("it", "Italien"), ("pt", "Portugais"),
                                                        ("nl", "Néerlandais")]),

@@ -6,28 +6,34 @@ modèles, des fichiers de données, sont téléchargés à la demande dans le do
 """
 from __future__ import annotations
 
-import json
 import shutil
 import tempfile
-import urllib.request
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .core import Job, ToolError, data_dir, human_size
+from .checksums import HF_REVISIONS
+from .core import Job, ToolError, app_dir, data_dir, human_size
 
 HF = "https://huggingface.co"
-WHISPER_URL = HF + "/csukuangfj/sherpa-onnx-whisper-{m}/resolve/main/{m}-{part}"
+WHISPER_URL = HF + "/csukuangfj/sherpa-onnx-whisper-{m}/resolve/{rev}/{m}-{part}"
 VAD_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 REMBG_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/{}.onnx"
-ESRGAN_URL = HF + "/julienkay/Real-ESRGAN-onnx/resolve/main/onnx/{}.onnx"
-ARGOS_INDEX = "https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json"
-LAMA_URL = HF + "/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"
+ESRGAN_URL = HF + f"/julienkay/Real-ESRGAN-onnx/resolve/{HF_REVISIONS['Real-ESRGAN-onnx']}/onnx/{{}}.onnx"
+LAMA_URL = HF + f"/Carve/LaMa-ONNX/resolve/{HF_REVISIONS['LaMa-ONNX']}/lama_fp32.onnx"
+# paquets Argos Translate à des adresses versionnées (plus de lecture de l'index en ligne)
+ARGOS_VERSIONS = {("nl", "en"): "1_8", ("en", "nl"): "1_8", ("en", "fr"): "1_9", ("en", "de"): "1_3",
+                  ("en", "it"): "1_0", ("en", "pt"): "1_9", ("en", "es"): "1_0", ("fr", "en"): "1_9",
+                  ("de", "en"): "1_3", ("it", "en"): "1_0", ("pt", "en"): "1_9", ("es", "en"): "1_9"}
+ARGOS_URL = "https://argos-net.com/v1/translate-{}_{}-{}.argosmodel"
+# modèles livrés avec l'application (dossier « models » à côté de l'exécutable) : rien à télécharger
+BUNDLED = ("whisper-base", "rembg-silueta", "esrgan-general", "esrgan-photo", "esrgan-anime", "lama", "ddcolor",
+           "mdx-vocals", "qwen-0.5b", "argos-fr-en", "argos-en-fr")
 DDCOLOR_URL = ("https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/ddcolor/releases/"
                "v0.68.0/ddcolor-onnx-float.zip")
 MDX_URL = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/{}.onnx"
-QWEN_URL = HF + "/jncraton/Qwen2.5-{}-Instruct-ct2-int8/resolve/main/{}"
+QWEN_URL = HF + "/jncraton/Qwen2.5-{}-Instruct-ct2-int8/resolve/{}/{}"
 QWEN_FILES = ("config.json", "generation_config.json", "model.bin", "tokenizer.json", "tokenizer_config.json",
               "vocabulary.json")
 
@@ -49,7 +55,12 @@ class Model:
     credit: str = ""
 
     def path(self) -> Path:
-        return models_dir() / self.key
+        built_in = app_dir() / "models" / self.key
+        return built_in if built_in.is_dir() else models_dir() / self.key
+
+    @property
+    def bundled(self) -> bool:
+        return (app_dir() / "models" / self.key).is_dir()
 
     def installed(self) -> bool:
         if self.custom:
@@ -81,6 +92,8 @@ class Model:
     def remove(self) -> None:
         import sys
 
+        if self.bundled:
+            raise ToolError(f"« {self.name} » est livré avec l'application : il ne peut pas être supprimé.")
         ai = sys.modules.get("opentoolbox.tools.ai")
         if ai:
             ai.forget(self.key)  # libère la mémoire (et le fichier, sous Windows)
@@ -97,21 +110,10 @@ LANGS = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand",
 
 
 def _argos_install(model: Model, job: Job, stage: Path) -> None:
-    from .components import UA, check_online, download
+    from .components import download
 
-    check_online(model.name)
     src, dst = model.key.split("-")[1:3]
-    try:
-        with urllib.request.urlopen(urllib.request.Request(ARGOS_INDEX, headers=UA), timeout=30) as r:  # noqa: S310
-            index = json.load(r)
-    except OSError as e:
-        raise ToolError(f"liste des modèles de traduction inaccessible : {e}. Vérifiez la connexion Internet.")
-    pkg = next((p for p in index if p.get("from_code") == src and p.get("to_code") == dst), None)
-    if not pkg or not pkg.get("links"):
-        raise ToolError(f"pas de modèle de traduction {LANGS[src]} → {LANGS[dst]}.")
-    link = str(pkg["links"][0])
-    if not link.startswith("https://"):
-        raise ToolError("adresse de téléchargement du modèle de traduction non sécurisée : installation refusée.")
+    link = ARGOS_URL.format(src, dst, ARGOS_VERSIONS[(src, dst)])
     arc = download(job, link, stage.parent / "pkg.zip", model.name)
     job.log("Décompression…")
     root = stage.resolve()
@@ -129,7 +131,7 @@ def _argos_install(model: Model, job: Job, stage: Path) -> None:
             dest.parent.mkdir(parents=True, exist_ok=True)
             with z.open(n) as s, open(dest, "wb") as d:
                 shutil.copyfileobj(s, d)
-    (stage / "version.txt").write_text(str(pkg.get("package_version", "")), encoding="utf-8")
+    (stage / "version.txt").write_text(ARGOS_VERSIONS[(src, dst)].replace("_", "."), encoding="utf-8")
     arc.unlink(missing_ok=True)
 
 
@@ -154,10 +156,11 @@ def _ddcolor_install(model: Model, job: Job, stage: Path) -> None:
 
 
 def _whisper(m: str, label: str, size: str) -> Model:
+    rev = HF_REVISIONS[f"sherpa-onnx-whisper-{m}"]
     return Model(f"whisper-{m}", f"Whisper {label}", "transcription de la parole (99 langues)", size,
-                 [(WHISPER_URL.format(m=m, part="encoder.int8.onnx"), "encoder.onnx"),
-                  (WHISPER_URL.format(m=m, part="decoder.int8.onnx"), "decoder.onnx"),
-                  (WHISPER_URL.format(m=m, part="tokens.txt"), "tokens.txt"),
+                 [(WHISPER_URL.format(m=m, rev=rev, part="encoder.int8.onnx"), "encoder.onnx"),
+                  (WHISPER_URL.format(m=m, rev=rev, part="decoder.int8.onnx"), "decoder.onnx"),
+                  (WHISPER_URL.format(m=m, rev=rev, part="tokens.txt"), "tokens.txt"),
                   (VAD_URL, "silero_vad.onnx")],
                  credit="OpenAI Whisper (MIT), sherpa-onnx (Apache 2.0)")
 
@@ -185,9 +188,9 @@ for _m in (
     Model("mdx-vocals", "Séparation voix / musique", "isoler la voix ou la musique d'un morceau", "≈ 67 Mo",
           [(MDX_URL.format("Kim_Vocal_2"), "model.onnx")], credit="Kim Vocal 2 (MDX-Net), Ultimate Vocal Remover"),
     Model("qwen-0.5b", "Résumé rapide", "résumer un texte (modèle compact)", "≈ 510 Mo",
-          [(QWEN_URL.format("0.5B", f), f) for f in QWEN_FILES], credit="Qwen2.5 0.5B Instruct (Apache 2.0)"),
+          [(QWEN_URL.format("0.5B", HF_REVISIONS["Qwen2.5-0.5B-Instruct-ct2-int8"], f), f) for f in QWEN_FILES], credit="Qwen2.5 0.5B Instruct (Apache 2.0)"),
     Model("qwen-1.5b", "Résumé précis", "résumer un texte (meilleure qualité, plus lent)", "≈ 1,6 Go",
-          [(QWEN_URL.format("1.5B", f), f) for f in QWEN_FILES], credit="Qwen2.5 1.5B Instruct (Apache 2.0)"),
+          [(QWEN_URL.format("1.5B", HF_REVISIONS["Qwen2.5-1.5B-Instruct-ct2-int8"], f), f) for f in QWEN_FILES], credit="Qwen2.5 1.5B Instruct (Apache 2.0)"),
 ):
     MODELS[_m.key] = _m
 for _a, _b in (("fr", "en"), ("en", "fr"), ("en", "es"), ("es", "en"), ("en", "de"), ("de", "en"), ("en", "it"),

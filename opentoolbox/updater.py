@@ -134,7 +134,7 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
         raise ToolError(reason)
     updates_dir().mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(app_dir().parent).free
-    if rel.size and free < rel.size * 4:
+    if rel.size and free < rel.size * 3:  # archive + dossier décompressé
         raise ToolError("pas assez d'espace disque pour la mise à jour.")
     archive = updates_dir() / ASSET
     archive.unlink(missing_ok=True)
@@ -144,11 +144,10 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
         if rel.size and archive.stat().st_size != rel.size:
             raise ToolError("téléchargement incomplet : réessayez.")
         job.log("Vérification de l'intégrité…")
-        if rel.sha256:
-            if _sha256(archive, job) != rel.sha256:
-                raise ToolError("le fichier téléchargé ne correspond pas à l'empreinte publiée : mise à jour refusée.")
-        else:
-            job.log("⚠ pas d'empreinte publiée pour cette version : intégrité vérifiée par la taille seulement.")
+        if not rel.sha256:  # GitHub publie l'empreinte de chaque fichier : sans elle, on n'installe rien
+            raise ToolError("aucune empreinte publiée pour cette version : mise à jour refusée par sécurité.")
+        if _sha256(archive, job) != rel.sha256:
+            raise ToolError("le fichier téléchargé ne correspond pas à l'empreinte publiée : mise à jour refusée.")
         stage = staging_path(rel.version)
         shutil.rmtree(stage, ignore_errors=True)
         job.log("Décompression…")

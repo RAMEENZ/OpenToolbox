@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "OpenToolbox"
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 IS_WINDOWS = os.name == "nt"
 
 

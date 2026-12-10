@@ -9,7 +9,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from ..core import (
-    FFMPEG_HINT, BatchTool, Cancelled, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error, find_exe, require_exe,
+    FFMPEG_HINT, BatchTool, Cancelled, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error, require_exe,
     fmt_time, header, make_output_dir, panel, out_path, parse_time, safe_name, unique_path,
 )
 from . import register

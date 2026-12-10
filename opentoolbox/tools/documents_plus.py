@@ -909,8 +909,8 @@ class Summarize(BatchTool):
     keywords = "résumer résumé synthèse points clés ia llm document pdf compte rendu réunion transcription tl;dr"
     extensions = SUMMARY_EXT
     options = [
-        Opt("model", "Modèle", "choice", "qwen-1.5b", [("qwen-1.5b", "Précis (≈ 1,6 Go)"),
-                                                       ("qwen-0.5b", "Rapide (≈ 510 Mo)")]),
+        Opt("model", "Modèle", "choice", "qwen-0.5b", [("qwen-0.5b", "Rapide (inclus)"),
+                                                       ("qwen-1.5b", "Précis (à télécharger, ≈ 1,5 Go)")]),
         Opt("length", "Longueur", "choice", "medium", [("short", "Court"), ("medium", "Moyen"), ("long", "Détaillé")]),
         Opt("style", "Forme", "choice", "bullets", [("bullets", "Points clés"), ("prose", "Paragraphes")]),
         Opt("lang", "Langue du résumé", "choice", "français", [("français", "Français"), ("anglais", "Anglais")]),

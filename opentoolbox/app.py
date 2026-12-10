@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from . import core
 from .core import (
-    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, find_exe, output_root, reveal, set_output_root,
+    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, output_root, reveal, set_output_root,
 )
 from .theme import CATEGORY_COLORS, apply_theme, prefs, tint
 from .tools import CATEGORIES, icon_for, load_all
@@ -32,8 +32,12 @@ def dependency_status() -> list[tuple[str, bool, str]]:
     from .components import status
     from .tools.ocr import embedded
 
+    from .tools.office_bridge import office_apps
+
     res = [(c.name, ok, c.use) for c, ok, _ in status()]
     res.insert(2, ("OCR", bool(embedded()), "reconnaissance de texte (intégrée)"))
+    if office_apps():
+        res.append(("Microsoft Office", True, "détecté : utilisé en priorité pour Word, Excel et PowerPoint"))
     return res
 
 
@@ -143,9 +147,10 @@ class ComponentsDialog(QDialog):
 
         for m, state, inst, rm in self.model_rows.values():
             ok = m.installed()
-            state.setText(f"✅ {human_size(m.disk_size())}" if ok else "—")
+            state.setText(("✅ intégré à OpenToolbox" if m.bundled else f"✅ {human_size(m.disk_size())}") if ok
+                          else "—")
             inst.setVisible(not ok)
-            rm.setVisible(ok)
+            rm.setVisible(ok and not m.bundled)
             inst.setEnabled(not busy)
             rm.setEnabled(not busy)
         langs = sorted(self._available())
@@ -1061,7 +1066,6 @@ def install_translations(app: QApplication) -> None:
 
 def selftest() -> int:
     """Charge les outils et les moteurs d'IA, sans fenêtre ; écrit le rapport dans le fichier donné après l'option."""
-    import os
     import traceback
 
     lines, ok = [], True

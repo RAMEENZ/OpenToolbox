@@ -1,7 +1,7 @@
 # Construit OpenToolbox pour Windows : dist\OpenToolbox\OpenToolbox.exe + dist\OpenToolbox-windows.zip
 # À lancer dans PowerShell, sur Windows, avec Python 3.10+ installé (winget install Python.Python.3.12).
 #   powershell -ExecutionPolicy Bypass -File build_windows.ps1            (sans FFmpeg intégré)
-#   powershell -ExecutionPolicy Bypass -File build_windows.ps1 -WithFFmpeg (intègre FFmpeg, 7-Zip et l'OCR)
+#   powershell -ExecutionPolicy Bypass -File build_windows.ps1 -WithFFmpeg (intègre FFmpeg, 7-Zip, l'OCR, LibreOffice et les modèles d'IA)
 param([switch]$WithFFmpeg)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -16,9 +16,13 @@ if (-not (Test-Path .venv)) {
 .\.venv\Scripts\pip install -e ".[build,heic]"
 .\.venv\Scripts\pyinstaller --noconfirm --clean opentoolbox.spec
 if ($WithFFmpeg) {
-  # intègre FFmpeg, 7-Zip et l'OCR français/anglais
+  # intègre tous les composants (téléchargements vérifiés par empreinte SHA-256)
   .\.venv\Scripts\python packaging\vendor.py dist\OpenToolbox
   if ($LASTEXITCODE -ne 0) { throw "échec de l'intégration des composants" }
 }
-Compress-Archive -Path dist\OpenToolbox -DestinationPath dist\OpenToolbox-windows.zip -Force
+if ($WithFFmpeg) {
+  # archive unique (refusée au-delà de 2 Go, limite de GitHub) ; sans composants, archive légère de développement
+  .\.venv\Scripts\python packaging\make_archive.py dist\OpenToolbox dist\OpenToolbox-windows.zip
+  if ($LASTEXITCODE -ne 0) { throw "archive" }
+} else { Compress-Archive -Path dist\OpenToolbox -DestinationPath dist\OpenToolbox-windows.zip -Force }
 Write-Host "OK : dist\OpenToolbox\OpenToolbox.exe"

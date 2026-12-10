@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from .checksums import SHA256, TESSDATA_COMMIT, TESSERACT_COMMIT
 from .core import APP_NAME, APP_VERSION, IS_WINDOWS, Job, ToolError, app_dir, data_dir, find_exe, human_size
 
 UA = {"User-Agent": f"{APP_NAME}/{APP_VERSION}"}
@@ -25,8 +26,16 @@ FFMPEG_BASE = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
 # variante « shared » : ffmpeg et ffprobe partagent les mêmes bibliothèques (deux fois plus léger que « static »)
 FFMPEG_FILE = ("ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip" if IS_WINDOWS
                else "ffmpeg-n8.1-latest-linux64-gpl-shared-8.1.tar.xz")
-TESSDATA_URL = "https://github.com/tesseract-ocr/tessdata_fast/raw/main/{}.traineddata"
-PDF_TTF_URL = "https://github.com/tesseract-ocr/tesseract/raw/main/tessdata/pdf.ttf"
+TESSDATA_URL = f"https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/{TESSDATA_COMMIT}/{{}}.traineddata"
+PDF_TTF_URL = f"https://raw.githubusercontent.com/tesseract-ocr/tesseract/{TESSERACT_COMMIT}/tessdata/pdf.ttf"
+LIBREOFFICE_VERSION = "26.8.3"
+LIBREOFFICE_WIN = (f"https://download.documentfoundation.org/libreoffice/stable/{LIBREOFFICE_VERSION}/win/x86_64/"
+                   f"LibreOffice_{LIBREOFFICE_VERSION}_Win_x86-64.msi")
+LIBREOFFICE_LINUX = (f"https://download.documentfoundation.org/libreoffice/stable/{LIBREOFFICE_VERSION}/deb/x86_64/"
+                     f"LibreOffice_{LIBREOFFICE_VERSION}_Linux_x86-64_deb.tar.gz")
+# paquets inutiles aux conversions sans fenêtre (dictionnaires, bases de données, intégration au bureau…)
+LO_SKIP = ("-dict-", "debian-menus", "-integration", "onlineupdate", "librelogo", "postgresql", "firebird",
+           "-base_", "report-builder", "nlpsolver", "mediawiki", "script-provider", "ogltrans", "libreofficekit")
 
 
 def bin_dir() -> Path:
@@ -55,9 +64,21 @@ def check_online(what: str) -> None:
                         "Aide › Composants.")
 
 
-def download(job: Job | None, url: str, dest: Path, label: str) -> Path:
-    """Télécharge url vers dest (fichier .part puis renommage) avec progression et annulation."""
+def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | None = None) -> Path:
+    """Télécharge url vers dest (fichier .part puis renommage) avec progression et annulation.
+
+    Sécurité : le fichier n'est gardé que si son empreinte SHA-256 est celle attendue (table checksums.py, ou
+    sha256 fourni) ; un fichier sans empreinte connue est refusé. sha256="" : liste d'empreintes elle-même
+    (fichier checksums de FFmpeg), protégée par HTTPS."""
+    import hashlib
+
     check_online(label)
+    expected = SHA256.get(url, "") if sha256 is None else sha256
+    if sha256 is None and not expected:
+        raise ToolError(f"téléchargement refusé ({label}) : aucune empreinte de contrôle connue pour {url}.")
+    if not url.startswith("https://"):
+        raise ToolError(f"téléchargement refusé ({label}) : adresse non sécurisée.")
+    digest = hashlib.sha256()
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     req = urllib.request.Request(url, headers=UA)
@@ -74,6 +95,7 @@ def download(job: Job | None, url: str, dest: Path, label: str) -> Path:
                 if not chunk:
                     break
                 f.write(chunk)
+                digest.update(chunk)
                 done += len(chunk)
                 if job and total:
                     job.fraction(done / total)
@@ -82,6 +104,9 @@ def download(job: Job | None, url: str, dest: Path, label: str) -> Path:
         if isinstance(e, OSError):
             raise ToolError(f"téléchargement impossible ({label}) : {e}.\nVérifiez la connexion Internet.")
         raise
+    if expected and digest.hexdigest() != expected.lower():
+        part.unlink(missing_ok=True)
+        raise ToolError(f"fichier téléchargé altéré ou inattendu ({label}) : empreinte incorrecte, fichier supprimé.")
     part.replace(dest)
     return dest
 
@@ -105,7 +130,14 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
     wanted = {f"ffmpeg{exe}", f"ffprobe{exe}"}
     found = set()
     with tempfile.TemporaryDirectory(prefix="otb-dl-") as tmp:
-        arc = download(job, FFMPEG_BASE + FFMPEG_FILE, Path(tmp) / FFMPEG_FILE, "FFmpeg")
+        # FFmpeg « latest » change chaque jour : son empreinte vient de la liste publiée avec la même version
+        sums = download(job, FFMPEG_BASE + "checksums.sha256", Path(tmp) / "checksums.sha256", "FFmpeg (empreintes)",
+                        sha256="")
+        expected = next((ln.split()[0] for ln in sums.read_text(encoding="utf-8").splitlines()
+                         if ln.strip().endswith(FFMPEG_FILE)), "")
+        if not expected:
+            raise ToolError("empreinte de FFmpeg introuvable : installation refusée.")
+        arc = download(job, FFMPEG_BASE + FFMPEG_FILE, Path(tmp) / FFMPEG_FILE, "FFmpeg", sha256=expected)
         job.log("Décompression…")
         if arc.suffix == ".zip":  # Windows : exécutables et DLL côte à côte dans bin/
             with zipfile.ZipFile(arc) as z:
@@ -159,44 +191,50 @@ def install_7zip(job: Job) -> None:
             _make_exec(bin_dir() / "7z")
 
 
-def _latest_libreoffice_version() -> str:
-    import re
-
-    check_online("LibreOffice")
-    req = urllib.request.Request("https://download.documentfoundation.org/libreoffice/stable/", headers=UA)
-    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
-        html = r.read().decode("utf-8", "replace")
-    versions = re.findall(r'href="(\d+(?:\.\d+)+)/"', html)
-    if not versions:
-        raise ToolError("version de LibreOffice introuvable sur le site officiel.")
-    return max(versions, key=lambda s: tuple(int(x) for x in s.split(".")))
-
-
 def install_libreoffice(job: Job) -> None:
     target = libreoffice_dir()
     with tempfile.TemporaryDirectory(prefix="otb-dl-", dir=data_dir()) as tmp:
         if IS_WINDOWS:
-            v = _latest_libreoffice_version()
-            name = f"LibreOffice_{v}_Win_x86-64.msi"
-            msi = download(job, f"https://download.documentfoundation.org/libreoffice/stable/{v}/win/x86_64/{name}",
-                           Path(tmp) / name, f"LibreOffice {v}")
+            v = LIBREOFFICE_VERSION
+            msi = download(job, LIBREOFFICE_WIN, Path(tmp) / "LibreOffice.msi", f"LibreOffice {v}")
             job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
             new = Path(tmp) / "lo"
             # installation « administrative » : simple extraction des fichiers, sans rien modifier au système
             job.exec_cmd(["msiexec", "/a", str(msi), "/qn", f"TARGETDIR={new}"])
         else:
-            img = download(job, "https://appimages.libreitalia.org/LibreOffice-still.basic-x86_64.AppImage",
-                           Path(tmp) / "LibreOffice.AppImage", "LibreOffice")
-            _make_exec(img)
-            job.log("Extraction (évite d'avoir besoin de FUSE)…")
-            job.exec_cmd([str(img), "--appimage-extract"], cwd=tmp)
-            img.unlink()
-            new = Path(tmp) / "squashfs-root"
+            arc = download(job, LIBREOFFICE_LINUX, Path(tmp) / "LibreOffice.tar.gz", f"LibreOffice {LIBREOFFICE_VERSION}")
+            job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
+            new = Path(tmp) / "lo"
+            _extract_debs(job, arc, new)
+            arc.unlink()
         if not _find_soffice(new):
             raise ToolError("installation de LibreOffice incomplète (soffice introuvable).")
         if target.exists():
             shutil.rmtree(target, ignore_errors=True)
         new.rename(target)
+
+
+def _extract_debs(job: Job, archive: Path, dest: Path) -> None:
+    """Décompresse les paquets .deb officiels (format « ar » + data.tar.xz) sans dpkg ni droits administrateur."""
+    import io
+
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive) as t:
+        debs = [m for m in t.getmembers() if m.name.endswith(".deb") and not any(k in m.name for k in LO_SKIP)]
+        for i, m in enumerate(debs):
+            job.check()
+            job.fraction(i / len(debs))
+            data = t.extractfile(m).read()  # type: ignore[union-attr]
+            if data[:8] != b"!<arch>\n":
+                raise ToolError(f"paquet LibreOffice illisible : {m.name}")
+            pos = 8
+            while pos + 60 <= len(data):
+                name = data[pos:pos + 16].decode("ascii", "replace").strip().rstrip("/")
+                size = int(data[pos + 48:pos + 58].decode("ascii").strip())
+                if name.startswith("data.tar"):
+                    with tarfile.open(fileobj=io.BytesIO(data[pos + 60:pos + 60 + size])) as inner:
+                        inner.extractall(dest, filter="data")  # refuse les chemins hors du dossier
+                pos += 60 + size + (size & 1)
 
 
 def _find_soffice(root: Path) -> str | None:
@@ -211,7 +249,8 @@ def _find_soffice(root: Path) -> str | None:
 
 
 def bundled_soffice() -> str | None:
-    return _find_soffice(libreoffice_dir())
+    """LibreOffice livré avec l'application, sinon celui installé depuis Aide › Composants."""
+    return _find_soffice(app_dir() / "libreoffice") or _find_soffice(libreoffice_dir())
 
 
 # --------------------------------------------------------------------------- catalogue

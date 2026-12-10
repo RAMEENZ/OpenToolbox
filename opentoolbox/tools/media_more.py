@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core import (
-    BatchTool, Opt, Tool, ToolError, error, header, human_size, make_output_dir, open_file, out_path, output_root,
+    BatchTool, Opt, Tool, error, header, human_size, make_output_dir, open_file, out_path, output_root,
     panel, reveal, safe_name, unique_path,
 )
 from . import register

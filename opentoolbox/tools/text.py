@@ -386,9 +386,7 @@ class CleanText(TransformTool):
     ]
 
     def transform(self, text, o):
-        n_hidden = 0
         if o["hidden"]:
-            n_hidden = sum(text.count(c) for c in HIDDEN)
             text = text.translate(str.maketrans(HIDDEN))
         if o["quotes"]:
             text = text.translate(str.maketrans({"“": '"', "”": '"', "„": '"', "«": '"', "»": '"', "‘": "'", "’": "'",

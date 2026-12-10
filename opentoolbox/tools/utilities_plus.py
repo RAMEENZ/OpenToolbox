@@ -160,8 +160,8 @@ class Retirement(GeneratorTool):
             "(taux plein automatique à 67 ans)",
             "",
             f"Départ à {num(age, 2)} ans avec {q} trimestres :",
-            f"  " + (f"décote de {missing} trimestre(s) : taux {num(rate * 100, 3)} %" if missing else
-                     f"taux plein (50 %)" + (f", surcote de {extra} trimestre(s) (+{num(surcote * 100, 2)} %)"
+            "  " + (f"décote de {missing} trimestre(s) : taux {num(rate * 100, 3)} %" if missing else
+                     "taux plein (50 %)" + (f", surcote de {extra} trimestre(s) (+{num(surcote * 100, 2)} %)"
                                              if extra else "")),
             "",
             f"Retraite de base (régime général)   {euros(base / 12)} brut / mois",

@@ -5,12 +5,23 @@ import io
 import tempfile
 from pathlib import Path
 
+from PIL import ImageFilter
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from pypdf.generic import ArrayObject, FloatObject, NameObject, NumberObject
 
 from ..core import BatchTool, Opt, ToolError, find_exe, out_path, safe_name, unique_path
 from . import register
 from .pdf import PAGES_HELP, apply_overlay, open_pdf, parse_ranges
+
+
+def page_has_text(page) -> bool:
+    """Vrai si la page PDFium contient au moins un caractère visible."""
+    tp = page.get_textpage()
+    try:
+        n = tp.count_chars()
+        return bool(n and tp.get_text_range(0, n).strip())
+    finally:
+        tp.close()
 
 CAT = "PDF"
 MM = 72 / 25.4
@@ -424,9 +435,15 @@ class PdfBlankPages(BatchTool):
             for i in range(n):
                 job.check()
                 job.fraction(i / n)
-                im = doc[i].render(scale=0.4).to_pil().convert("L")
-                dark = sum(im.point(lambda v: 1 if v < 200 else 0).getdata()) / (im.width * im.height) * 100
-                if dark <= o["tol"]:
+                if page_has_text(doc[i]):  # un seul mot suffit : la page n'est pas blanche
+                    w.add_page(r.pages[i])
+                    continue
+                # scan : les poussières isolées (1-2 px) sont effacées par le filtre médian, pas les traits d'écriture
+                import numpy as np
+
+                im = doc[i].render(scale=1.0).to_pil().convert("L").filter(ImageFilter.MedianFilter(3))
+                ink = int((np.asarray(im) < 180).sum())  # pixels d'encre à 72 ppp (une ligne de texte : > 50)
+                if ink < {0.1: 5, 0.3: 20, 1.0: 120}.get(o["tol"], 20):
                     removed.append(i + 1)
                 else:
                     w.add_page(r.pages[i])

@@ -213,9 +213,9 @@ class Transcribe(BatchTool):
     keywords = "transcrire transcription parole texte sous-titres automatiques whisper dictée réunion interview ia srt"
     extensions = MEDIA_EXT
     options = [
-        Opt("model", "Modèle", "choice", "base", [("tiny", "Très rapide (≈ 100 Mo)"), ("base", "Rapide (≈ 155 Mo)"),
-                                                  ("small", "Précis (≈ 360 Mo)"),
-                                                  ("turbo", "Très précis, lent (≈ 1 Go)")]),
+        Opt("model", "Modèle", "choice", "base", [("base", "Rapide (inclus)"), ("tiny", "Très rapide (à télécharger, ≈ 100 Mo)"),
+                                                  ("small", "Précis (à télécharger, ≈ 360 Mo)"),
+                                                  ("turbo", "Très précis, lent (à télécharger, ≈ 1 Go)")]),
         Opt("lang", "Langue parlée", "choice", "", WHISPER_LANGS),
         Opt("fmt", "Résultat", "choice", "srt", [("srt", "Sous-titres SRT"), ("vtt", "Sous-titres WebVTT"),
                                                 ("txt", "Texte"), ("all", "Les trois")]),
@@ -293,8 +293,8 @@ class RemoveBackground(BatchTool):
     keywords = "détourer détourage supprimer fond arrière-plan transparent png produit portrait flou bokeh ia remove bg"
     extensions = IMG_EXT
     options = [
-        Opt("model", "Modèle", "choice", "rembg-isnet", [("rembg-isnet", "Précis (≈ 170 Mo)"),
-                                                         ("rembg-silueta", "Rapide (≈ 43 Mo)")]),
+        Opt("model", "Modèle", "choice", "rembg-silueta", [("rembg-silueta", "Rapide (inclus)"),
+                                                           ("rembg-isnet", "Précis (à télécharger, ≈ 170 Mo)")]),
         Opt("bg", "Nouveau fond", "choice", "transparent", [("transparent", "Transparent (PNG)"),
                                                             ("color", "Couleur unie"), ("blur", "Fond flouté")]),
         Opt("color", "Couleur", "str", "#FFFFFF", visible_if=("bg", ("color",))),
@@ -376,8 +376,8 @@ class Upscale(BatchTool):
     extensions = IMG_EXT
     options = [
         Opt("model", "Type d'image", "choice", "esrgan-general", [
-            ("esrgan-general", "Tout usage, rapide (≈ 2 Mo)"), ("esrgan-photo", "Photo, haute qualité (≈ 32 Mo)"),
-            ("esrgan-anime", "Dessin, BD, manga (≈ 9 Mo)")]),
+            ("esrgan-general", "Tout usage, rapide"), ("esrgan-photo", "Photo, haute qualité"),
+            ("esrgan-anime", "Dessin, BD, manga")]),
         Opt("scale", "Agrandissement", "choice", 2, [(2, "× 2"), (4, "× 4")]),
     ]
 

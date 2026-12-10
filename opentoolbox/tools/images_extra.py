@@ -5,7 +5,6 @@ import base64
 import html
 import io
 import math
-from pathlib import Path
 
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageOps
 

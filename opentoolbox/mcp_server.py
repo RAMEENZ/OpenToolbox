@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -121,6 +122,18 @@ def opt_schema(o: Opt) -> dict:
     return s
 
 
+def local_path(raw: Any, what: str) -> Path:
+    r"""Chemin local absolu venant de l'IA. Refuse les adresses web (FFmpeg les téléchargerait) et les chemins réseau
+    Windows (\\serveur\partage : leur simple consultation envoie l'empreinte NTLM de l'utilisateur au serveur)."""
+    s = str(raw).strip()
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", s) or s.startswith(("\\\\", "//")):
+        raise ToolError(f"{what} : seuls les fichiers locaux sont acceptés (pas d'adresse web ni de partage réseau).")
+    p = Path(s).expanduser()
+    if not p.is_absolute():
+        raise ToolError(f"{what} : chemin relatif refusé (« {s} ») ; donnez un chemin absolu.")
+    return p
+
+
 def coerce(o: Opt, value: Any) -> Any:
     try:
         if o.kind == "bool":
@@ -144,7 +157,7 @@ def coerce(o: Opt, value: Any) -> Any:
             allowed = ", ".join(json.dumps(_json_value(v), ensure_ascii=False) for v, _ in _choices(o))
             raise ToolError(f"valeur invalide pour « {o.key} » : {value!r}. Valeurs possibles : {allowed}")
         if o.kind in ("file", "folder") and value:
-            return str(Path(str(value)).expanduser())
+            return str(local_path(value, f"« {o.key} »"))
         return "" if value is None else str(value)
     except (TypeError, ValueError):
         raise ToolError(f"valeur invalide pour « {o.key} » : {value!r}")
@@ -260,9 +273,7 @@ def collect_files(tool: BatchTool, raw: Any) -> list[Path]:
 
     paths: list[Path] = []
     for r in raw:
-        p = Path(str(r)).expanduser()
-        if not p.is_absolute():
-            raise ToolError(f"chemin relatif refusé : « {r} ». Donnez un chemin absolu.")
+        p = local_path(r, "fichier")
         if not p.exists():
             raise ToolError(f"fichier introuvable : {p}")
         if p.is_dir():
@@ -569,9 +580,7 @@ class Server:
         if t.writes_output:
             raw = args.get("output_dir")
             if raw:
-                out_dir = Path(str(raw)).expanduser()
-                if not out_dir.is_absolute():
-                    raise ToolError("« output_dir » doit être un chemin absolu.")
+                out_dir = local_path(raw, "« output_dir »")
                 out_dir.mkdir(parents=True, exist_ok=True)
             else:
                 out_dir = make_output_dir(t.name)

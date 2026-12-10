@@ -1,8 +1,7 @@
 """Régénère docs/banner.png (nombre d'outils et capture de l'accueil à jour) : python packaging/make_banner.py docs/banner.png"""
 import sys
-from pathlib import Path
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import (QImage, QPainter, QLinearGradient, QColor, QFont, QPolygonF, QTransform, QPainterPath, QBrush, QPen, QPixmap)
+from PySide6.QtGui import (QImage, QPainter, QLinearGradient, QColor, QFont, QPolygonF, QTransform, QPainterPath, QPixmap)
 from PySide6.QtCore import QPointF, QRectF, Qt
 app = QApplication([])
 app.setApplicationName("OpenToolbox-banniere"); app.setOrganizationName("OpenToolbox-banniere")  # réglages vierges

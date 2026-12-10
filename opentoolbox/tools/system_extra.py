@@ -527,7 +527,7 @@ class WebcamPage(QWidget):
         self.camera.start()
         fmt = self.camera.cameraFormat()
         res = fmt.resolution()
-        self.status.setText(f"Caméra active" + (f" — {res.width()}×{res.height()}" if res.width() > 0 else ""))
+        self.status.setText("Caméra active" + (f" — {res.width()}×{res.height()}" if res.width() > 0 else ""))
         self.snap.setEnabled(True)
         self.on.setText("■ Éteindre")
 

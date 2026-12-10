@@ -74,11 +74,9 @@ def tax_from_brackets(r: float, parts: float) -> float:
 
 def marginal_rate(r: float, parts: float) -> float:
     q = max(r, 0) / parts
-    low = 0.0
     for high, rate in IR["tranches"]:
         if q <= high:
             return rate
-        low = high
     return IR["tranches"][-1][1]
 
 

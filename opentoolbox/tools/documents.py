@@ -16,6 +16,18 @@ OFFICE_EXT = ("doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "
 
 
 def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | None = None) -> Path:
+    """Convertit avec Microsoft Office s'il est installé et sait le faire (rendu le plus fidèle), sinon avec
+    LibreOffice. target : extension, éventuellement suivie du filtre LibreOffice (« txt:Text (encoded):UTF8 »)."""
+    from .office_bridge import can_convert, ms_office_convert
+
+    ext = target.split(":")[0]
+    if can_convert(path, ext):
+        try:
+            return ms_office_convert(job, path, ext, out_path(out, path, "." + ext))
+        except ToolError as e:
+            if "mot de passe" in str(e) or not find_exe("soffice"):
+                raise
+            job.log(f"{path.name} : {e} Nouvel essai avec LibreOffice…")
     exe = require_exe("soffice", LIBREOFFICE_HINT)
     with tempfile.TemporaryDirectory(prefix="otb-lo-") as profile, tempfile.TemporaryDirectory(prefix="otb-out-") as tmp:
         args = [exe, f"-env:UserInstallation={QUrl.fromLocalFile(profile).toString()}", "--headless",
@@ -71,11 +83,37 @@ class ConvertDocuments(BatchTool):
                     ("csv", "CSV"), ("pptx", "PowerPoint (PPTX)"), ("odp", "OpenDocument présentation (ODP)")])]
 
     def needs_install(self, paths, opts):
-        return ["libreoffice"]
+        from .office_bridge import can_convert
+
+        return [] if all(can_convert(p, opts["fmt"]) for p in paths) else ["libreoffice"]
 
     def process(self, job, path, o, out):
-        target = {"txt": "txt:Text (encoded):UTF8", "csv": "csv:Text - txt - csv (StarCalc):44,34,76"}.get(o["fmt"], o["fmt"])
-        return soffice_convert(job, path, target, out)
+        src, dst = doc_family(path.suffix), DOC_FAMILY_OUT.get(o["fmt"])
+        if src and dst and src != dst:
+            raise ToolError(f"un {FAMILY_LABEL[src]} ne peut pas devenir un {FAMILY_LABEL[dst]} : choisissez "
+                            f"{', '.join(k.upper() for k, v in DOC_FAMILY_OUT.items() if v == src)}.")
+        if path.suffix.lower() == ".md":  # LibreOffice ne lit pas le Markdown : on passe par une page HTML
+            with tempfile.TemporaryDirectory(prefix="otb-md-") as tmp:
+                html = Path(tmp) / f"{path.stem}.html"
+                html.write_text(markdown_document(path).toHtml(), encoding="utf-8")
+                res = self.process(job, html, o, out)
+                return res
+        target = {"txt": "txt:Text (encoded):UTF8", "csv": "csv:Text - txt - csv (StarCalc):44,34,76",
+                  "docx": "docx:MS Word 2007 XML", "odt": "odt:writer8"}.get(o["fmt"], o["fmt"])
+        infilter = "HTML (StarWriter)" if path.suffix.lower() in (".html", ".htm") else None
+        return soffice_convert(job, path, target, out, infilter)
+
+
+DOC_FAMILY_IN = {**{e: "text" for e in ("doc", "docx", "odt", "rtf", "txt", "html", "htm", "epub", "md", "wpd", "pages")},
+                 **{e: "sheet" for e in ("xls", "xlsx", "ods", "csv", "numbers")},
+                 **{e: "slides" for e in ("ppt", "pptx", "odp", "key")}}
+DOC_FAMILY_OUT = {"docx": "text", "odt": "text", "rtf": "text", "txt": "text", "html": "text", "epub": "text",
+                  "xlsx": "sheet", "ods": "sheet", "csv": "sheet", "pptx": "slides", "odp": "slides"}
+FAMILY_LABEL = {"text": "document texte", "sheet": "tableur", "slides": "présentation"}
+
+
+def doc_family(suffix: str) -> str | None:
+    return DOC_FAMILY_IN.get(suffix.lower().lstrip("."))
 
 
 @register
