@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller : pyinstaller opentoolbox.spec  (à lancer sur le système cible : Linux ou Windows)
+# PyInstaller : pyinstaller opentoolbox.spec  (à lancer sur le système cible : Windows, macOS ou Linux)
 import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
@@ -20,11 +20,46 @@ a = Analysis(
               "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtCharts", "PySide6.QtDataVisualization"],
 )
 pyz = PYZ(a.pure)
+MAC = sys.platform == "darwin"
+icns = None
+if MAC:  # icône macOS fabriquée à partir de l'icône PNG
+    import os
+
+    from PIL import Image
+
+    os.makedirs("build", exist_ok=True)
+    icns = "build/icon.icns"
+    Image.open("opentoolbox/assets/icon.png").save(icns)
+
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
     name="OpenToolbox",
     console=False,
-    icon="opentoolbox/assets/icon.ico" if sys.platform == "win32" else None,
+    icon="opentoolbox/assets/icon.ico" if sys.platform == "win32" else icns,
+    target_arch="arm64" if MAC else None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="OpenToolbox")
+
+if MAC:
+    from opentoolbox.core import APP_VERSION
+
+    app = BUNDLE(
+        coll,
+        name="OpenToolbox.app",
+        icon=icns,
+        bundle_identifier="io.github.rameenz.opentoolbox",
+        version=APP_VERSION,
+        info_plist={
+            "CFBundleDisplayName": "OpenToolbox",
+            "CFBundleShortVersionString": APP_VERSION,
+            "LSMinimumSystemVersion": "15.0",
+            "LSApplicationCategoryType": "public.app-category.productivity",
+            "NSHighResolutionCapable": True,
+            "NSRequiresAquaSystemAppearance": False,  # suit le mode sombre
+            "NSMicrophoneUsageDescription": "Le dictaphone et le test du micro enregistrent le son du micro, sur cet "
+                                            "ordinateur uniquement.",
+            "NSCameraUsageDescription": "Le test de la webcam affiche l'image de la caméra, sur cet ordinateur "
+                                        "uniquement.",
+        },
+    )

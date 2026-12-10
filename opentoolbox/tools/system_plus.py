@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ..core import IS_WINDOWS, RunPanel, Tool, ToolError, _popen_kwargs, error, header, human_size, panel
+from ..core import IS_MAC, IS_WINDOWS, RunPanel, Tool, ToolError, _popen_kwargs, error, header, human_size, panel
 from . import register
 
 CAT_SYS = "Système"
@@ -72,6 +72,18 @@ def clean_targets() -> list[CleanTarget]:
                               Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "Microsoft/Windows/WER"], 0))
         t.append(CleanTarget("recent", "Liste des documents récents (raccourcis)",
                              [roaming / "Microsoft/Windows/Recent"], 0, "*.lnk", default=False))
+    elif IS_MAC:
+        lib = home / "Library"
+        caches = lib / "Caches"
+        browsers = [caches / n for n in ("Google/Chrome", "BraveSoftware", "Microsoft Edge", "com.operasoftware.Opera",
+                                         "Vivaldi")]
+        ff = caches / "Firefox/Profiles"
+        if ff.is_dir():
+            browsers += [d / "cache2" for d in ff.iterdir() if (d / "cache2").is_dir()]
+        t.append(CleanTarget("temp", "Fichiers temporaires de votre session", [Path(tempfile.gettempdir())], 24))
+        t.append(CleanTarget("browsers", "Caches des navigateurs (Chrome, Firefox, Edge…)", browsers, 0))
+        t.append(CleanTarget("crash", "Rapports d'erreurs", [lib / "Logs/DiagnosticReports"], 0))
+        t.append(CleanTarget("apps", "Autres caches d'applications (~/Library/Caches)", [caches], 0, default=False))
     else:
         cache = Path(os.environ.get("XDG_CACHE_HOME") or home / ".cache")
         t.append(CleanTarget("temp", "Fichiers temporaires (/tmp, les vôtres)", [Path("/tmp"), Path("/var/tmp")], 24))
@@ -339,12 +351,46 @@ def linux_apps() -> list[App]:
     return sorted(apps, key=lambda a: a.name.casefold())
 
 
+def mac_apps() -> list[App]:
+    """Applications des dossiers Applications (celles de macOS lui-même, dans /System, ne sont pas listées)."""
+    import datetime as dt
+    import plistlib
+
+    apps = []
+    for folder, src in ((Path("/Applications"), "Tous"), (Path("/Applications/Utilities"), "Tous"),
+                        (Path.home() / "Applications", "Vous")):
+        if not folder.is_dir():
+            continue
+        for app in sorted(folder.glob("*.app")):
+            try:
+                with open(app / "Contents/Info.plist", "rb") as fh:
+                    info = plistlib.load(fh)
+            except Exception:  # noqa: BLE001
+                info = {}
+            name = str(info.get("CFBundleDisplayName") or info.get("CFBundleName") or app.stem)
+            bid = str(info.get("CFBundleIdentifier") or "")
+            vendor = bid.split(".")[1].capitalize() if bid.count(".") >= 2 else ""
+            try:
+                date = dt.datetime.fromtimestamp(app.stat().st_mtime).strftime("%d/%m/%Y")
+            except OSError:
+                date = ""
+            apps.append(App(name, str(info.get("CFBundleShortVersionString") or ""), vendor, date, 0, str(app), src))
+    return sorted(apps, key=lambda a: a.name.casefold())
+
+
 def installed_apps() -> list[App]:
-    return windows_apps() if IS_WINDOWS else linux_apps()
+    return windows_apps() if IS_WINDOWS else mac_apps() if IS_MAC else linux_apps()
 
 
 def launch_uninstaller(cmd: str) -> None:
     """Lance le désinstalleur officiel du logiciel (il demande lui-même les droits administrateur si besoin)."""
+    if IS_MAC:  # une application macOS se désinstalle en la mettant à la corbeille
+        from PySide6.QtCore import QFile
+
+        if not cmd.endswith(".app") or not QFile.moveToTrash(cmd):
+            raise ToolError("impossible de la mettre à la corbeille : faites-la glisser dans la corbeille depuis le "
+                            "Finder (dossier Applications), macOS demandera votre mot de passe si besoin.")
+        return
     if not IS_WINDOWS:
         raise ToolError(f"sous Linux, utilisez votre gestionnaire de logiciels, ou en terminal : {cmd or '(apt/dnf)'}")
     import ctypes
@@ -498,7 +544,8 @@ def removable_drives() -> list[tuple[str, str, int, int]]:
 
     out = []
     for p in psutil.disk_partitions(all=False):
-        removable = "removable" in p.opts if IS_WINDOWS else p.mountpoint.startswith(("/media/", "/run/media/", "/mnt/"))
+        removable = ("removable" in p.opts if IS_WINDOWS else p.mountpoint.startswith("/Volumes/") if IS_MAC
+                     else p.mountpoint.startswith(("/media/", "/run/media/", "/mnt/")))
         if not removable:
             continue
         try:
@@ -537,6 +584,10 @@ class _UncachedReader:
             self.f = open(path, "rb", buffering=0)
             if hasattr(os, "posix_fadvise"):
                 os.posix_fadvise(self.f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+            elif IS_MAC:  # lecture sans le cache de macOS
+                import fcntl
+
+                fcntl.fcntl(self.f.fileno(), getattr(fcntl, "F_NOCACHE", 48), 1)
 
     def read_block(self) -> bytes:
         if IS_WINDOWS:
@@ -772,12 +823,35 @@ def smartctl_health() -> list[str]:
     return lines
 
 
+def mac_disk_health() -> list[str]:
+    """État SMART des disques physiques selon macOS (diskutil) ; détails complets avec smartctl (Homebrew)."""
+    import plistlib
+
+    def plist(*args):
+        out = subprocess.run(["/usr/sbin/diskutil", *args, "-plist"], capture_output=True, timeout=30).stdout
+        return plistlib.loads(out) if out else {}
+
+    state = {"Verified": "✔ Bon état", "Failing": "✖ DÉFAILLANT", "Not Supported": "non communiqué par ce disque"}
+    lines = []
+    for d in plist("list", "physical").get("WholeDisks", []):
+        info = plist("info", d)
+        kind = "SSD" if info.get("SolidState") else "disque dur"
+        size = human_size(info.get("TotalSize") or info.get("Size") or 0)
+        lines.append(f"■ {info.get('MediaName') or d} — {kind}, {size}{' (interne)' if info.get('Internal') else ' (externe)'}")
+        lines.append(f"  État SMART : {state.get(info.get('SMARTStatus'), info.get('SMARTStatus') or '?')}")
+    if lines:
+        lines.append("Détails (usure, température, heures) : installez smartmontools (brew install smartmontools).")
+    return lines or ["Aucun disque physique trouvé."]
+
+
 def disk_health() -> list[str]:
     lines = smartctl_health()
     if lines:
         return lines
     if IS_WINDOWS:
         return windows_disk_health()
+    if IS_MAC:
+        return mac_disk_health()
     raise ToolError("installez « smartmontools » (sudo apt install smartmontools) ; la lecture SMART demande les "
                     "droits administrateur (lancez « sudo smartctl -a /dev/sda » en terminal).")
 
@@ -833,6 +907,8 @@ def wifi_profiles() -> list[tuple[str, str, str]]:
                 key = root.findtext(".//w:sharedKey/w:keyMaterial", "", ns)
                 out.append((name, auth, key))
         return out
+    if IS_MAC:
+        return mac_wifi_networks()
     if not shutil.which("nmcli"):
         raise ToolError("NetworkManager (nmcli) introuvable.")
     run = lambda *a: subprocess.run(["nmcli", *a], capture_output=True, text=True, timeout=30,  # noqa: E731
@@ -848,6 +924,25 @@ def wifi_profiles() -> list[tuple[str, str, str]]:
         vals += ["", "", ""]
         out.append((vals[0] or name, vals[1], vals[2]))
     return out
+
+
+def mac_wifi_networks() -> list[tuple[str, str, str]]:
+    """Réseaux enregistrés (mot de passe lu à la demande : macOS demande alors votre accord, réseau par réseau)."""
+    ports = subprocess.run(["/usr/sbin/networksetup", "-listallhardwareports"], capture_output=True, text=True,
+                           timeout=15).stdout
+    dev = re.search(r"Hardware Port: (?:Wi-Fi|AirPort)\s*\nDevice: (\S+)", ports)
+    if not dev:
+        raise ToolError("aucune interface Wi-Fi trouvée.")
+    out = subprocess.run(["/usr/sbin/networksetup", "-listpreferredwirelessnetworks", dev.group(1)],
+                         capture_output=True, text=True, timeout=15).stdout
+    return [(ln.strip(), "", "") for ln in out.splitlines()[1:] if ln.strip()]
+
+
+def mac_wifi_password(ssid: str) -> str:
+    """Mot de passe d'un réseau, depuis le trousseau : macOS affiche sa propre demande d'autorisation."""
+    r = subprocess.run(["/usr/bin/security", "find-generic-password", "-D", "AirPort network password", "-a", ssid,
+                        "-w"], capture_output=True, text=True, timeout=120)
+    return r.stdout.strip()
 
 
 def wifi_qr(ssid: str, auth: str, password: str) -> QPixmap:
@@ -945,17 +1040,27 @@ class WifiPage(QWidget):
             for c, v in enumerate((ssid, auth, shown)):
                 self.table.setItem(r, c, QTableWidgetItem(v))
 
-    def current(self):
+    def current(self, ask: bool = False):
         r = self.table.currentRow()
-        return self.items[r] if 0 <= r < len(self.items) else None
+        if not 0 <= r < len(self.items):
+            return None
+        ssid, auth, key = self.items[r]
+        if IS_MAC and not key and (ask or self.reveal.isChecked()):
+            key = mac_wifi_password(ssid)  # sur demande seulement : macOS demande l'accord de l'utilisateur
+            if key:
+                self.items[r] = (ssid, auth, key)
+                self.fill()
+        return self.items[r]
 
     def show_qr(self, *_):
         it = self.current()
-        if it:
+        if it and IS_MAC and not it[2]:  # sinon le QR code annoncerait un réseau sans mot de passe
+            self.qr.setText("Cochez « Afficher les mots de passe »\n(macOS demande votre accord)")
+        elif it:
             self.qr.setPixmap(wifi_qr(*it).scaled(240, 240, Qt.AspectRatioMode.KeepAspectRatio,
                                                   Qt.TransformationMode.FastTransformation))
 
     def copy(self):
-        it = self.current()
+        it = self.current(ask=True)
         if it and it[2]:
             QGuiApplication.clipboard().setText(it[2])

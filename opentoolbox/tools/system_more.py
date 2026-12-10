@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ..core import IS_WINDOWS, Tool, ToolError, error, header, panel, reveal, safe_name, unique_path
+from ..core import IS_MAC, IS_WINDOWS, Tool, ToolError, error, header, panel, reveal, safe_name, unique_path
 from . import register
 
 CAT = "Système"
@@ -207,11 +207,69 @@ def windows_remove(e: StartupEntry) -> None:
             Path(e.key).unlink()
 
 
+# --------------------------------------------------------------------------- macOS (LaunchAgents)
+
+
+def mac_user_dir() -> Path:
+    return Path.home() / "Library" / "LaunchAgents"
+
+
+def _launchctl(*args: str) -> str:
+    import subprocess
+
+    return subprocess.run(["/bin/launchctl", *args], capture_output=True, text=True, timeout=10).stdout
+
+
+def mac_entries() -> list[StartupEntry]:
+    import plistlib
+    import re
+
+    domain = f"gui/{os.getuid()}"
+    disabled = {m.group(1) for m in re.finditer(r'"([^"]+)"\s*=>\s*(?:disabled|true)', _launchctl("print-disabled",
+                                                                                                    domain))}
+    res = []
+    for folder, label, kind in ((mac_user_dir(), "Vous", "la-user"), (Path("/Library/LaunchAgents"),
+                                                                       "Tous les utilisateurs", "la-system")):
+        if not folder.is_dir():
+            continue
+        for f in sorted(folder.glob("*.plist")):
+            try:
+                with open(f, "rb") as fh:
+                    d = plistlib.load(fh)
+            except Exception:  # noqa: BLE001
+                continue
+            lab = str(d.get("Label") or f.stem)
+            args = d.get("ProgramArguments") or [d.get("Program", "")]
+            on = not d.get("Disabled", False) and lab not in disabled
+            res.append(StartupEntry(lab, shlex.join(str(a) for a in args), on, label, kind == "la-user",
+                                    kind == "la-user", str(f), kind))
+    return sorted(res, key=lambda e: e.name.casefold())
+
+
+def mac_toggle(e: StartupEntry, on: bool) -> None:
+    """« launchctl enable / disable » : réglage persistant, réversible, sans toucher au fichier."""
+    _launchctl("enable" if on else "disable", f"gui/{os.getuid()}/{e.name}")
+
+
+def mac_add(name: str, path: str) -> Path:
+    import plistlib
+    import re
+
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower() or "programme"
+    label = f"fr.opentoolbox.demarrage.{slug}"
+    args = ["/usr/bin/open", "-a", path] if path.endswith(".app") else [path]
+    dest = mac_user_dir() / f"{label}.plist"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest, "wb") as fh:
+        plistlib.dump({"Label": label, "ProgramArguments": args, "RunAtLoad": True}, fh)
+    return dest
+
+
 # --------------------------------------------------------------------------- interface
 
 
 def entries() -> list[StartupEntry]:
-    return windows_entries() if IS_WINDOWS else linux_entries()
+    return windows_entries() if IS_WINDOWS else mac_entries() if IS_MAC else linux_entries()
 
 
 @register
@@ -294,7 +352,7 @@ class StartupPage(QWidget):
 
     def toggle(self, it: StartupEntry, on: bool):
         try:
-            (windows_toggle if IS_WINDOWS else linux_toggle)(it, on)
+            (windows_toggle if IS_WINDOWS else mac_toggle if IS_MAC else linux_toggle)(it, on)
         except Exception as e:  # noqa: BLE001
             error(self, f"Modification impossible : {e}")
         self.refresh()
@@ -314,6 +372,8 @@ class StartupPage(QWidget):
         try:
             if IS_WINDOWS:
                 windows_add(name.strip(), f'"{p}"')
+            elif IS_MAC:
+                mac_add(name.strip(), p)
             else:
                 linux_add(name.strip(), shlex.quote(p))
         except Exception as e:  # noqa: BLE001
@@ -341,7 +401,7 @@ class StartupPage(QWidget):
         self.refresh()
 
     def open_folder(self):
-        d = startup_folder() if IS_WINDOWS else xdg_user_dir()
+        d = startup_folder() if IS_WINDOWS else mac_user_dir() if IS_MAC else xdg_user_dir()
         try:
             d.mkdir(parents=True, exist_ok=True)
         except OSError as e:

@@ -15,6 +15,14 @@ HF_REVISIONS = {
 }
 
 SHA256 = {
+    "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip":
+        "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
+    "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip":
+        "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd",
+    "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-mac.tar.xz":
+        "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd",
+    "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg":
+        "66524a2350123ab7dfd48c76be86f3e8e371fb2e2acb606cd0e734e9aa455454",
     "https://download.documentfoundation.org/libreoffice/stable/26.8.3/deb/x86_64/LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz":
         "e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf",
     "https://argos-net.com/v1/translate-de_en-1_3.argosmodel":

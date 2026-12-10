@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core import (
-    APP_NAME, APP_VERSION, IS_WINDOWS, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error,
+    APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error,
     header, human_size, mono_font,
 )
 from . import register
@@ -51,6 +51,9 @@ class Inhibitor:
             flags = ES_CONTINUOUS | ES_SYSTEM | (ES_DISPLAY if display else 0)
             if not ctypes.windll.kernel32.SetThreadExecutionState(flags):  # type: ignore[attr-defined]
                 raise ToolError("Windows a refusé la demande.")
+        elif IS_MAC:  # caffeinate : -i bloque la mise en veille, -d garde l'écran allumé
+            self.proc = subprocess.Popen(["/usr/bin/caffeinate", "-i"] + (["-d"] if display else []),
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
             exe = shutil.which("systemd-inhibit")
             if exe:
@@ -491,6 +494,25 @@ def battery_info() -> list[str]:
         b = psutil.sensors_battery()
     except (ImportError, AttributeError):
         b = None
+    if IS_MAC:
+        import re
+
+        if b:
+            lines.append(f"Charge : {b.percent:.0f} % — {'sur secteur' if b.power_plugged else 'sur batterie'}")
+        try:
+            out = subprocess.run(["/usr/sbin/ioreg", "-r", "-c", "AppleSmartBattery"], capture_output=True, text=True,
+                                 timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        vals = dict(re.findall(r'"(\w+)" = (\d+)', out))
+        design = int(vals.get("DesignCapacity") or 0)
+        full = int(vals.get("AppleRawMaxCapacity") or vals.get("NominalChargeCapacity") or 0)
+        if design and full:
+            lines += [f"Capacité d'origine : {design} mAh", f"Capacité actuelle maximale : {full} mAh",
+                      f"Santé : {full * 100 / design:.0f} %"]
+        if vals.get("CycleCount"):
+            lines.append(f"Cycles de charge : {vals['CycleCount']}")
+        return lines or ["Aucune batterie détectée."]
     if IS_WINDOWS:
         if b:
             lines.append(f"Charge : {b.percent:.0f} % — {'sur secteur' if b.power_plugged else 'sur batterie'}")
@@ -544,7 +566,15 @@ def battery_info() -> list[str]:
 def system_info() -> list[str]:
     lines = [f"Système : {platform.system()} {platform.release()} ({platform.version()})",
              f"Machine : {platform.node()} — {platform.machine()}"]
-    if sys.platform.startswith("linux"):
+    if IS_MAC:
+        lines[0] = f"Système : macOS {platform.mac_ver()[0]}"
+        try:
+            cpu = subprocess.run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True,
+                                 text=True, timeout=5).stdout.strip()
+            lines.append(f"Processeur : {cpu or platform.machine()}")
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    elif sys.platform.startswith("linux"):
         try:
             osr = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
             lines.append(f"Distribution : {osr.get('PRETTY_NAME', '').strip(chr(34))}")

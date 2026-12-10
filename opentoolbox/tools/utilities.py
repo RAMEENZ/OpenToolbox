@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ..core import IS_WINDOWS, Job, RunPanel, Tool, ToolError, _popen_kwargs, header, mono_font, panel
+from ..core import IS_MAC, IS_WINDOWS, Job, RunPanel, Tool, ToolError, _popen_kwargs, header, mono_font, panel
 from . import register
 
 CAT = "Utilitaires"
@@ -516,7 +516,9 @@ class NetworkPage(QWidget):
             return
 
         def work(job: Job):
-            args = ["ping", "-n", "4", h] if IS_WINDOWS else ["ping", "-c", "4", "-W", "3", h]
+            # délai d'attente : en secondes sous Linux, en millisecondes sous macOS
+            args = (["ping", "-n", "4", h] if IS_WINDOWS else ["ping", "-c", "4", "-W", "3000", h] if IS_MAC
+                    else ["ping", "-c", "4", "-W", "3", h])
             try:
                 # ping.exe écrit dans la page de code OEM de la console (cp850 en français), pas en cp1252
                 p = subprocess.run(args, capture_output=True, text=True, timeout=30, errors="replace",

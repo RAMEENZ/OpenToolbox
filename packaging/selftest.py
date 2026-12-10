@@ -1,17 +1,23 @@
-"""Vérifications rapides d'une version compilée (lancé par GitHub Actions) : python packaging/selftest.py dist/OpenToolbox"""
+"""Vérifications rapides d'une version compilée (lancé par GitHub Actions) :
+    python packaging/selftest.py dist/OpenToolbox        (Windows, Linux)
+    python packaging/selftest.py dist/OpenToolbox.app    (macOS)
+"""
 import subprocess
 import sys
 from pathlib import Path
 
-dist = Path(sys.argv[1])
+app = Path(sys.argv[1])
 exe = ".exe" if sys.platform == "win32" else ""
+mac = app.suffix == ".app"
+dist = app / "Contents" / "Resources" if mac else app  # composants intégrés
+main_exe = app / "Contents" / "MacOS" / "OpenToolbox" if mac else app / f"OpenToolbox{exe}"
 ok = True
 ff = dist / "bin" / f"ffmpeg{exe}"
 out = subprocess.run([str(ff), "-hide_banner", "-filters"], capture_output=True, text=True).stdout
 for flt in ("vidstabdetect", "rubberband", "drawtext", "loudnorm", "minterpolate", "xfade", "showwavespic",
             "silencedetect", "subtitles"):
     present = f" {flt} " in out
-    ok &= present or flt in ("rubberband",)  # rubberband : un repli existe
+    ok &= present or flt in ("rubberband",) or (mac and flt == "vidstabdetect")  # replis : atempo, deshake
     print(f"{'✔' if present else '✖'} ffmpeg {flt}")
 sz = dist / "bin" / f"7z{exe}"
 r = subprocess.run([str(sz), "i"], capture_output=True, text=True)
@@ -39,7 +45,7 @@ for key in BUNDLED:
 import tempfile  # noqa: E402
 
 rep = Path(tempfile.mkdtemp()) / "selftest.txt"
-r = subprocess.run([str(dist / f"OpenToolbox{exe}"), "--selftest", str(rep)], timeout=180)
+r = subprocess.run([str(main_exe), "--selftest", str(rep)], timeout=300)
 print(rep.read_text(encoding="utf-8") if rep.is_file() else "(pas de rapport)")
 print(f"{'✔' if r.returncode == 0 else '✖'} application : outils et moteurs d'IA chargés")
 ok &= r.returncode == 0

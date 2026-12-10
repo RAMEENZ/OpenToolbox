@@ -10,7 +10,11 @@ from pathlib import Path
 LIMIT = 2_000_000_000
 src, dest = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 dest.unlink(missing_ok=True)
-if dest.name.endswith(".zip"):
+if src.suffix == ".app":  # macOS : ditto garde les liens symboliques, les droits et les signatures
+    import subprocess
+
+    subprocess.run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(src), str(dest)], check=True)
+elif dest.name.endswith(".zip"):
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:
         for f in sorted(src.rglob("*")):
             if f.is_file() and not f.is_symlink():

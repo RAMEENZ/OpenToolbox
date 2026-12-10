@@ -1,7 +1,8 @@
 """Intègre tous les composants dans une version compilée, pour un téléchargement unique qui fonctionne hors ligne :
 FFmpeg, 7-Zip, l'OCR (28 langues), LibreOffice et les modèles d'IA inclus.
 
-    python packaging/vendor.py dist/OpenToolbox
+    python packaging/vendor.py dist/OpenToolbox                              (Windows, Linux)
+    python packaging/vendor.py dist/OpenToolbox.app/Contents/Resources       (macOS)
 
 Réutilise les installateurs de l'application (opentoolbox/components.py, ai_models.py), qui vérifient l'empreinte
 SHA-256 de chaque fichier téléchargé, dans un dossier temporaire ; puis copie le résultat dans <dist>/bin, lib,
@@ -16,6 +17,7 @@ from pathlib import Path
 dist = Path(sys.argv[1]).resolve()
 tmp = Path(tempfile.mkdtemp(prefix="otb-vendor-"))
 os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"] = str(tmp)
+os.environ["OPENTOOLBOX_DATA_DIR"] = str(tmp / "OpenToolbox")  # macOS : dossier de données isolé
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from opentoolbox import components  # noqa: E402
@@ -48,9 +50,10 @@ for sub in ("bin", "lib", "tessdata"):  # lib : bibliothèques de FFmpeg sous Li
 components.install_libreoffice(job)
 lo = components.libreoffice_dir()
 # inutiles aux conversions sans fenêtre : aide, dictionnaires d'orthographe (≈ 460 Mo), thèmes d'icônes
-for junk in list(lo.rglob("help")) + list(lo.rglob("share/extensions/dict-*")):
+for junk in (list(lo.rglob("help")) + list(lo.rglob("share/extensions/dict-*"))
+             + list(lo.rglob("Contents/Resources/extensions/dict-*"))):  # macOS : LibreOffice.app/Contents/…
     shutil.rmtree(junk, ignore_errors=True)
-for icons in lo.rglob("share/config/images_*.zip"):
+for icons in list(lo.rglob("share/config/images_*.zip")) + list(lo.rglob("Contents/Resources/config/images_*.zip")):
     if icons.name != "images_colibre.zip":
         icons.unlink()
 shutil.copytree(lo, dist / "libreoffice", symlinks=True)

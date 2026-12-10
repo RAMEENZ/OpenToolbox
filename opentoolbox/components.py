@@ -18,7 +18,9 @@ from pathlib import Path
 from typing import Callable
 
 from .checksums import SHA256, TESSDATA_COMMIT, TESSERACT_COMMIT
-from .core import APP_NAME, APP_VERSION, IS_WINDOWS, Job, ToolError, app_dir, data_dir, find_exe, human_size
+from .core import (
+    APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, ToolError, app_dir, data_dir, find_exe, human_size, resources_dir,
+)
 
 UA = {"User-Agent": f"{APP_NAME}/{APP_VERSION}"}
 SEVEN_ZIP = "26.06"
@@ -28,7 +30,11 @@ FFMPEG_FILE = ("ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip" if IS_WINDOWS
                else "ffmpeg-n8.1-latest-linux64-gpl-shared-8.1.tar.xz")
 TESSDATA_URL = f"https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/{TESSDATA_COMMIT}/{{}}.traineddata"
 PDF_TTF_URL = f"https://raw.githubusercontent.com/tesseract-ocr/tesseract/{TESSERACT_COMMIT}/tessdata/pdf.ttf"
+# macOS (Apple Silicon) : FFmpeg statique signé de Martin Riedl, version figée
+FFMPEG_MAC = "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/{}.zip"
 LIBREOFFICE_VERSION = "26.8.3"
+LIBREOFFICE_MAC = (f"https://download.documentfoundation.org/libreoffice/stable/{LIBREOFFICE_VERSION}/mac/aarch64/"
+                   f"LibreOffice_{LIBREOFFICE_VERSION}_MacOS_aarch64.dmg")
 LIBREOFFICE_WIN = (f"https://download.documentfoundation.org/libreoffice/stable/{LIBREOFFICE_VERSION}/win/x86_64/"
                    f"LibreOffice_{LIBREOFFICE_VERSION}_Win_x86-64.msi")
 LIBREOFFICE_LINUX = (f"https://download.documentfoundation.org/libreoffice/stable/{LIBREOFFICE_VERSION}/deb/x86_64/"
@@ -126,6 +132,18 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
     root = root or data_dir()
     bin_, lib = root / "bin", root / "lib"
     bin_.mkdir(parents=True, exist_ok=True)
+    if IS_MAC:  # deux binaires autonomes (déjà signés par leur auteur)
+        with tempfile.TemporaryDirectory(prefix="otb-dl-") as tmp:
+            for name in ("ffmpeg", "ffprobe"):
+                arc = download(job, FFMPEG_MAC.format(name), Path(tmp) / f"{name}.zip", name)
+                with zipfile.ZipFile(arc) as z:
+                    member = next((n for n in z.namelist() if n.rsplit("/", 1)[-1] == name), None)
+                    if member is None:
+                        raise ToolError(f"archive {name} inattendue.")
+                    with z.open(member) as src, open(bin_ / name, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                _make_exec(bin_ / name)
+        return
     exe = ".exe" if IS_WINDOWS else ""
     wanted = {f"ffmpeg{exe}", f"ffprobe{exe}"}
     found = set()
@@ -183,7 +201,8 @@ def install_7zip(job: Job) -> None:
             for n in ("7z.exe", "7z.dll"):
                 shutil.copy2(Path(tmp) / "x" / n, bin_dir() / n)
         else:
-            arc = download(job, base + f"7z{v}-linux-x64.tar.xz", Path(tmp) / "7z.tar.xz", "7-Zip")
+            arc = download(job, base + (f"7z{v}-mac.tar.xz" if IS_MAC else f"7z{v}-linux-x64.tar.xz"),
+                           Path(tmp) / "7z.tar.xz", "7-Zip")
             with tarfile.open(arc) as t:
                 m = t.getmember("7zz")
                 with t.extractfile(m) as src, open(bin_dir() / "7z", "wb") as dst:  # type: ignore[union-attr]
@@ -194,7 +213,19 @@ def install_7zip(job: Job) -> None:
 def install_libreoffice(job: Job) -> None:
     target = libreoffice_dir()
     with tempfile.TemporaryDirectory(prefix="otb-dl-", dir=data_dir()) as tmp:
-        if IS_WINDOWS:
+        if IS_MAC:
+            dmg = download(job, LIBREOFFICE_MAC, Path(tmp) / "LibreOffice.dmg", f"LibreOffice {LIBREOFFICE_VERSION}")
+            job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
+            mnt, new = Path(tmp) / "volume", Path(tmp) / "lo"
+            mnt.mkdir()
+            new.mkdir()
+            job.exec_cmd(["/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mnt,
+                          dmg])
+            try:  # ditto garde les liens symboliques et la signature de l'application
+                job.exec_cmd(["/usr/bin/ditto", mnt / "LibreOffice.app", new / "LibreOffice.app"])
+            finally:
+                job.exec_cmd(["/usr/bin/hdiutil", "detach", mnt, "-force"])
+        elif IS_WINDOWS:
             v = LIBREOFFICE_VERSION
             msi = download(job, LIBREOFFICE_WIN, Path(tmp) / "LibreOffice.msi", f"LibreOffice {v}")
             job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
@@ -241,7 +272,8 @@ def _find_soffice(root: Path) -> str | None:
     if not root.is_dir():
         return None
     exe = "soffice.exe" if IS_WINDOWS else "soffice"
-    for pattern in (f"program/{exe}", f"*/program/{exe}", f"opt/*/program/{exe}", f"*/*/program/{exe}"):
+    for pattern in (f"program/{exe}", f"*/program/{exe}", f"opt/*/program/{exe}", f"*/*/program/{exe}",
+                    "LibreOffice.app/Contents/MacOS/soffice"):
         for hit in root.glob(pattern):
             if hit.is_file():
                 return str(hit)
@@ -250,7 +282,7 @@ def _find_soffice(root: Path) -> str | None:
 
 def bundled_soffice() -> str | None:
     """LibreOffice livré avec l'application, sinon celui installé depuis Aide › Composants."""
-    return _find_soffice(app_dir() / "libreoffice") or _find_soffice(libreoffice_dir())
+    return _find_soffice(resources_dir() / "libreoffice") or _find_soffice(libreoffice_dir())
 
 
 # --------------------------------------------------------------------------- catalogue
@@ -312,7 +344,7 @@ def ensure(name: str, job: Job | None) -> str | None:
 
 
 def tessdata_dirs() -> list[Path]:
-    dirs = [app_dir() / "tessdata", tessdata_dir()]
+    dirs = [resources_dir() / "tessdata", tessdata_dir()]
     if env := os.environ.get("TESSDATA_PREFIX"):
         dirs.append(Path(env))
     dirs += [Path(p) for p in ("/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata",
@@ -357,7 +389,7 @@ def status() -> list[tuple[Component, bool, str]]:
         where = ""
         if exe:
             p = Path(exe).resolve()
-            ours = (data_dir().resolve(), app_dir().resolve())
+            ours = (data_dir().resolve(), app_dir().resolve(), resources_dir().resolve())
             where = "intégré à OpenToolbox" if any(d in p.parents for d in ours) else "installé sur le système"
         res.append((c, bool(exe) and c.installed(), where))
     return res

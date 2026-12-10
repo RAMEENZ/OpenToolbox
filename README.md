@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/RAMEENZ/OpenToolbox/releases/latest"><img src="https://img.shields.io/github/v/release/RAMEENZ/OpenToolbox?label=version&color=4f46e5" alt="Version"></a>
   <a href="https://github.com/RAMEENZ/OpenToolbox/releases"><img src="https://img.shields.io/github/downloads/RAMEENZ/OpenToolbox/total?label=t%C3%A9l%C3%A9chargements&color=9333ea" alt="Téléchargements"></a>
-  <img src="https://img.shields.io/badge/plateformes-Windows%20%7C%20Linux-2563eb" alt="Windows | Linux">
+  <img src="https://img.shields.io/badge/plateformes-Windows%20%7C%20macOS%20%7C%20Linux-2563eb" alt="Windows | macOS | Linux">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/RAMEENZ/OpenToolbox?label=licence&color=16a34a" alt="Licence MIT"></a>
   <a href="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml"><img src="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml/badge.svg" alt="Construction"></a>
 </p>
@@ -19,6 +19,8 @@ calculer un prêt… <b>240 outils</b> réunis dans une seule application, sans 
 
 <p align="center">
   <a href="https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-windows.zip"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Télécharger pour Windows"></a>
+  &nbsp;
+  <a href="https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-macos-arm64.zip"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Télécharger pour macOS"></a>
   &nbsp;
   <a href="https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Télécharger pour Linux"></a>
 </p>
@@ -108,6 +110,16 @@ convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidie
 
 > Windows peut afficher « Windows a protégé votre ordinateur » : l'application n'est pas signée (la signature
 > est payante). Cliquez sur **Informations complémentaires › Exécuter quand même**.
+
+### macOS (Mac Apple Silicon M1 à M4, macOS 15 Sequoia ou plus récent)
+1. Téléchargez **[OpenToolbox-macos-arm64.zip](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-macos-arm64.zip)**
+   et ouvrez-le : **OpenToolbox.app** apparaît. Faites-le glisser dans le dossier **Applications**.
+2. Premier lancement : l'application n'étant pas signée par Apple (la signature est payante), macOS affiche
+   « Apple ne peut pas vérifier… ». Cliquez sur **Terminé**, puis ouvrez **Réglages Système › Confidentialité et
+   sécurité**, descendez jusqu'à « OpenToolbox a été bloqué » et cliquez sur **Ouvrir quand même** (une seule fois).
+3. *Alternative en une commande* (Terminal) : `xattr -dr com.apple.quarantine /Applications/OpenToolbox.app`
+
+Microsoft Office pour Mac n'est pas piloté : les conversions passent par LibreOffice, inclus.
 
 ### Linux
 1. Téléchargez **[OpenToolbox-linux-x86_64.tar.gz](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-linux-x86_64.tar.gz)** et décompressez-le.

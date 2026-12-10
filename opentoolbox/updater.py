@@ -21,12 +21,13 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .core import APP_NAME, APP_VERSION, IS_WINDOWS, Job, ToolError, _popen_kwargs, app_dir, data_dir
+from .core import APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, ToolError, _popen_kwargs, bundle_root, data_dir
 
 REPO = "RAMEENZ/OpenToolbox"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
-ASSET = "OpenToolbox-windows.zip" if IS_WINDOWS else "OpenToolbox-linux-x86_64.tar.gz"
-EXE = "OpenToolbox.exe" if IS_WINDOWS else "OpenToolbox"
+ASSET = ("OpenToolbox-windows.zip" if IS_WINDOWS else "OpenToolbox-macos-arm64.zip" if IS_MAC
+         else "OpenToolbox-linux-x86_64.tar.gz")
+EXE = "OpenToolbox.exe" if IS_WINDOWS else "Contents/MacOS/OpenToolbox" if IS_MAC else "OpenToolbox"
 CHECK_EVERY = 24 * 3600  # vérification automatique : une fois par jour au plus
 
 
@@ -52,14 +53,14 @@ def can_self_update() -> str | None:
     """None si la mise à jour intégrée est possible, sinon la raison."""
     if not getattr(sys, "frozen", False):
         return "vous utilisez la version de développement : mettez-la à jour avec « git pull »."
-    if not IS_WINDOWS and not sys.platform.startswith("linux"):
-        return "mise à jour intégrée disponible seulement sous Linux et Windows."
+    if not (IS_WINDOWS or IS_MAC or sys.platform.startswith("linux")):
+        return "mise à jour intégrée disponible seulement sous Windows, macOS et Linux."
     # vrai essai d'écriture : sous Windows, os.access ignore les droits (ACL) et répond « oui » pour Program Files
-    for d in (app_dir().parent, app_dir()):
+    for d in (bundle_root().parent, bundle_root()):
         try:
             tempfile.TemporaryFile(dir=d).close()
         except OSError:
-            return (f"le dossier d'installation ({app_dir()}) est protégé en écriture : téléchargez la nouvelle "
+            return (f"le dossier d'installation ({bundle_root()}) est protégé en écriture : téléchargez la nouvelle "
                     "version depuis la page GitHub.")
     return None
 
@@ -93,7 +94,7 @@ def updates_dir() -> Path:
 
 def staging_path(version: str) -> Path:
     """Dossier de la nouvelle version, à côté de l'actuelle (même disque : remplacement instantané)."""
-    return app_dir().parent / f".{APP_NAME}-mise-a-jour-{version}"
+    return bundle_root().parent / f".{APP_NAME}-mise-a-jour-{version}"
 
 
 def _sha256(path: Path, job: Job) -> str:
@@ -114,12 +115,18 @@ def _extract(job: Job, archive: Path, dest: Path) -> Path:
             for n in z.namelist():
                 if not (dest / n).resolve().is_relative_to(root):
                     raise ToolError(f"archive de mise à jour suspecte ({n}) : refusée.")
-            z.extractall(dest)
+            if not IS_MAC:
+                z.extractall(dest)
+        if IS_MAC:  # ditto garde les liens symboliques, les droits et les signatures de l'application
+            job.exec_cmd(["/usr/bin/ditto", "-x", "-k", archive, dest])
     else:
         with tarfile.open(archive) as t:
             t.extractall(dest, filter="data")  # refuse les chemins hors du dossier et les liens dangereux
     job.check()
-    found = [p.parent for p in dest.rglob(EXE) if p.is_file() and (p.parent / "_internal").is_dir()]
+    if IS_MAC:
+        found = [p for p in dest.rglob("*.app") if (p / EXE).is_file()]
+    else:
+        found = [p.parent for p in dest.rglob(EXE) if p.is_file() and (p.parent / "_internal").is_dir()]
     if len(found) != 1:
         raise ToolError("archive de mise à jour inattendue (application introuvable).")
     return found[0]
@@ -133,7 +140,7 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
     if reason:
         raise ToolError(reason)
     updates_dir().mkdir(parents=True, exist_ok=True)
-    free = shutil.disk_usage(app_dir().parent).free
+    free = shutil.disk_usage(bundle_root().parent).free
     if rel.size and free < rel.size * 3:  # archive + dossier décompressé
         raise ToolError("pas assez d'espace disque pour la mise à jour.")
     archive = updates_dir() / ASSET
@@ -151,7 +158,7 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
         stage = staging_path(rel.version)
         shutil.rmtree(stage, ignore_errors=True)
         job.log("Décompression…")
-        tmp = Path(tempfile.mkdtemp(prefix=f".{APP_NAME}-extraction-", dir=app_dir().parent))
+        tmp = Path(tempfile.mkdtemp(prefix=f".{APP_NAME}-extraction-", dir=bundle_root().parent))
         try:
             app = _extract(job, archive, tmp)
             app.rename(stage)
@@ -174,7 +181,7 @@ rm -rf "$OLD"
 if mv "$APP" "$OLD"; then
   if mv "$NEW" "$APP"; then rm -rf "$OLD"; else mv "$OLD" "$APP"; fi
 fi
-[ {relaunch} = 1 ] && cd "$HOME" && nohup "$APP/OpenToolbox" >/dev/null 2>&1 &
+if [ {relaunch} = 1 ]; then cd "$HOME"; if [ -d "$APP/Contents" ]; then open "$APP"; else nohup "$APP/OpenToolbox" >/dev/null 2>&1 & fi; fi
 rm -f "$0"
 """
 
@@ -208,7 +215,7 @@ def _ps(s: str) -> str:
 def launch_installer(stage: Path, relaunch: bool = True) -> None:
     """Lance le script de remplacement, qui attend la fermeture de l'application ; à appeler juste avant de quitter."""
     updates_dir().mkdir(parents=True, exist_ok=True)
-    app = app_dir()
+    app = bundle_root()
     if IS_WINDOWS:
         script = updates_dir() / "installer.ps1"
         script.write_text(WINDOWS_SCRIPT.format(pid=os.getpid(), app=_ps(str(app)), new=_ps(str(stage)),
@@ -233,7 +240,7 @@ def launch_installer(stage: Path, relaunch: bool = True) -> None:
 def pending_stage() -> Path | None:
     """Nouvelle version déjà téléchargée et prête (si l'utilisateur a choisi « plus tard »)."""
     try:
-        cands = sorted(app_dir().parent.glob(f".{APP_NAME}-mise-a-jour-*"),
+        cands = sorted(bundle_root().parent.glob(f".{APP_NAME}-mise-a-jour-*"),
                        key=lambda p: parse_version(p.name.rsplit("-", 1)[-1]))
     except OSError:
         return None
@@ -247,11 +254,11 @@ def cleanup_old() -> None:
     """Supprime les restes : versions préparées dépassées, ancienne version laissée par un remplacement."""
     if not getattr(sys, "frozen", False):
         return
-    parent = app_dir().parent
+    parent = bundle_root().parent
     for p in parent.glob(f".{APP_NAME}-mise-a-jour-*"):
         if parse_version(p.name.rsplit("-", 1)[-1]) <= parse_version(APP_VERSION):
             shutil.rmtree(p, ignore_errors=True)
     for p in parent.glob(f".{APP_NAME}-extraction-*"):
         if time.time() - p.stat().st_mtime > 3600:
             shutil.rmtree(p, ignore_errors=True)
-    shutil.rmtree(Path(str(app_dir()) + ".ancienne-version"), ignore_errors=True)
+    shutil.rmtree(Path(str(bundle_root()) + ".ancienne-version"), ignore_errors=True)

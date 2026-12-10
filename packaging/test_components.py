@@ -6,6 +6,7 @@ from pathlib import Path
 
 tmp = Path(tempfile.mkdtemp(prefix="otb-comp-"))
 os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"] = str(tmp / "data")
+os.environ["OPENTOOLBOX_DATA_DIR"] = str(tmp / "data" / "OpenToolbox")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from docx import Document  # noqa: E402

@@ -867,7 +867,7 @@ class MainWindow(QMainWindow):
         a = QAction(f"À propos d'{APP_NAME}", self)
         a.triggered.connect(lambda: QMessageBox.about(
             self, APP_NAME,
-            f"<h3>{APP_NAME} {APP_VERSION}</h3><p>Boîte à outils multiplateforme (Linux, Windows) : "
+            f"<h3>{APP_NAME} {APP_VERSION}</h3><p>Boîte à outils multiplateforme (Windows, macOS, Linux) : "
             f"{len(self.tools)} outils, tout est traité localement.</p>"
             "<p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p>"))
         h.addAction(a)
@@ -1129,6 +1129,16 @@ def main() -> int:
         return serve()
     if "--selftest" in sys.argv[1:]:  # vérification de la version compilée (GitHub Actions) : code 0 si tout va bien
         return selftest()
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        # L'utilisateur a autorisé OpenToolbox au premier lancement : on retire la « quarantaine » de son propre
+        # dossier, sinon macOS bloquerait les programmes qu'il contient (FFmpeg, LibreOffice…) en les analysant un à un.
+        import subprocess
+
+        try:
+            subprocess.Popen(["/usr/bin/xattr", "-dr", "com.apple.quarantine", str(core.bundle_root())],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
     if sys.platform == "win32":
         try:
             import ctypes

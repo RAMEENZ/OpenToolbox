@@ -6,8 +6,9 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -32,6 +33,16 @@ jobs:
           ./build_windows.ps1 -WithFFmpeg
           .\.venv\Scripts\python packaging\selftest.py dist\OpenToolbox
           if ($LASTEXITCODE -ne 0) { throw "selftest" }
+      - name: Build (macOS, Apple Silicon)
+        if: runner.os == 'macOS'
+        env: { PYTHONIOENCODING: utf-8 }
+        run: |
+          python -m venv .venv && .venv/bin/pip install -e ".[build,heic]"
+          .venv/bin/pyinstaller --noconfirm opentoolbox.spec
+          .venv/bin/python packaging/vendor.py dist/OpenToolbox.app/Contents/Resources
+          sh packaging/sign_mac.sh dist/OpenToolbox.app
+          .venv/bin/python packaging/selftest.py dist/OpenToolbox.app
+          .venv/bin/python packaging/make_archive.py dist/OpenToolbox.app dist/OpenToolbox-macos-arm64.zip
       - uses: actions/upload-artifact@v7
         with:
           name: OpenToolbox-${{ runner.os }}
@@ -44,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -61,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

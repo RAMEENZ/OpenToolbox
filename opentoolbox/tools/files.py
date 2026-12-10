@@ -34,11 +34,13 @@ CAT = "Fichiers"
 def is_hidden(p: Path) -> bool:
     if p.name.startswith("."):
         return True
-    if IS_WINDOWS:
-        try:
+    try:
+        if IS_WINDOWS:
             return bool(os.stat(p).st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN)  # type: ignore[attr-defined]
-        except (OSError, AttributeError):
-            return False
+        if hasattr(stat, "UF_HIDDEN"):  # macOS : drapeau « caché » du Finder
+            return bool(getattr(os.stat(p), "st_flags", 0) & stat.UF_HIDDEN)
+    except (OSError, AttributeError):
+        return False
     return False
 
 

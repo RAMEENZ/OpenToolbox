@@ -332,8 +332,9 @@ class ScreenRecorderPage(QWidget):
     def fail(self, msg: str):
         self.cleanup()
         self.status.setText(f"✖ {msg}")
-        error(self, f"L'enregistrement a échoué : {msg}\n\nSous Linux, vérifiez que le portail de partage d'écran "
-                    "(xdg-desktop-portal) et PipeWire sont installés.")
+        error(self, f"L'enregistrement a échoué : {msg}\n\nSous macOS, autorisez OpenToolbox dans Réglages Système › "
+                    "Confidentialité et sécurité › Enregistrement de l'écran (puis relancez-le). Sous Linux, vérifiez "
+                    "que le portail de partage d'écran (xdg-desktop-portal) et PipeWire sont installés.")
 
     def cleanup(self):
         self.meter.stop()

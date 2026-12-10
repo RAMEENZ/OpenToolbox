@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 APP_NAME = "OpenToolbox"
 APP_VERSION = "1.7.1"
 IS_WINDOWS = os.name == "nt"
+IS_MAC = sys.platform == "darwin"
 
 
 # --------------------------------------------------------------------------- erreurs
@@ -121,6 +122,21 @@ def app_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def resources_dir() -> Path:
+    """Composants livrés avec l'application (bin, tessdata, libreoffice, models) : à côté de l'exécutable, ou dans
+    Contents/Resources de l'application macOS."""
+    if IS_MAC and getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent.parent / "Resources"
+    return app_dir()
+
+
+def bundle_root() -> Path:
+    """Ce que la mise à jour remplace : le dossier de l'application, ou OpenToolbox.app sous macOS."""
+    if IS_MAC and getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent.parent.parent
+    return app_dir()
+
+
 # --------------------------------------------------------------------------- programmes externes
 
 FFMPEG_HINT = (
@@ -138,12 +154,20 @@ _WINDOWS_EXTRA = {
         r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
     ],
 }
+# une application lancée depuis le Finder ne reçoit pas le PATH du terminal (Homebrew, MacPorts)
+_MAC_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin")
+_MAC_EXTRA = {"soffice": ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]}
 
 
 def data_dir() -> Path:
-    """Dossier de données de l'utilisateur (composants téléchargés, langues d'OCR)."""
+    """Dossier de données de l'utilisateur (composants téléchargés, langues d'OCR). OPENTOOLBOX_DATA_DIR le remplace
+    (construction et tests dans un dossier isolé)."""
+    if os.environ.get("OPENTOOLBOX_DATA_DIR"):
+        return Path(os.environ["OPENTOOLBOX_DATA_DIR"])
     if IS_WINDOWS:
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    elif IS_MAC:
+        base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     return base / APP_NAME
@@ -151,7 +175,7 @@ def data_dir() -> Path:
 
 def find_exe(name: str) -> str | None:
     exe = name + (".exe" if IS_WINDOWS else "")
-    for d in (app_dir(), app_dir() / "bin", data_dir() / "bin"):
+    for d in (app_dir(), resources_dir() / "bin", data_dir() / "bin"):
         if (d / exe).is_file():
             return str(d / exe)
     w = shutil.which(name)
@@ -162,6 +186,10 @@ def find_exe(name: str) -> str | None:
 
         if found := bundled_soffice():
             return found
+    if IS_MAC:
+        for p in [f"{d}/{name}" for d in _MAC_DIRS] + _MAC_EXTRA.get(name, []):
+            if Path(p).is_file():
+                return p
     if IS_WINDOWS:
         for p in _WINDOWS_EXTRA.get(name, []):
             if Path(p).is_file():
@@ -573,7 +601,15 @@ def error(parent, text: str) -> None:
 
 def notify(title: str, message: str) -> None:
     """Notification du bureau (utilisée quand une longue tâche se termine en arrière-plan)."""
-    exe = None if IS_WINDOWS else shutil.which("notify-send")
+    if IS_MAC:
+        try:  # texte passé en arguments, jamais inséré dans le script (pas d'injection AppleScript)
+            subprocess.Popen(["/usr/bin/osascript", "-e", "on run argv", "-e",
+                              "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run",
+                              title, message], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            pass
+    exe = None if IS_WINDOWS or IS_MAC else shutil.which("notify-send")
     if exe:
         try:
             subprocess.Popen([exe, "-a", APP_NAME, "-i", "opentoolbox", title, message],

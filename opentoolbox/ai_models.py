@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from .checksums import HF_REVISIONS
-from .core import Job, ToolError, app_dir, data_dir, human_size
+from .core import Job, ToolError, data_dir, human_size, resources_dir
 
 HF = "https://huggingface.co"
 WHISPER_URL = HF + "/csukuangfj/sherpa-onnx-whisper-{m}/resolve/{rev}/{m}-{part}"
@@ -55,12 +55,12 @@ class Model:
     credit: str = ""
 
     def path(self) -> Path:
-        built_in = app_dir() / "models" / self.key
+        built_in = resources_dir() / "models" / self.key
         return built_in if built_in.is_dir() else models_dir() / self.key
 
     @property
     def bundled(self) -> bool:
-        return (app_dir() / "models" / self.key).is_dir()
+        return (resources_dir() / "models" / self.key).is_dir()
 
     def installed(self) -> bool:
         if self.custom:
