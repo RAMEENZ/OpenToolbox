@@ -29,14 +29,124 @@ def resource(name: str) -> Path:
 
 
 def dependency_status() -> list[tuple[str, bool, str]]:
-    from .tools.files import find_7z
+    from .components import status
+    from .tools.ocr import embedded
 
-    return [
-        ("FFmpeg", bool(find_exe("ffmpeg") and find_exe("ffprobe")), "vidéo et audio"),
-        ("LibreOffice", bool(find_exe("soffice")), "documents Office ↔ PDF"),
-        ("Ghostscript", bool(find_exe("gs") or find_exe("gswin64c")), "meilleure compression PDF"),
-        ("7-Zip", bool(find_7z()), "archives 7Z/RAR"),
-    ]
+    res = [(c.name, ok, c.use) for c, ok, _ in status()]
+    res.insert(2, ("OCR", bool(embedded()), "reconnaissance de texte (intégrée)"))
+    return res
+
+
+class ComponentsDialog(QDialog):
+    """Composants facultatifs : état et installation en un clic, dans le dossier de l'utilisateur."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        from .components import COMPONENTS, available_langs, data_dir
+        from .tools.ocr import LANG_NAMES
+
+        self.setWindowTitle("Composants")
+        self.setMinimumWidth(620)
+        lay = QVBoxLayout(self)
+        where = str(data_dir())
+        if where.startswith(str(Path.home())):
+            where = "~" + where[len(str(Path.home())):]
+        intro = QLabel("Les outils téléchargent automatiquement ce dont ils ont besoin à la première utilisation. "
+                       "Vous pouvez aussi tout installer à l'avance ici. Rien n'est modifié sur le système : "
+                       f"tout va dans « {where} ».")
+        intro.setWordWrap(True)
+        intro.setObjectName("Muted")
+        lay.addWidget(intro)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        self.rows = {}
+        for i, c in enumerate(COMPONENTS.values()):
+            name = QLabel(f"<b>{c.name}</b><br><span style='color:gray'>{c.use}</span>")
+            state = QLabel()
+            btn = QPushButton(f"Installer ({c.size})")
+            btn.clicked.connect(lambda _=False, comp=c: self.install(comp))
+            grid.addWidget(name, i, 0)
+            grid.addWidget(state, i, 1)
+            grid.addWidget(btn, i, 2)
+            self.rows[c.key] = (state, btn)
+        row = len(COMPONENTS)
+        grid.addWidget(QLabel("<b>Langues de l'OCR</b><br><span style='color:gray'>reconnaissance de texte</span>"),
+                       row, 0)
+        self.langs = QLabel()
+        self.langs.setWordWrap(True)
+        grid.addWidget(self.langs, row, 1)
+        box = QHBoxLayout()
+        self.lang = QComboBox()
+        for k, v in sorted(LANG_NAMES.items(), key=lambda kv: kv[1]):
+            self.lang.addItem(v, k)
+        have = available_langs()
+        self.lang.setCurrentIndex(next((i for i in range(self.lang.count()) if self.lang.itemData(i) not in have), 0))
+        self.lang_btn = QPushButton("Ajouter")
+        self.lang_btn.clicked.connect(self.add_lang)
+        box.addWidget(self.lang)
+        box.addWidget(self.lang_btn)
+        grid.addLayout(box, row, 2)
+        grid.setColumnStretch(1, 1)
+        lay.addLayout(grid)
+        self.panel = core.RunPanel("Installer", show_log=True)
+        self.panel.run_btn.hide()
+        self.panel.open_btn.hide()
+        lay.addWidget(self.panel)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self._names = LANG_NAMES
+        self._available = available_langs
+        self.refresh()
+
+    def refresh(self):
+        from .components import status
+
+        busy = bool(self.panel.job and self.panel.job.isRunning())
+        for c, ok, where in status():
+            state, btn = self.rows[c.key]
+            state.setText(f"✅ {where}" if ok else "⚠️ non installé")
+            btn.setVisible(not ok)
+            btn.setEnabled(not busy)
+        langs = sorted(self._available())
+        self.langs.setText(", ".join(self._names.get(x, x) for x in langs) or "français et anglais au premier usage")
+        self.lang_btn.setEnabled(not busy)
+        if isinstance(self.parent(), MainWindow):
+            self.parent().home.refresh_deps()
+
+    def _run(self, fn):
+        self.panel.start(fn, None, on_done=lambda _r: self.refresh())
+        self.refresh()
+        self.panel.job.finished.connect(self.refresh)
+
+    def install(self, comp):
+        def work(job):
+            comp.installer(job)
+            job.log(f"✔ {comp.name} installé.")
+            return []
+
+        self._run(work)
+
+    def add_lang(self):
+        from .components import prepare_tessdata
+
+        code = self.lang.currentData()
+
+        def work(job):
+            prepare_tessdata(job, [code])
+            job.log(f"✔ Langue ajoutée : {self._names.get(code, code)}.")
+            return []
+
+        self._run(work)
+
+    def reject(self):
+        if self.panel.job and self.panel.job.isRunning():
+            if QMessageBox.question(self, "Composants", "Une installation est en cours. L'annuler ?") != \
+                    QMessageBox.StandardButton.Yes:
+                return
+            self.panel.cancel()
+            self.panel.job.wait(5000)
+        super().reject()
 
 
 def matches(tool: Tool, query: str) -> bool:
@@ -258,8 +368,13 @@ class HomePage(QWidget):
         for name, ok, use in dependency_status():
             chip = QLabel(f"{'✅' if ok else '⚠️'}  {name}")
             chip.setObjectName("Chip")
-            chip.setToolTip(f"{name} : {use}" + ("" if ok else " — non installé (menu Aide › Composants externes)"))
+            chip.setToolTip(f"{name} : {use}" + ("" if ok else " — s'installe automatiquement au premier besoin"))
             self.deps.addWidget(chip)
+        more = QPushButton("Gérer…")
+        more.setFlat(True)
+        more.setCursor(Qt.CursorShape.PointingHandCursor)
+        more.clicked.connect(lambda: self.window().show_deps())
+        self.deps.addWidget(more)
         self.deps.addStretch()
 
     def filter(self, text: str):
@@ -681,7 +796,7 @@ class MainWindow(QMainWindow):
         a = QAction("Raccourcis clavier", self)
         a.triggered.connect(self.show_shortcuts)
         h.addAction(a)
-        a = QAction("Composants externes…", self)
+        a = QAction("Composants…", self)
         a.triggered.connect(self.show_deps)
         h.addAction(a)
         a = QAction(f"À propos d'{APP_NAME}", self)
@@ -718,12 +833,7 @@ class MainWindow(QMainWindow):
         ]))
 
     def show_deps(self):
-        lines = [f"{'✔' if ok else '✖'} {name} — {use}" for name, ok, use in dependency_status()]
-        lines += ["", "Installation sous Linux : via le gestionnaire de paquets (ffmpeg, libreoffice, ghostscript, 7zip).",
-                  "Installation sous Windows : winget install Gyan.FFmpeg TheDocumentFoundation.LibreOffice "
-                  "ArtifexSoftware.GhostScript 7zip.7zip — ou placez ffmpeg.exe/ffprobe.exe dans le dossier « bin » "
-                  f"à côté d'{APP_NAME}."]
-        QMessageBox.information(self, "Composants externes", "\n".join(lines))
+        ComponentsDialog(self).exec()
 
     # ------------------------------------------------------------------ fermeture
 
@@ -834,6 +944,17 @@ class MainWindow(QMainWindow):
         QApplication.quit()
 
 
+def install_translations(app: QApplication) -> None:
+    """Boutons standard de Qt (Fermer, Oui, Annuler…) dans la langue du système, à défaut en français."""
+    from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+
+    path = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    tr = QTranslator(app)
+    if tr.load(QLocale(), "qtbase", "_", path) or tr.load("qtbase_fr", path):
+        app.installTranslator(tr)
+        app._otb_translator = tr  # garde une référence
+
+
 def main() -> int:
     if sys.platform == "win32":
         try:
@@ -847,6 +968,7 @@ def main() -> int:
     app.setOrganizationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     app.setDesktopFileName("opentoolbox")
+    install_translations(app)
     icon = resource("icon.png")
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))

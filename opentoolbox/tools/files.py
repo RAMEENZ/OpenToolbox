@@ -518,12 +518,17 @@ class CreateZip(BatchTool):
 ARCHIVE_EXT = ("zip", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "7z", "rar", "jar", "apk", "cbz", "epub")
 
 
-def find_7z() -> str | None:
+def find_7z(job=None) -> str | None:
+    """7-Zip ; pendant une tâche, il est téléchargé automatiquement (≈ 2 Mo) s'il manque."""
     exe = find_exe("7z") or find_exe("7zz") or find_exe("7za")
     if not exe and IS_WINDOWS:
         for p in (r"C:\Program Files\7-Zip\7z.exe", r"C:\Program Files (x86)\7-Zip\7z.exe"):
             if Path(p).is_file():
                 return p
+    if not exe and job is not None:
+        from ..components import ensure
+
+        exe = ensure("7z", job)
     return exe
 
 
@@ -532,7 +537,7 @@ class ExtractArchives(BatchTool):
     id = "unzip"
     name = "Extraire des archives"
     category = CAT
-    description = "Décompresse ZIP, TAR, GZ, BZ2, XZ (et 7Z/RAR si 7-Zip est installé), chacune dans son propre dossier."
+    description = "Décompresse ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ…, chacune dans son propre dossier."
     keywords = "unzip décompresser extraire rar 7z tar"
     extensions = ARCHIVE_EXT
     options = [Opt("pw", "Mot de passe (si nécessaire)", "password")]
@@ -548,12 +553,12 @@ class ExtractArchives(BatchTool):
         dest = unique_path(out / safe_name(name))
         ext = path.suffix.lower()
         if ext in (".7z", ".rar") or (o["pw"] and ext == ".zip"):
-            exe = find_7z()
+            exe = find_7z(job)
             if not exe:
                 if ext == ".zip":
                     return self._zip(path, dest, o["pw"])
-                raise ToolError("7-Zip est nécessaire pour ce format (Linux : paquet 7zip/p7zip ; Windows : "
-                                "winget install 7zip.7zip).")
+                raise ToolError("7-Zip n'a pas pu être installé automatiquement : vérifiez la connexion Internet, "
+                                "ou installez-le depuis le menu Aide › Composants…")
             args = [exe, "x", "-y", f"-o{dest}", f"-p{o['pw']}", str(path)]
             job.exec_cmd(args)
             return dest

@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import re
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
-from ..core import BatchTool, Opt, ToolError, out_path, parse_time, safe_name, unique_path
+from ..core import BatchTool, Opt, ToolError, _popen_kwargs, out_path, parse_time, safe_name, unique_path
 from . import register
 from .media import (
     AAC_CONTAINERS, AUDIO_ENC, AUDIO_EXT, AUDIO_FORMATS, LOSSY, MEDIA_EXT, QUALITY, VIDEO_AUDIO_CODEC, VIDEO_EXT,
@@ -438,8 +439,31 @@ class AudioPitch(BatchTool):
         if not o["semi"]:
             raise ToolError("choisissez un décalage différent de 0.")
         ratio = 2 ** (o["semi"] / 12)
-        return audio_filter_job(job, path, out, f"rubberband=pitch={ratio:.6f}:formant=preserved",
-                                f" ({o['semi']:+d} demi-tons)")
+        if has_filter("rubberband"):
+            flt = f"rubberband=pitch={ratio:.6f}:formant=preserved"
+        else:  # repli : rééchantillonnage (hauteur) puis correction du tempo
+            rate = int(streams(probe(path), "audio")[0].get("sample_rate") or 44100)
+            tempo = 1 / ratio
+            chain = []
+            while tempo < 0.5 or tempo > 2:  # atempo accepte 0,5 à 2 par étage
+                step = 0.5 if tempo < 0.5 else 2.0
+                chain.append(f"atempo={step}")
+                tempo /= step
+            chain.append(f"atempo={tempo:.6f}")
+            flt = f"asetrate={rate * ratio:.0f},aresample={rate}," + ",".join(chain)
+        return audio_filter_job(job, path, out, flt, f" ({o['semi']:+d} demi-tons)")
+
+
+@lru_cache(maxsize=64)
+def has_filter(name: str) -> bool:
+    import subprocess
+
+    try:
+        r = subprocess.run([ffmpeg(), "-hide_banner", "-filters"], capture_output=True, text=True, timeout=20,
+                           **_popen_kwargs())
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return f" {name} " in r.stdout
 
 
 @register

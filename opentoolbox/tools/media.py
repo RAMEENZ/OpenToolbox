@@ -9,7 +9,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from ..core import (
-    FFMPEG_HINT, BatchTool, Cancelled, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error, find_exe,
+    FFMPEG_HINT, BatchTool, Cancelled, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error, find_exe, require_exe,
     fmt_time, header, make_output_dir, panel, out_path, parse_time, safe_name, unique_path,
 )
 from . import register
@@ -30,16 +30,11 @@ LOSSY = ("mp3", "m4a", "opus", "ogg")
 
 
 def ffmpeg() -> str:
-    exe = find_exe("ffmpeg")
-    if not exe:
-        raise ToolError(FFMPEG_HINT)
-    return exe
+    return require_exe("ffmpeg", FFMPEG_HINT)
 
 
 def probe(path: Path) -> dict:
-    exe = find_exe("ffprobe")
-    if not exe:
-        raise ToolError(FFMPEG_HINT)
+    exe = require_exe("ffprobe", FFMPEG_HINT)
     p = subprocess.run([exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
     if p.returncode != 0:
@@ -815,7 +810,13 @@ class DownloadPage(QWidget):
                 import yt_dlp
             except ImportError:
                 raise ToolError("Le module yt-dlp n'est pas installé (pip install yt-dlp).")
-            ff = find_exe("ffmpeg")
+            from ..components import ensure
+
+            try:
+                ff = ensure("ffmpeg", job)  # facultatif ici : meilleure qualité (fusion audio + vidéo)
+            except ToolError as e:
+                job.log(f"⚠ {e}")
+                ff = None
             done: list[str] = []
 
             def hook(d):

@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
+from pypdf.generic import ArrayObject, FloatObject, NameObject, NumberObject
 
 from ..core import BatchTool, Opt, ToolError, find_exe, out_path, safe_name, unique_path
 from . import register
@@ -16,14 +17,6 @@ MM = 72 / 25.4
 PAPER = {"a4": (595.276, 841.89), "a3": (841.89, 1190.551), "a5": (419.528, 595.276), "letter": (612, 792),
          "legal": (612, 1008)}
 PAPER_CHOICES = [("a4", "A4"), ("a3", "A3"), ("a5", "A5"), ("letter", "Lettre US"), ("legal", "Legal US")]
-
-
-def gs_exe() -> str:
-    gs = find_exe("gs") or find_exe("gswin64c") or find_exe("gswin32c")
-    if not gs:
-        raise ToolError("Ghostscript est nécessaire pour cet outil.\n• Linux : paquet « ghostscript »\n"
-                        "• Windows : winget install ArtifexSoftware.GhostScript")
-    return gs
 
 
 def prepared_pages(path: Path) -> list[PageObject]:
@@ -463,15 +456,144 @@ class PdfGrayscale(BatchTool):
     id = "pdf-grayscale"
     name = "Convertir un PDF en noir et blanc"
     category = CAT
-    description = "Passe tout le document en niveaux de gris, pour économiser l'encre couleur (nécessite Ghostscript)."
+    description = ("Passe tout le document en niveaux de gris, pour économiser l'encre couleur. "
+                   "Le texte reste sélectionnable.")
     keywords = "noir blanc gris niveaux encre imprimer couleur"
     extensions = ("pdf",)
 
     def process(self, job, path, o, out):
         dest = out_path(out, path, tag=" (N&B)")
-        job.exec_cmd([gs_exe(), "-sDEVICE=pdfwrite", "-sColorConversionStrategy=Gray", "-dProcessColorModel=/DeviceGray",
-                      "-dCompatibilityLevel=1.6", "-dNOPAUSE", "-dQUIET", "-dBATCH", f"-sOutputFile={dest}", str(path)])
+        gs = find_exe("gs") or find_exe("gswin64c") or find_exe("gswin32c")
+        if gs:  # Ghostscript, s'il est là, gère aussi les dégradés et motifs
+            try:
+                job.exec_cmd([gs, "-sDEVICE=pdfwrite", "-sColorConversionStrategy=Gray",
+                              "-dProcessColorModel=/DeviceGray", "-dCompatibilityLevel=1.6", "-dNOPAUSE", "-dQUIET",
+                              "-dBATCH", f"-sOutputFile={dest}", str(path)])
+                return dest
+            except ToolError as e:
+                job.log(f"Ghostscript : {e} — conversion intégrée.")
+        grayscale_pdf(job, path, dest)
         return dest
+
+
+def _lum(r: float, g: float, b: float) -> float:
+    return round(max(0.0, min(1.0, 0.299 * r + 0.587 * g + 0.114 * b)), 4)
+
+
+def _cmyk_lum(c: float, m: float, y: float, k: float) -> float:
+    return _lum((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k))
+
+
+def _cs_components(name, resources) -> int | None:
+    """Nombre de composantes d'un espace colorimétrique convertible (3 = RVB, 4 = CMJN), sinon None."""
+    direct = {"/DeviceRGB": 3, "/CalRGB": 3, "/DeviceCMYK": 4, "/RGB": 3, "/CMYK": 4}
+    if name in direct:
+        return direct[name]
+    try:
+        cs = resources["/ColorSpace"][name].get_object()
+    except (KeyError, TypeError, AttributeError):
+        return None
+    if isinstance(cs, ArrayObject) and cs:
+        kind = cs[0]
+        if kind == "/ICCBased":
+            n = int(cs[1].get_object().get("/N", 0))
+            return n if n in (3, 4) else None
+        if kind == "/CalRGB":
+            return 3
+    elif cs in direct:
+        return direct[cs]
+    return None
+
+
+def _gray_ops(operations: list, resources) -> list:
+    """Réécrit les opérateurs de couleur d'un flux de contenu en niveaux de gris."""
+    fill = stroke = None  # composantes de l'espace courant converti en gris
+    stack = []
+    out = []
+    num = (int, float, FloatObject, NumberObject)
+    for operands, op in operations:
+        if op == b"q":
+            stack.append((fill, stroke))
+        elif op == b"Q" and stack:
+            fill, stroke = stack.pop()
+        if op in (b"rg", b"RG") and len(operands) == 3:
+            out.append(([FloatObject(_lum(*map(float, operands)))], b"g" if op == b"rg" else b"G"))
+            fill, stroke = (None, stroke) if op == b"rg" else (fill, None)
+            continue
+        if op in (b"k", b"K") and len(operands) == 4:
+            out.append(([FloatObject(_cmyk_lum(*map(float, operands)))], b"g" if op == b"k" else b"G"))
+            fill, stroke = (None, stroke) if op == b"k" else (fill, None)
+            continue
+        if op in (b"cs", b"CS") and operands:
+            n = _cs_components(operands[0], resources)
+            if op == b"cs":
+                fill = n
+            else:
+                stroke = n
+            if n:
+                out.append(([NameObject("/DeviceGray")], op))
+                continue
+        if op in (b"sc", b"scn", b"SC", b"SCN"):
+            n = fill if op in (b"sc", b"scn") else stroke
+            if n and len(operands) == n and all(isinstance(x, num) for x in operands):
+                vals = list(map(float, operands))
+                out.append(([FloatObject(_lum(*vals) if n == 3 else _cmyk_lum(*vals))], op))
+                continue
+        out.append((operands, op))
+    return out
+
+
+def grayscale_pdf(job, path: Path, dest: Path) -> None:
+    """Niveaux de gris sans Ghostscript : couleurs vectorielles (texte, traits, aplats) et images."""
+    from pypdf.generic import ContentStream
+
+    w = PdfWriter(clone_from=open_pdf(path))
+    done_forms: set = set()
+
+    def convert_forms(resources):
+        xobjs = resources.get("/XObject") if resources else None
+        if not xobjs:
+            return
+        for key in list(xobjs.keys()):
+            ref = xobjs.raw_get(key)
+            xo = xobjs[key].get_object()
+            ident = getattr(ref, "idnum", id(xo))
+            if xo.get("/Subtype") != "/Form" or ident in done_forms:
+                continue
+            done_forms.add(ident)
+            res = xo.get("/Resources") or resources
+            res = res.get_object() if res else res
+            cs = ContentStream(xo, w)
+            cs.operations = _gray_ops(cs.operations, res)
+            xo.set_data(cs.get_data())
+            convert_forms(res)
+
+    n = len(w.pages)
+    imgs = 0
+    for i, page in enumerate(w.pages):
+        job.check()
+        job.fraction(i / n)
+        res = page.get("/Resources")
+        res = res.get_object() if res else {}
+        contents = page.get_contents()
+        if contents is not None:
+            cs = ContentStream(contents, w)
+            cs.operations = _gray_ops(cs.operations, res)
+            page.replace_contents(cs)
+        convert_forms(res)
+        for img in page.images:
+            try:
+                im = img.image
+                if im is None or im.mode in ("L", "1", "LA", "I", "I;16"):
+                    continue
+                g = im.convert("LA") if "A" in im.getbands() else im.convert("L")
+                img.replace(g, quality=85)
+                imgs += 1
+            except Exception as e:  # noqa: BLE001
+                job.log(f"page {i + 1} : image laissée en couleur ({e})")
+    w.compress_identical_objects()
+    w.write(str(dest))
+    job.log(f"{path.name} : {n} page(s), {imgs} image(s) converties.")
 
 
 @register
@@ -533,6 +655,22 @@ class PdfRepair(BatchTool):
                 return dest
             except Exception as e:  # noqa: BLE001
                 errors.append(f"Ghostscript : {e}")
+        try:  # PDFium (moteur de Chrome) relit très bien les fichiers abîmés et réécrit une structure propre
+            import pypdfium2 as pdfium
+
+            src = pdfium.PdfDocument(str(path))
+            new = pdfium.PdfDocument.new()
+            new.import_pages(src)
+            n = len(new)
+            new.save(str(dest))
+            new.close()
+            src.close()
+            if n and len(PdfReader(str(dest)).pages) == n:
+                job.log(f"{path.name} : {n} page(s) reconstruite(s).")
+                return dest
+            errors.append("PDFium : aucune page lisible")
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"PDFium : {e}")
         try:
             r = PdfReader(str(path), strict=False)
             w = PdfWriter()

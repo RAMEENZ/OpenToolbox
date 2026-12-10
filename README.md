@@ -1,79 +1,181 @@
-# OpenToolbox
+<p align="center">
+  <img src="docs/banner.png" alt="OpenToolbox : 180 outils pour vos PDF, images, vidéos, documents et fichiers" width="100%">
+</p>
 
-Boîte à outils de bureau pour **Linux** et **Windows** : **180 outils** pour les PDF, images, vidéos, audio,
-documents, textes, fichiers et le quotidien. Tout est traité localement, et les résultats vont dans
-`Téléchargements/OpenToolbox/<date> - <outil>/` (modifiable dans les préférences).
+<p align="center">
+  <a href="https://github.com/RAMEENZ/OpenToolbox/releases/latest"><img src="https://img.shields.io/github/v/release/RAMEENZ/OpenToolbox?label=version&color=4f46e5" alt="Version"></a>
+  <a href="https://github.com/RAMEENZ/OpenToolbox/releases"><img src="https://img.shields.io/github/downloads/RAMEENZ/OpenToolbox/total?label=t%C3%A9l%C3%A9chargements&color=9333ea" alt="Téléchargements"></a>
+  <img src="https://img.shields.io/badge/plateformes-Windows%20%7C%20Linux-2563eb" alt="Windows | Linux">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/RAMEENZ/OpenToolbox?label=licence&color=16a34a" alt="Licence MIT"></a>
+  <a href="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml"><img src="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml/badge.svg" alt="Construction"></a>
+</p>
 
-## Outils
+<h3 align="center">La boîte à outils du quotidien, gratuite, en français et 100 % hors ligne.</h3>
 
-| Catégorie | Outils |
+<p align="center">
+Fusionner des PDF, compresser des vidéos, convertir des images, créer une facture, lire le texte d'un scan,<br>
+calculer un prêt… <b>180 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
+</p>
+
+<p align="center">
+  <a href="https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-windows.zip"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Télécharger pour Windows"></a>
+  &nbsp;
+  <a href="https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Télécharger pour Linux"></a>
+</p>
+
+---
+
+## ✨ Pourquoi OpenToolbox ?
+
+| | |
 |---|---|
-| **PDF** (29) | fusionner, découper, extraire/réordonner, supprimer des pages, inverser, pivoter, compresser, protéger (AES-256), retirer le mot de passe, PDF ↔ images, extraire le texte, métadonnées (supprimer / modifier titre et auteur), informations, numéroter les pages, filigrane, OCR, plusieurs pages par feuille, livret à plier, uniformiser le format (A4…), signer avec une image, extraire les images, rogner les marges, pages blanches (supprimer / insérer), noir et blanc, aplatir, réparer, comparer deux versions |
-| **Images** (23) | convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web |
-| **Vidéo et audio** (36) | convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations |
-| **Documents** (10) | Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF) |
-| **Texte et dév.** (44) | JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots, Unicode, hash, JWT, timestamps, mots de passe, UUID, Lorem ipsum, regex, diff, couleurs, QR code, CSV ↔ JSON/Markdown/XML, entités HTML, échappement (JSON, SQL, shell…), slug, morse, César/ROT13/Vigenère, chiffres romains, bases numériques, nombres en toutes lettres (chèques), YAML/TOML ↔ JSON, formateur SQL, extraction (e-mails, liens, téléphones, IBAN…), rechercher/remplacer, épeler (Anatole, Alpha…), texte stylé pour réseaux sociaux, chmod, sous-réseaux CIDR, codes HTTP, vérification IBAN/SIRET/carte/n° de sécu/TVA, chiffrer un message, cron, données de test fictives, tirage au sort, **codes-barres** |
-| **Fichiers** (16) | renommage par lot, doublons, ZIP, extraction d'archives, ranger un dossier, espace disque, chiffrement (AES-256-GCM), découper/recoller, comparer deux dossiers, dossiers vides, exporter l'arborescence, identifier le vrai type d'un fichier, classer des photos par date (EXIF), réparer l'encodage (accents cassés), rechercher/remplacer dans des fichiers, fusionner des fichiers texte/CSV |
-| **Système** (13) | rester éveillé, pixels morts / nettoyage du clavier, vitesse du disque, vitesse Internet, informations système, presse-papiers, synthèse vocale, outils réseau, gestionnaire de processus et ports ouverts, test des haut-parleurs / générateur de son, test du micro, test de la webcam, test du clavier |
-| **Utilitaires** (9) | convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution |
+| 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
+| 📦 **Rien à installer** | FFmpeg, 7-Zip et la reconnaissance de texte (OCR) sont inclus. LibreOffice, facultatif, s'installe en un clic depuis l'application. |
+| 🧰 **180 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
+| ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
+| 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
+| 🌓 **Clair ou sombre** | Suit le thème de votre système, ou choisissez-le. |
 
-## Ergonomie
+## 📸 Aperçu
+
+<p align="center">
+  <img src="docs/screenshots/home-light.png" width="49%" alt="Accueil (thème clair)">
+  <img src="docs/screenshots/home-dark.png" width="49%" alt="Accueil (thème sombre)">
+</p>
+
+| Fusionner des PDF | Convertir des vidéos |
+|---|---|
+| ![Fusionner des PDF](docs/screenshots/pdf-merge.png) | ![Convertir des vidéos](docs/screenshots/video.png) |
+| **Filtres photo** | **Simulateur de prêt** |
+| ![Filtres photo](docs/screenshots/images.png) | ![Simulateur de prêt](docs/screenshots/loan.png) |
+
+## 🧰 Les outils
+
+<details>
+<summary><b>📄 PDF</b> — 29 outils</summary>
+
+fusionner, découper, extraire/réordonner, supprimer des pages, inverser, pivoter, compresser, protéger (AES-256), retirer le mot de passe, PDF ↔ images, extraire le texte, métadonnées (supprimer / modifier titre et auteur), informations, numéroter les pages, filigrane, OCR, plusieurs pages par feuille, livret à plier, uniformiser le format (A4…), signer avec une image, extraire les images, rogner les marges, pages blanches (supprimer / insérer), noir et blanc, aplatir, réparer, comparer deux versions
+
+</details>
+<details>
+<summary><b>🖼️ Images</b> — 23 outils</summary>
+
+convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web
+
+</details>
+<details>
+<summary><b>🎬 Vidéo et audio</b> — 36 outils</summary>
+
+convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations
+
+</details>
+<details>
+<summary><b>📝 Documents</b> — 10 outils</summary>
+
+Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF)
+
+</details>
+<details>
+<summary><b>🔤 Texte et dév.</b> — 44 outils</summary>
+
+JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots, Unicode, hash, JWT, timestamps, mots de passe, UUID, Lorem ipsum, regex, diff, couleurs, QR code, CSV ↔ JSON/Markdown/XML, entités HTML, échappement (JSON, SQL, shell…), slug, morse, César/ROT13/Vigenère, chiffres romains, bases numériques, nombres en toutes lettres (chèques), YAML/TOML ↔ JSON, formateur SQL, extraction (e-mails, liens, téléphones, IBAN…), rechercher/remplacer, épeler (Anatole, Alpha…), texte stylé pour réseaux sociaux, chmod, sous-réseaux CIDR, codes HTTP, vérification IBAN/SIRET/carte/n° de sécu/TVA, chiffrer un message, cron, données de test fictives, tirage au sort, **codes-barres**
+
+</details>
+<details>
+<summary><b>🗂️ Fichiers</b> — 16 outils</summary>
+
+renommage par lot, doublons, ZIP, extraction d'archives, ranger un dossier, espace disque, chiffrement (AES-256-GCM), découper/recoller, comparer deux dossiers, dossiers vides, exporter l'arborescence, identifier le vrai type d'un fichier, classer des photos par date (EXIF), réparer l'encodage (accents cassés), rechercher/remplacer dans des fichiers, fusionner des fichiers texte/CSV
+
+</details>
+<details>
+<summary><b>🖥️ Système</b> — 13 outils</summary>
+
+rester éveillé, pixels morts / nettoyage du clavier, vitesse du disque, vitesse Internet, informations système, presse-papiers, synthèse vocale, outils réseau, gestionnaire de processus et ports ouverts, test des haut-parleurs / générateur de son, test du micro, test de la webcam, test du clavier
+
+</details>
+<details>
+<summary><b>🧰 Utilitaires</b> — 9 outils</summary>
+
+convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution
+
+</details>
+
+## 🚀 Installation
+
+### Windows
+1. Téléchargez **[OpenToolbox-windows.zip](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-windows.zip)**.
+2. Clic droit › **Extraire tout**, puis lancez `OpenToolbox.exe` dans le dossier extrait.
+
+> Windows peut afficher « Windows a protégé votre ordinateur » : l'application n'est pas signée (la signature
+> est payante). Cliquez sur **Informations complémentaires › Exécuter quand même**.
+
+### Linux
+1. Téléchargez **[OpenToolbox-linux-x86_64.tar.gz](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-linux-x86_64.tar.gz)** et décompressez-le.
+2. Lancez `OpenToolbox/OpenToolbox`, ou exécutez `OpenToolbox/install.sh` pour l'ajouter au menu des
+   applications (sans `sudo` ; `install.sh --remove` pour le retirer).
+
+Construit sur Ubuntu 22.04 : fonctionne sur la plupart des distributions récentes en 64 bits (x86_64).
+
+## 🧩 Composants
+
+| Composant | Sert à | Dans les versions téléchargées |
+|---|---|---|
+| FFmpeg | vidéo et audio | ✅ inclus |
+| 7-Zip | archives 7Z, RAR, ZIP protégés | ✅ inclus |
+| Tesseract (OCR) | lire le texte des scans et images | ✅ inclus (français et anglais ; les autres langues se téléchargent automatiquement, 1 à 15 Mo) |
+| LibreOffice | Office ↔ PDF fidèle (PowerPoint, ODT, ancien .doc…) | ➕ un clic dans **Aide › Composants** (≈ 300 Mo, sans droits administrateur). Word, Excel, CSV et Markdown se convertissent déjà sans lui. |
+
+Lancé depuis les sources, OpenToolbox télécharge lui-même FFmpeg et 7-Zip à la première utilisation s'ils ne
+sont pas déjà installés sur le système.
+
+## 🎯 Ergonomie
 
 - **Accueil en cartes** avec recherche instantanée (Ctrl+K), **favoris** (★ ou Ctrl+D) et **outils récents**.
-- **Déposez des fichiers n'importe où** dans la fenêtre : l'application propose les outils compatibles
-  (ou les ajoute à l'outil ouvert). Fonctionne aussi avec « Ouvrir avec… » et Fichier › Ouvrir des fichiers.
-- **Thème clair / sombre** (suit le système par défaut, menu Affichage).
-- **Réglages mémorisés** pour chaque outil (sauf les mots de passe).
-- **Résultats cliquables** en fin de traitement (double-clic pour ouvrir, clic droit pour afficher/copier le chemin),
-  notification du bureau quand un long traitement se termine en arrière-plan.
-- **Préférences** (Ctrl+,) : résultats dans un dossier daté ou **à côté des fichiers d'origine**, dossier des
-  résultats, ouverture automatique du dossier à la fin.
-- **Icône dans la zone de notification** : favoris, raccourcis, « Rester éveillé » en un clic ; option pour
-  garder l'application en arrière-plan quand on ferme la fenêtre.
+- **Déposez des fichiers n'importe où** dans la fenêtre : l'application propose les outils compatibles.
+  Fonctionne aussi avec « Ouvrir avec… ».
+- **Réglages mémorisés** pour chaque outil (sauf les mots de passe), **résultats cliquables**, notification à la
+  fin des longs traitements.
+- Résultats dans un **dossier daté** ou **à côté des fichiers d'origine** (Préférences, Ctrl+,).
+- **Icône dans la zone de notification** : favoris, « Rester éveillé » en un clic, fonctionnement en arrière-plan.
 
-## Composants externes
+## 🛠️ Pour les développeurs
 
-L'application fonctionne sans eux, mais certains outils en ont besoin :
-
-| Composant | Utilisé pour | Linux | Windows |
-|---|---|---|---|
-| FFmpeg | vidéo et audio | `sudo pacman -S ffmpeg` / `sudo apt install ffmpeg` | `winget install Gyan.FFmpeg`, ou `ffmpeg.exe` + `ffprobe.exe` dans `bin\` à côté de l'exe |
-| LibreOffice | documents Office ↔ PDF | paquet `libreoffice` | `winget install TheDocumentFoundation.LibreOffice` |
-| Ghostscript | meilleure compression PDF (facultatif) | paquet `ghostscript` | `winget install ArtifexSoftware.GhostScript` |
-| Tesseract | OCR (facultatif) | `tesseract` + langue `tesseract-data-fra` / `tesseract-ocr-fra` | `winget install UB-Mannheim.TesseractOCR` |
-| 7-Zip | archives 7Z/RAR (facultatif) | paquet `7zip` / `p7zip` | `winget install 7zip.7zip` |
-
-L'état de ces composants est affiché sur la page d'accueil.
-
-## Lancer depuis les sources
+### Lancer depuis les sources
 
 ```bash
+git clone https://github.com/RAMEENZ/OpenToolbox.git && cd OpenToolbox
 uv venv && uv pip install -e ".[heic]"      # ou : python -m venv .venv && .venv/bin/pip install -e ".[heic]"
 .venv/bin/python -m opentoolbox
 ```
 
-## Construire un exécutable
+### Construire un exécutable
 
 PyInstaller ne fait pas de compilation croisée : construisez chaque version **sur son système**.
 
-- **Linux** : `./build_linux.sh` produit `dist/OpenToolbox/OpenToolbox` et une archive `.tar.gz`.
-  `./install_linux.sh` l'installe dans `~/.local` avec une entrée dans le menu des applications
-  (`./install_linux.sh --remove` pour désinstaller).
-- **Windows** : `powershell -ExecutionPolicy Bypass -File build_windows.ps1 -WithFFmpeg` produit
-  `dist\OpenToolbox\OpenToolbox.exe` et `dist\OpenToolbox-windows.zip`, avec FFmpeg intégré.
-- **GitHub Actions** : `.github/workflows/build.yml` construit les deux versions à chaque tag `v*` et les publie dans une Release
-  (ou à la demande).
+- **Linux** : `./build_linux.sh` produit `dist/OpenToolbox/` (avec FFmpeg, 7-Zip et l'OCR) et une archive `.tar.gz`.
+  `./install_linux.sh` l'installe dans le menu des applications.
+- **Windows** : `powershell -ExecutionPolicy Bypass -File build_windows.ps1 -WithFFmpeg`.
+- **GitHub Actions** : chaque tag `v*` construit et vérifie les deux versions, puis les publie dans une Release.
 
-## Ajouter un outil
+### Ajouter un outil
 
 Chaque outil est une classe enregistrée avec `@register` dans `opentoolbox/tools/*.py` :
 
-- `BatchTool` : liste de fichiers + options déclaratives (`Opt`) + `process()`. La file d'attente, la progression,
-  l'annulation et le dossier de sortie sont gérés automatiquement.
+- `BatchTool` : liste de fichiers + options déclaratives (`Opt`) + `process()`. File d'attente, progression,
+  annulation et dossier de sortie sont gérés automatiquement.
 - `TransformTool` : texte en entrée, résultat mis à jour en direct (`transform()`).
 - `GeneratorTool` : options puis `generate()`.
 - `Tool` : page entièrement personnalisée (`create_widget()`).
 
-## Licence
+Les contributions sont les bienvenues : ouvrez une *issue* pour proposer un outil ou signaler un problème.
 
-[MIT](LICENSE) © 2026 Arthur Spinazzola
+## 📜 Licence
+
+Code d'OpenToolbox : [MIT](LICENSE) © 2026 Arthur Spinazzola.
+
+Les versions téléchargées incluent des logiciels tiers sous leur propre licence :
+[FFmpeg](https://ffmpeg.org) (GPL, compilation [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)),
+[7-Zip](https://www.7-zip.org) (LGPL, restriction unRAR),
+[Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0),
+[Qt / PySide6](https://www.qt.io/qt-for-python) (LGPL),
+[PDFium](https://pdfium.googlesource.com/pdfium/) (BSD) et [pypdf](https://github.com/py-pdf/pypdf) (BSD).

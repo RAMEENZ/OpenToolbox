@@ -1,0 +1,303 @@
+"""Composants téléchargeables : OpenToolbox installe lui-même ce qui lui manque, sans droits administrateur.
+
+Tout va dans le dossier de données de l'utilisateur (~/.local/share/OpenToolbox ou %LOCALAPPDATA%\\OpenToolbox).
+Les versions publiées sur GitHub embarquent déjà FFmpeg, 7-Zip et l'OCR français/anglais : ce module
+ne sert alors que pour LibreOffice, les autres langues d'OCR, ou une installation depuis les sources.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import tarfile
+import tempfile
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from .core import APP_NAME, APP_VERSION, IS_WINDOWS, Job, ToolError, app_dir, data_dir, find_exe, human_size
+
+UA = {"User-Agent": f"{APP_NAME}/{APP_VERSION}"}
+SEVEN_ZIP = "26.06"
+FFMPEG_BASE = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+# variante « shared » : ffmpeg et ffprobe partagent les mêmes bibliothèques (deux fois plus léger que « static »)
+FFMPEG_FILE = ("ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip" if IS_WINDOWS
+               else "ffmpeg-n8.1-latest-linux64-gpl-shared-8.1.tar.xz")
+TESSDATA_URL = "https://github.com/tesseract-ocr/tessdata_fast/raw/main/{}.traineddata"
+PDF_TTF_URL = "https://github.com/tesseract-ocr/tesseract/raw/main/tessdata/pdf.ttf"
+
+
+def bin_dir() -> Path:
+    return data_dir() / "bin"
+
+
+def tessdata_dir() -> Path:
+    return data_dir() / "tessdata"
+
+
+def libreoffice_dir() -> Path:
+    return data_dir() / "libreoffice"
+
+
+# --------------------------------------------------------------------------- téléchargement
+
+
+def download(job: Job | None, url: str, dest: Path, label: str) -> Path:
+    """Télécharge url vers dest (fichier .part puis renommage) avec progression et annulation."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    req = urllib.request.Request(url, headers=UA)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:  # noqa: S310 (https fixes)
+            total = int(r.headers.get("Content-Length") or 0)
+            if job:
+                job.log(f"⇣ {label}" + (f" ({human_size(total)})" if total else "") + "…")
+            done = 0
+            while True:
+                if job:
+                    job.check()
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                f.write(chunk)
+                done += len(chunk)
+                if job and total:
+                    job.fraction(done / total)
+    except BaseException as e:
+        part.unlink(missing_ok=True)
+        if isinstance(e, OSError):
+            raise ToolError(f"téléchargement impossible ({label}) : {e}.\nVérifiez la connexion Internet.")
+        raise
+    part.replace(dest)
+    return dest
+
+
+def _make_exec(p: Path) -> None:
+    if not IS_WINDOWS:
+        p.chmod(p.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+# --------------------------------------------------------------------------- installateurs
+
+
+def install_ffmpeg(job: Job, root: Path | None = None) -> None:
+    """Installe ffmpeg/ffprobe dans root/bin (+ root/lib sous Linux) ; root = dossier de données par défaut."""
+    import re
+
+    root = root or data_dir()
+    bin_, lib = root / "bin", root / "lib"
+    bin_.mkdir(parents=True, exist_ok=True)
+    exe = ".exe" if IS_WINDOWS else ""
+    wanted = {f"ffmpeg{exe}", f"ffprobe{exe}"}
+    found = set()
+    with tempfile.TemporaryDirectory(prefix="otb-dl-") as tmp:
+        arc = download(job, FFMPEG_BASE + FFMPEG_FILE, Path(tmp) / FFMPEG_FILE, "FFmpeg")
+        job.log("Décompression…")
+        if arc.suffix == ".zip":  # Windows : exécutables et DLL côte à côte dans bin/
+            with zipfile.ZipFile(arc) as z:
+                for n in z.namelist():
+                    parts = n.split("/")
+                    if len(parts) >= 2 and parts[-2] == "bin" and (parts[-1] in wanted or parts[-1].endswith(".dll")):
+                        with z.open(n) as src, open(bin_ / parts[-1], "wb") as dst:
+                            shutil.copyfileobj(src, dst)
+                        found.add(parts[-1])
+        else:  # Linux : bin/ffmpeg, bin/ffprobe et lib/*.so.N (nom attendu par l'éditeur de liens)
+            lib.mkdir(parents=True, exist_ok=True)
+            with tarfile.open(arc) as t:
+                members = {m.name: m for m in t.getmembers()}
+                for m in members.values():
+                    parts = m.name.split("/")
+                    if len(parts) < 2:
+                        continue
+                    if parts[-2] == "bin" and parts[-1] in wanted and m.isfile():
+                        with t.extractfile(m) as src, open(bin_ / parts[-1], "wb") as dst:  # type: ignore[union-attr]
+                            shutil.copyfileobj(src, dst)
+                        _make_exec(bin_ / parts[-1])
+                        found.add(parts[-1])
+                    elif parts[-2] == "lib" and re.fullmatch(r"lib\w+\.so\.\d+", parts[-1]):
+                        real = m
+                        while real.issym():  # libavcodec.so.62 -> libavcodec.so.62.28.104
+                            real = members["/".join(parts[:-1] + [real.linkname])]
+                        with t.extractfile(real) as src, open(lib / parts[-1], "wb") as dst:  # type: ignore[union-attr]
+                            shutil.copyfileobj(src, dst)
+    if not wanted <= found:
+        raise ToolError("archive FFmpeg inattendue : ffmpeg/ffprobe introuvables.")
+
+
+def install_7zip(job: Job) -> None:
+    v = SEVEN_ZIP.replace(".", "")
+    base = f"https://github.com/ip7z/7zip/releases/download/{SEVEN_ZIP}/"
+    bin_dir().mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="otb-dl-") as tmp:
+        if IS_WINDOWS:
+            # 7zr.exe (autonome, format 7z seul) sert à extraire 7z.exe + 7z.dll de l'installateur officiel
+            sevr = download(job, base + "7zr.exe", Path(tmp) / "7zr.exe", "7-Zip (extracteur)")
+            inst = download(job, base + f"7z{v}-x64.exe", Path(tmp) / "7z-x64.exe", "7-Zip")
+            job.exec_cmd([str(sevr), "x", "-y", f"-o{tmp}\\x", str(inst), "7z.exe", "7z.dll"])
+            for n in ("7z.exe", "7z.dll"):
+                shutil.copy2(Path(tmp) / "x" / n, bin_dir() / n)
+        else:
+            arc = download(job, base + f"7z{v}-linux-x64.tar.xz", Path(tmp) / "7z.tar.xz", "7-Zip")
+            with tarfile.open(arc) as t:
+                m = t.getmember("7zz")
+                with t.extractfile(m) as src, open(bin_dir() / "7z", "wb") as dst:  # type: ignore[union-attr]
+                    shutil.copyfileobj(src, dst)
+            _make_exec(bin_dir() / "7z")
+
+
+def _latest_libreoffice_version() -> str:
+    import re
+
+    req = urllib.request.Request("https://download.documentfoundation.org/libreoffice/stable/", headers=UA)
+    with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
+        html = r.read().decode("utf-8", "replace")
+    versions = re.findall(r'href="(\d+(?:\.\d+)+)/"', html)
+    if not versions:
+        raise ToolError("version de LibreOffice introuvable sur le site officiel.")
+    return max(versions, key=lambda s: tuple(int(x) for x in s.split(".")))
+
+
+def install_libreoffice(job: Job) -> None:
+    target = libreoffice_dir()
+    with tempfile.TemporaryDirectory(prefix="otb-dl-", dir=data_dir()) as tmp:
+        if IS_WINDOWS:
+            v = _latest_libreoffice_version()
+            name = f"LibreOffice_{v}_Win_x86-64.msi"
+            msi = download(job, f"https://download.documentfoundation.org/libreoffice/stable/{v}/win/x86_64/{name}",
+                           Path(tmp) / name, f"LibreOffice {v}")
+            job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
+            new = Path(tmp) / "lo"
+            # installation « administrative » : simple extraction des fichiers, sans rien modifier au système
+            job.exec_cmd(["msiexec", "/a", str(msi), "/qn", f"TARGETDIR={new}"])
+        else:
+            img = download(job, "https://appimages.libreitalia.org/LibreOffice-still.basic-x86_64.AppImage",
+                           Path(tmp) / "LibreOffice.AppImage", "LibreOffice")
+            _make_exec(img)
+            job.log("Extraction (évite d'avoir besoin de FUSE)…")
+            job.exec_cmd([str(img), "--appimage-extract"], cwd=tmp)
+            img.unlink()
+            new = Path(tmp) / "squashfs-root"
+        if not _find_soffice(new):
+            raise ToolError("installation de LibreOffice incomplète (soffice introuvable).")
+        if target.exists():
+            shutil.rmtree(target, ignore_errors=True)
+        new.rename(target)
+
+
+def _find_soffice(root: Path) -> str | None:
+    if not root.is_dir():
+        return None
+    exe = "soffice.exe" if IS_WINDOWS else "soffice"
+    for pattern in (f"program/{exe}", f"*/program/{exe}", f"opt/*/program/{exe}", f"*/*/program/{exe}"):
+        for hit in root.glob(pattern):
+            if hit.is_file():
+                return str(hit)
+    return None
+
+
+def bundled_soffice() -> str | None:
+    return _find_soffice(libreoffice_dir())
+
+
+# --------------------------------------------------------------------------- catalogue
+
+
+@dataclass
+class Component:
+    key: str
+    name: str
+    use: str
+    size: str
+    exes: tuple[str, ...]
+    installer: Callable[[Job], None]
+    auto: bool  # installation silencieuse au premier besoin (petite taille)
+
+    def installed(self) -> bool:
+        return all(find_exe(e) for e in self.exes)
+
+
+COMPONENTS: dict[str, Component] = {
+    "ffmpeg": Component("ffmpeg", "FFmpeg", "outils vidéo et audio", "≈ 60 Mo" if not IS_WINDOWS else "≈ 190 Mo",
+                        ("ffmpeg", "ffprobe"), install_ffmpeg, True),
+    "7zip": Component("7zip", "7-Zip", "archives 7Z et RAR, ZIP protégés", "≈ 2 Mo",
+                      ("7z",), install_7zip, True),
+    "libreoffice": Component("libreoffice", "LibreOffice", "Word, Excel, PowerPoint ↔ PDF", "≈ 300 Mo",
+                             ("soffice",), install_libreoffice, False),
+}
+EXE_TO_COMPONENT = {"ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "7z": "7zip", "7zz": "7zip", "7za": "7zip",
+                    "soffice": "libreoffice"}
+
+
+def ensure(name: str, job: Job | None) -> str | None:
+    """Chemin de l'exécutable ; s'il manque et qu'un composant léger le fournit, l'installe pendant la tâche."""
+    exe = find_exe(name)
+    if exe or job is None:
+        return exe
+    comp = COMPONENTS.get(EXE_TO_COMPONENT.get(name, ""))
+    if comp is None or not comp.auto:
+        return None
+    job.log(f"Première utilisation : installation automatique de {comp.name} ({comp.size}), une seule fois.")
+    comp.installer(job)
+    job.fraction(0)
+    exe = find_exe(name)
+    if exe:
+        job.log(f"✔ {comp.name} installé.")
+    return exe
+
+
+# --------------------------------------------------------------------------- langues d'OCR
+
+
+def tessdata_dirs() -> list[Path]:
+    dirs = [app_dir() / "tessdata", tessdata_dir()]
+    if env := os.environ.get("TESSDATA_PREFIX"):
+        dirs.append(Path(env))
+    dirs += [Path(p) for p in ("/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata",
+                               "/usr/share/tesseract-ocr/4.00/tessdata", "/usr/local/share/tessdata",
+                               r"C:\Program Files\Tesseract-OCR\tessdata")]
+    return [d for d in dirs if d.is_dir()]
+
+
+def available_langs() -> set[str]:
+    return {p.stem for d in tessdata_dirs() for p in d.glob("*.traineddata")} - {"osd", "equ"}
+
+
+def prepare_tessdata(job: Job | None, langs: list[str]) -> Path:
+    """Dossier contenant toutes les langues demandées (+ pdf.ttf) ; télécharge ce qui manque (1 à 15 Mo/langue)."""
+    for d in tessdata_dirs():
+        if all((d / f"{lg}.traineddata").is_file() for lg in langs) and (d / "pdf.ttf").is_file():
+            return d
+    user = tessdata_dir()
+    user.mkdir(parents=True, exist_ok=True)
+    for lg in langs:
+        dest = user / f"{lg}.traineddata"
+        if dest.is_file():
+            continue
+        src = next((d / dest.name for d in tessdata_dirs() if (d / dest.name).is_file()), None)
+        if src:
+            shutil.copy2(src, dest)
+        else:
+            download(job, TESSDATA_URL.format(lg), dest, f"langue d'OCR « {lg} »")
+    if not (user / "pdf.ttf").is_file():
+        src = next((d / "pdf.ttf" for d in tessdata_dirs() if (d / "pdf.ttf").is_file()), None)
+        if src:
+            shutil.copy2(src, user / "pdf.ttf")
+        else:
+            download(job, PDF_TTF_URL, user / "pdf.ttf", "police de l'OCR")
+    return user
+
+
+def status() -> list[tuple[Component, bool, str]]:
+    res = []
+    for c in COMPONENTS.values():
+        exe = find_exe(c.exes[0])
+        where = ""
+        if exe:
+            p = Path(exe).resolve()
+            ours = (data_dir().resolve(), app_dir().resolve())
+            where = "intégré à OpenToolbox" if any(d in p.parents for d in ours) else "installé sur le système"
+        res.append((c, bool(exe) and c.installed(), where))
+    return res
+

@@ -22,11 +22,27 @@ from .documents import soffice_convert
 CAT = "Documents"
 
 
+def absolute_images(html_text: str, base: Path) -> str:
+    """Remplace les chemins d'images relatifs par des URL file:// absolues."""
+    import re
+    from urllib.parse import unquote
+
+    def fix(m):
+        src = m.group(2)
+        if re.match(r"^[a-z][a-z0-9+.-]*:", src, re.I) or src.startswith(("/", "\\")):
+            return m.group(0)
+        p = (base / unquote(src)).resolve()
+        return f"{m.group(1)}{p.as_uri()}{m.group(3)}" if p.is_file() else m.group(0)
+
+    return re.sub(r"""(<img\b[^>]*?\bsrc=["'])([^"']+)(["'])""", fix, html_text, flags=re.I)
+
+
 def html_to_pdf(html_text: str, dest: Path, margin_mm: float = 15, landscape: bool = False, base: Path | None = None,
                 title: str = "") -> Path:
     doc = QTextDocument()
     if base:
         doc.setBaseUrl(QUrl.fromLocalFile(str(base) + "/"))
+        html_text = absolute_images(html_text, base)  # Qt ne résout pas les chemins relatifs à l'impression
     doc.setHtml(html_text)
     w = QPdfWriter(str(dest))
     w.setResolution(300)
@@ -376,6 +392,10 @@ class DocumentsToText(BatchTool):
     description = "Récupère le texte brut de fichiers Word, OpenDocument, PowerPoint, EPUB, RTF ou HTML (via LibreOffice pour les formats Office)."
     keywords = "texte brut extraire word docx odt epub pptx rtf html contenu"
     extensions = ("doc", "docx", "odt", "rtf", "pptx", "ppt", "odp", "epub", "html", "htm", "pages", "wpd")
+
+    def needs_install(self, paths, opts):
+        native = (".html", ".htm", ".epub", ".docx", ".pptx")
+        return ["libreoffice"] if any(p.suffix.lower() not in native for p in paths) else []
 
     def process(self, job, path, o, out):
         ext = path.suffix.lower()

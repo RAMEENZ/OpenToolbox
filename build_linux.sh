@@ -10,5 +10,8 @@ else
   .venv/bin/pip install -e ".[build,heic]"
 fi
 .venv/bin/pyinstaller --noconfirm --clean opentoolbox.spec
+# intègre FFmpeg, 7-Zip et l'OCR français/anglais (./build_linux.sh --light pour s'en passer)
+[ "${1:-}" = "--light" ] || .venv/bin/python packaging/vendor.py dist/OpenToolbox
+install -m 755 packaging/install.sh dist/OpenToolbox/install.sh
 tar -C dist -czf "dist/OpenToolbox-linux-$(uname -m).tar.gz" OpenToolbox
 echo "OK : dist/OpenToolbox/OpenToolbox  (installer dans le menu : ./install_linux.sh)"

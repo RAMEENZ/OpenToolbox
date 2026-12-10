@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 from dataclasses import dataclass, field
@@ -23,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "OpenToolbox"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 IS_WINDOWS = os.name == "nt"
 
 
@@ -109,15 +110,12 @@ def app_dir() -> Path:
 # --------------------------------------------------------------------------- programmes externes
 
 FFMPEG_HINT = (
-    "FFmpeg est introuvable.\n"
-    "• Linux : installez le paquet « ffmpeg » (apt/dnf/pacman install ffmpeg).\n"
-    "• Windows : « winget install Gyan.FFmpeg », ou placez ffmpeg.exe et ffprobe.exe "
-    "dans le dossier « bin » à côté d'OpenToolbox."
+    "FFmpeg est introuvable et n'a pas pu être installé automatiquement.\n"
+    "Vérifiez la connexion Internet puis réessayez, ou installez-le depuis le menu Aide › Composants…"
 )
 LIBREOFFICE_HINT = (
-    "LibreOffice est introuvable.\n"
-    "• Linux : installez le paquet « libreoffice ».\n"
-    "• Windows : « winget install TheDocumentFoundation.LibreOffice »."
+    "Ce format a besoin de LibreOffice, qui n'est pas encore installé.\n"
+    "Installez-le en un clic : menu Aide › Composants… (≈ 300 Mo, sans droits administrateur)."
 )
 
 _WINDOWS_EXTRA = {
@@ -128,14 +126,28 @@ _WINDOWS_EXTRA = {
 }
 
 
+def data_dir() -> Path:
+    """Dossier de données de l'utilisateur (composants téléchargés, langues d'OCR)."""
+    if IS_WINDOWS:
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / APP_NAME
+
+
 def find_exe(name: str) -> str | None:
     exe = name + (".exe" if IS_WINDOWS else "")
-    for d in (app_dir(), app_dir() / "bin"):
+    for d in (app_dir(), app_dir() / "bin", data_dir() / "bin"):
         if (d / exe).is_file():
             return str(d / exe)
     w = shutil.which(name)
     if w:
         return w
+    if name == "soffice":
+        from .components import bundled_soffice
+
+        if found := bundled_soffice():
+            return found
     if IS_WINDOWS:
         for p in _WINDOWS_EXTRA.get(name, []):
             if Path(p).is_file():
@@ -148,8 +160,18 @@ def find_exe(name: str) -> str | None:
     return None
 
 
+_CURRENT = threading.local()
+
+
+def current_job() -> "Job | None":
+    return getattr(_CURRENT, "job", None)
+
+
 def require_exe(name: str, hint: str) -> str:
-    exe = find_exe(name)
+    """Exécutable indispensable : installé automatiquement s'il est léger (FFmpeg, 7-Zip), sinon message clair."""
+    from .components import ensure
+
+    exe = ensure(name, current_job())
     if not exe:
         raise ToolError(hint)
     return exe
@@ -234,6 +256,7 @@ class Job(QThread):
             return "".join(out_lines)
 
     def run(self) -> None:  # QThread
+        _CURRENT.job = self
         try:
             res = self.fn(self)
             self.progressed.emit(1000)
@@ -958,6 +981,10 @@ class BatchTool(Tool):
     def validate(self, opts: dict) -> str | None:
         return None
 
+    def needs_install(self, paths: list[Path], opts: dict) -> list[str]:
+        """Composants volumineux (clé de components.COMPONENTS) à installer avant de traiter ces fichiers."""
+        return []
+
     def create_widget(self) -> QWidget:
         return BatchPage(self)
 
@@ -1018,6 +1045,16 @@ class BatchPage(QWidget):
         if msg:
             error(self, msg)
             return
+        from .components import COMPONENTS
+
+        install = [COMPONENTS[k] for k in self.tool.needs_install(paths, opts) if not COMPONENTS[k].installed()]
+        if install:
+            names = ", ".join(f"{c.name} ({c.size})" for c in install)
+            if QMessageBox.question(
+                    self, APP_NAME, f"Pour ces fichiers, « {self.tool.name} » a besoin de {names}.\n\n"
+                    "Le télécharger et l'installer maintenant ? C'est fait une seule fois, sans droits administrateur, "
+                    "dans votre dossier utilisateur.") != QMessageBox.StandardButton.Yes:
+                return
         beside = output_mode() == "beside"
         if not self.tool.writes_output:
             out = None
@@ -1035,6 +1072,11 @@ class BatchPage(QWidget):
         def work(job: Job):
             results: list[Path] = []
             failures = 0
+            for comp in install:
+                job.log(f"Installation de {comp.name} ({comp.size}), une seule fois…")
+                comp.installer(job)
+                job.log(f"✔ {comp.name} installé.")
+                job.fraction(0)
             if tool.combine:
                 t = target(paths[0])
                 before = _snapshot(t)

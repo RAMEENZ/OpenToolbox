@@ -8,7 +8,8 @@ hidden = collect_submodules("yt_dlp") + collect_submodules("opentoolbox.tools") 
 a = Analysis(
     ["opentoolbox/__main__.py"],
     pathex=["."],
-    datas=[("opentoolbox/assets", "assets")] + collect_data_files("barcode") + collect_data_files("tzdata"),
+    datas=[("opentoolbox/assets", "assets")] + collect_data_files("barcode") + collect_data_files("tzdata")
+          + collect_data_files("docx"),
     hiddenimports=hidden,
     excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore",
               "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtCharts", "PySide6.QtDataVisualization"],

@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QMarginsF, QUrl
 from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
 
-from ..core import LIBREOFFICE_HINT, BatchTool, Opt, ToolError, out_path, require_exe
+from ..core import LIBREOFFICE_HINT, BatchTool, Opt, ToolError, find_exe, out_path, require_exe
 from . import register
 
 CAT = "Documents"
@@ -37,11 +37,23 @@ class OfficeToPdf(BatchTool):
     id = "doc-to-pdf"
     name = "Documents Office en PDF"
     category = CAT
-    description = "Convertit Word, Excel, PowerPoint, OpenDocument, RTF… en PDF (nécessite LibreOffice)."
+    description = ("Convertit Word, Excel, PowerPoint, OpenDocument, RTF… en PDF. Word, Excel, CSV, texte et "
+                   "Markdown sont convertis sans rien installer ; les autres formats utilisent LibreOffice.")
     keywords = "word excel powerpoint docx xlsx pptx odt convertir"
     extensions = OFFICE_EXT
 
+    def needs_install(self, paths, opts):
+        from .office_native import NATIVE_PDF
+
+        return ["libreoffice"] if any(p.suffix.lower() not in NATIVE_PDF for p in paths) else []
+
     def process(self, job, path, o, out):
+        from .office_native import NATIVE_PDF, native_pdf
+
+        if not find_exe("soffice") and path.suffix.lower() in NATIVE_PDF:
+            job.log(f"{path.name} : conversion intégrée (mise en page simplifiée ; LibreOffice, installable depuis "
+                    "Aide › Composants, donne un rendu plus fidèle).")
+            return native_pdf(job, path, out_path(out, path, ".pdf"))
         return soffice_convert(job, path, "pdf", out)
 
 
@@ -58,6 +70,9 @@ class ConvertDocuments(BatchTool):
                     ("html", "HTML"), ("epub", "EPUB"), ("xlsx", "Excel (XLSX)"), ("ods", "OpenDocument tableur (ODS)"),
                     ("csv", "CSV"), ("pptx", "PowerPoint (PPTX)"), ("odp", "OpenDocument présentation (ODP)")])]
 
+    def needs_install(self, paths, opts):
+        return ["libreoffice"]
+
     def process(self, job, path, o, out):
         target = {"txt": "txt:Text (encoded):UTF8", "csv": "csv:Text - txt - csv (StarCalc):44,34,76"}.get(o["fmt"], o["fmt"])
         return soffice_convert(job, path, target, out)
@@ -68,12 +83,21 @@ class PdfToWord(BatchTool):
     id = "pdf-to-word"
     name = "PDF en Word"
     category = CAT
-    description = "Transforme un PDF en document modifiable DOCX ou ODT (LibreOffice ; la mise en page peut varier)."
+    description = ("Transforme un PDF en document Word modifiable (texte et images). Avec LibreOffice, la mise en "
+                   "page est mieux conservée et l'ODT est disponible.")
     keywords = "docx modifier éditer convertir"
     extensions = ("pdf",)
     options = [Opt("fmt", "Format", "choice", "docx", [("docx", "Word (DOCX)"), ("odt", "OpenDocument (ODT)")])]
 
+    def needs_install(self, paths, opts):
+        return ["libreoffice"] if opts.get("fmt") == "odt" else []
+
     def process(self, job, path, o, out):
+        if o["fmt"] == "docx" and not find_exe("soffice"):
+            from .office_native import pdf_to_docx
+
+            job.log(f"{path.name} : conversion intégrée (texte et images, mise en page simplifiée).")
+            return pdf_to_docx(job, path, out_path(out, path, ".docx"))
         target = "docx:MS Word 2007 XML" if o["fmt"] == "docx" else "odt"
         return soffice_convert(job, path, target, out, infilter="writer_pdf_import")
 

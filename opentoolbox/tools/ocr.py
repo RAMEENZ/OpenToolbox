@@ -1,4 +1,8 @@
-"""Reconnaissance de texte (OCR) avec Tesseract : PDF consultables et texte des images."""
+"""Reconnaissance de texte (OCR) avec Tesseract : PDF consultables et texte des images.
+
+Le moteur est intégré (module tesserocr, qui embarque libtesseract) ; les langues sont téléchargées au premier
+besoin. Le programme « tesseract » du système ne sert qu'en secours.
+"""
 from __future__ import annotations
 
 import subprocess
@@ -23,6 +27,15 @@ LANG_NAMES = {
 }
 
 
+def embedded():
+    try:
+        import tesserocr
+
+        return tesserocr
+    except ImportError:
+        return None
+
+
 def tesseract() -> str:
     exe = find_exe("tesseract")
     if not exe:
@@ -35,6 +48,8 @@ def tesseract() -> str:
 
 @lru_cache(maxsize=1)
 def installed_langs() -> tuple[str, ...]:
+    if embedded():
+        return ()  # toutes les langues sont proposées : elles se téléchargent au premier usage
     try:
         r = subprocess.run([tesseract(), "--list-langs"], capture_output=True, text=True, timeout=10, **_popen_kwargs())
     except (ToolError, OSError, subprocess.TimeoutExpired):
@@ -46,7 +61,8 @@ def installed_langs() -> tuple[str, ...]:
 def lang_choices() -> list[tuple[str, str]]:
     langs = installed_langs()
     if not langs:
-        return [("fra", "Français"), ("eng", "Anglais"), ("fra+eng", "Français + anglais")]
+        rest = sorted(((k, v) for k, v in LANG_NAMES.items() if k not in ("fra", "eng")), key=lambda kv: kv[1])
+        return [("fra", "Français"), ("fra+eng", "Français + anglais"), ("eng", "Anglais"), *rest]
     ch = [(lg, LANG_NAMES.get(lg, lg)) for lg in sorted(langs, key=lambda x: (x not in ("fra", "eng"), x))]
     if "fra" in langs and "eng" in langs:
         ch.insert(0, ("fra+eng", "Français + anglais"))
@@ -54,6 +70,8 @@ def lang_choices() -> list[tuple[str, str]]:
 
 
 def check_lang(lang: str) -> None:
+    if embedded():
+        return
     langs = installed_langs()
     missing = [x for x in lang.split("+") if langs and x not in langs]
     if missing:
@@ -61,7 +79,20 @@ def check_lang(lang: str) -> None:
 
 
 LANG_OPT = Opt("lang", "Langue du texte", "choice", lang_choices()[0][0], lang_choices(),
-               help="Installez d'autres langues avec le paquet tesseract de votre système.")
+               help="Les langues autres que le français et l'anglais se téléchargent automatiquement "
+                    "à la première utilisation (1 à 15 Mo).")
+
+
+def open_api(job, lang: str):
+    """Moteur Tesseract intégré, prêt pour la langue demandée (téléchargée si besoin)."""
+    from ..components import prepare_tessdata
+
+    ts = embedded()
+    path = prepare_tessdata(job, lang.split("+"))
+    try:
+        return ts.PyTessBaseAPI(path=str(path), lang=lang)
+    except RuntimeError as e:
+        raise ToolError(f"moteur OCR indisponible pour « {lang} » ({e}).")
 
 
 @register
@@ -70,7 +101,7 @@ class OcrPdf(BatchTool):
     name = "Rendre un PDF consultable (OCR)"
     category = "PDF"
     description = ("Reconnaît le texte des PDF numérisés pour pouvoir le rechercher, le sélectionner et le copier "
-                   "(nécessite Tesseract).")
+                   "(moteur intégré, aucune installation).")
     keywords = "ocr scan numérisé reconnaissance texte consultable recherche tesseract"
     extensions = ("pdf",)
     options = [
@@ -86,7 +117,8 @@ class OcrPdf(BatchTool):
 
         from .pdf import open_pdf
 
-        exe = tesseract()
+        api = open_api(job, o["lang"]) if embedded() else None
+        exe = None if api else tesseract()
         check_lang(o["lang"])
         src = open_pdf(path)
         doc = pdfium.PdfDocument(str(path))
@@ -109,7 +141,13 @@ class OcrPdf(BatchTool):
                 png = Path(tmp) / f"p{i}.jpg"
                 img.save(png, quality=80, dpi=(o["dpi"], o["dpi"]))
                 base = Path(tmp) / f"p{i}"
-                job.exec_cmd([exe, png, base, "-l", o["lang"], "--dpi", str(o["dpi"]), "pdf"])
+                if api:
+                    api.SetVariable("tessedit_create_pdf", "1")
+                    api.SetVariable("user_defined_dpi", str(o["dpi"]))
+                    if not api.ProcessPages(str(base), str(png)):
+                        raise ToolError(f"échec de la reconnaissance sur la page {i + 1}.")
+                else:
+                    job.exec_cmd([exe, png, base, "-l", o["lang"], "--dpi", str(o["dpi"]), "pdf"])
                 page = PdfReader(str(base) + ".pdf").pages[0]
                 # remet la page à la taille d'origine (Tesseract la dimensionne selon la résolution)
                 ow, oh = float(src.pages[i].mediabox.width), float(src.pages[i].mediabox.height)
@@ -121,6 +159,8 @@ class OcrPdf(BatchTool):
             dest = out_path(out, path, tag=" (OCR)")
             w.write(str(dest))
         doc.close()
+        if api:
+            api.End()
         job.log(f"{path.name} : {done} page(s) reconnue(s) sur {n}.")
         return dest
 
@@ -130,7 +170,7 @@ class OcrImages(BatchTool):
     id = "img-ocr"
     name = "Lire le texte d'une image (OCR)"
     category = "Images"
-    description = "Extrait le texte de photos, captures d'écran ou documents numérisés dans un fichier .txt (Tesseract)."
+    description = "Extrait le texte de photos, captures d'écran ou documents numérisés dans un fichier .txt."
     keywords = "ocr texte capture photo scan reconnaissance copier tesseract"
     extensions = ("png", "jpg", "jpeg", "jfif", "webp", "bmp", "tif", "tiff", "gif", "heic", "heif")
     options = [
@@ -142,7 +182,8 @@ class OcrImages(BatchTool):
     def process_all(self, job, paths, o, out):
         from .images import flatten, open_image
 
-        exe = tesseract()
+        api = open_api(job, o["lang"]) if embedded() else None
+        exe = None if api else tesseract()
         check_lang(o["lang"])
         texts = []
         results = []
@@ -155,9 +196,13 @@ class OcrImages(BatchTool):
                     if max(im.size) < 1500:  # Tesseract lit mieux les petits textes agrandis
                         f = 1500 / max(im.size)
                         im = im.resize((int(im.width * f), int(im.height * f)))
-                    src = Path(tmp) / f"i{i}.png"
-                    im.save(src)
-                    text = job.exec_cmd([exe, src, "stdout", "-l", o["lang"]]).strip()
+                    if api:
+                        api.SetImage(im.convert("RGB"))
+                        text = (api.GetUTF8Text() or "").strip()
+                    else:
+                        src = Path(tmp) / f"i{i}.png"
+                        im.save(src)
+                        text = job.exec_cmd([exe, src, "stdout", "-l", o["lang"]]).strip()
                 except ToolError as e:
                     job.log(f"✖ {p.name} : {e}")
                     continue
@@ -172,4 +217,6 @@ class OcrImages(BatchTool):
             dest = unique_path(out / "Texte reconnu.txt")
             dest.write_text("\n".join(texts), encoding="utf-8")
             results.append(dest)
+        if api:
+            api.End()
         return results

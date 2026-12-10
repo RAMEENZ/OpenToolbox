@@ -19,17 +19,41 @@ jobs:
           sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
           python -m venv .venv && .venv/bin/pip install -e ".[build,heic]"
           .venv/bin/pyinstaller --noconfirm opentoolbox.spec
+          .venv/bin/python packaging/vendor.py dist/OpenToolbox
+          .venv/bin/python packaging/selftest.py dist/OpenToolbox
+          QT_QPA_PLATFORM=offscreen timeout 20 dist/OpenToolbox/OpenToolbox || [ $? -eq 124 ]
+          install -m 755 packaging/install.sh dist/OpenToolbox/install.sh
           tar -C dist -czf dist/OpenToolbox-linux-x86_64.tar.gz OpenToolbox
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./build_windows.ps1 -WithFFmpeg
+        run: |
+          ./build_windows.ps1 -WithFFmpeg
+          .\.venv\Scripts\python packaging\selftest.py dist\OpenToolbox
+          if ($LASTEXITCODE -ne 0) { throw "selftest" }
       - uses: actions/upload-artifact@v4
         with:
           name: OpenToolbox-${{ runner.os }}
           path: |
             dist/*.tar.gz
             dist/*.zip
+
+  components:
+    # installation automatique de 7-Zip et LibreOffice dans un dossier vierge (informatif, ne bloque pas la Release)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
+      - run: python -m pip install -e .
+      - run: python packaging/test_components.py
+        env: { QT_QPA_PLATFORM: offscreen }
 
   release:
     # sur un tag v*, publie les deux archives dans une « Release » GitHub
