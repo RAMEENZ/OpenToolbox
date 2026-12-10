@@ -85,8 +85,9 @@ LANGS = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand",
 
 
 def _argos_install(model: Model, job: Job, stage: Path) -> None:
-    from .components import UA, download
+    from .components import UA, check_online, download
 
+    check_online(model.name)
     src, dst = model.key.split("-")[1:3]
     try:
         with urllib.request.urlopen(urllib.request.Request(ARGOS_INDEX, headers=UA), timeout=30) as r:  # noqa: S310

@@ -125,7 +125,7 @@ Construit sur Ubuntu 22.04 : fonctionne sur la plupart des distributions récent
 | Tesseract (OCR) | lire le texte des scans et images | ✅ inclus (français et anglais ; les autres langues se téléchargent automatiquement, 1 à 15 Mo) |
 | LibreOffice | Office ↔ PDF fidèle (PowerPoint, ODT, ancien .doc…) | ➕ un clic dans **Aide › Composants** (≈ 300 Mo, sans droits administrateur). Word, Excel, CSV et Markdown se convertissent déjà sans lui. |
 
-| Modèles d'IA | transcription (Whisper), détourage, agrandissement (Real-ESRGAN), traduction (Argos) | ➕ téléchargés automatiquement à la première utilisation (2 Mo à 1 Go selon le modèle), puis utilisés **hors ligne**. Gérés (et supprimables) dans **Aide › Composants**. |
+| Modèles d'IA | transcription (Whisper), détourage, agrandissement (Real-ESRGAN), traduction (Argos) | ➕ téléchargés à la première utilisation, après votre accord (2 Mo à 1 Go selon le modèle), puis utilisés **hors ligne**. Gérés (et supprimables) dans **Aide › Composants**. |
 
 Lancé depuis les sources, OpenToolbox télécharge lui-même FFmpeg et 7-Zip à la première utilisation s'ils ne
 sont pas déjà installés sur le système.
@@ -142,29 +142,38 @@ sont pas déjà installés sur le système.
 
 ## 🤖 Utiliser OpenToolbox depuis une IA (MCP)
 
-OpenToolbox est aussi un **serveur [MCP](https://modelcontextprotocol.io)** : un assistant IA (Claude Code,
-Claude Desktop, Cursor, LM Studio…) peut utiliser ses outils pour fusionner des PDF, convertir des vidéos, extraire
-du texte, redimensionner des images… **directement sur votre ordinateur**. Rien n'est envoyé par OpenToolbox, et les
-fichiers d'origine ne sont pas modifiés : les résultats sont écrits dans de nouveaux fichiers.
+OpenToolbox fonctionne entièrement en local. **Seulement si vous le souhaitez**, il peut aussi servir d'outil à un
+assistant IA — Claude, ChatGPT, Mistral ou un modèle local — grâce au protocole [MCP](https://modelcontextprotocol.io) :
+l'assistant lance OpenToolbox **sur votre ordinateur** pour fusionner des PDF, convertir des vidéos, transcrire un
+enregistrement, redimensionner des images…
 
-Ouvrez **Aide › Connecter à une IA (MCP)…** : la commande à copier y est prête. Par exemple, pour Claude Code :
+Ouvrez **Aide › Connecter à une IA (MCP)…**, choisissez votre assistant et copiez la configuration proposée :
 
-```bash
-claude mcp add --scope user opentoolbox -- /chemin/vers/OpenToolbox --mcp
-```
+| Assistant | Configuration |
+|---|---|
+| Claude Code | `claude mcp add --scope user opentoolbox -- /chemin/vers/OpenToolbox --mcp` |
+| Claude Desktop | bloc `mcpServers` dans `claude_desktop_config.json` (Réglages › Développeur) |
+| ChatGPT de bureau / Codex | `codex mcp add opentoolbox -- /chemin/vers/OpenToolbox --mcp` (ou `~/.codex/config.toml`) |
+| Mistral Vibe | `vibe mcp add opentoolbox --transport stdio --command /chemin/vers/OpenToolbox --arg=--mcp` |
+| Autres (Cursor, LM Studio, Jan…) | `{ "mcpServers": { "opentoolbox": { "command": "/chemin/vers/OpenToolbox", "args": ["--mcp"] } } }` |
 
-Pour les autres clients, ajoutez à leur configuration :
+Les versions web (claude.ai, chatgpt.com, Le Chat dans le navigateur) ne sont pas prises en charge : elles exigent un
+serveur joignable depuis Internet, ce qu'OpenToolbox refuse volontairement d'ouvrir.
 
-```json
-{ "mcpServers": { "opentoolbox": { "command": "/chemin/vers/OpenToolbox", "args": ["--mcp"] } } }
-```
+**Confidentialité**
 
-- **Environ 165 outils exposés** : tous les outils de traitement de fichiers, de texte et les générateurs. Les pages
-  interactives (tests du matériel, minuteurs…) ne le sont pas.
-- **Mode compact** (`--mcp --compact`) : seulement 3 outils (`find_tools`, `get_tool_schema`, `run_tool`), pour les
-  clients qui chargent la liste complète des outils dans leur contexte.
-- **Vous gardez la main** : choix des catégories accessibles, et options qui modifient les fichiers d'origine
-  désactivées par défaut.
+- Piloté par une IA, OpenToolbox **ne se connecte jamais à Internet** : aucun téléchargement (les composants et
+  modèles d'IA s'installent depuis l'application), et toute connexion réseau est bloquée. Il ne communique qu'avec
+  l'assistant, par l'entrée et la sortie standard ; aucun port n'est ouvert.
+- L'assistant, lui, tourne chez son fournisseur : ce que les outils lui répondent (noms de fichiers, texte extrait,
+  transcription…) lui est transmis comme le reste de la conversation. Pour que rien ne sorte, utilisez un modèle
+  local (LM Studio, Jan, Ollama…).
+- **Vous gardez la main** : choix des catégories accessibles ; les fichiers d'origine ne sont jamais modifiés, sauf
+  si vous l'autorisez explicitement.
+
+**Détails** : environ 165 outils exposés (traitement de fichiers, texte, générateurs ; pas les pages interactives).
+Le mode compact (`--mcp --compact`) n'expose que 3 outils (`find_tools`, `get_tool_schema`, `run_tool`), pour les
+clients qui chargent toute la liste dans leur contexte.
 
 ## 🛠️ Pour les développeurs
 

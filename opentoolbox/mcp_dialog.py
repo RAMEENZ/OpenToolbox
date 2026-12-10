@@ -7,7 +7,7 @@ import subprocess
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+    QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit,
     QPushButton, QRadioButton, QVBoxLayout,
 )
 
@@ -24,6 +24,42 @@ def _join(cmd: list[str]) -> str:
     return subprocess.list2cmdline(cmd) if IS_WINDOWS else shlex.join(cmd)
 
 
+# Clients qui lancent OpenToolbox sur l'ordinateur (transport stdio). Les versions web (claude.ai, chatgpt.com,
+# Le Chat) exigent un serveur joignable depuis Internet : volontairement non pris en charge.
+CLIENTS = [
+    ("claude-code", "Claude Code"),
+    ("claude-desktop", "Claude Desktop (application de bureau)"),
+    ("codex", "ChatGPT de bureau / Codex (OpenAI)"),
+    ("vibe", "Mistral Vibe (application de bureau / ligne de commande)"),
+    ("other", "Autre client MCP (Cursor, LM Studio, Jan…)"),
+]
+
+
+def client_config(client: str, cmd: list[str]) -> tuple[str, str]:
+    """(texte à copier, explication) pour un client donné."""
+    exe, args = cmd[0], cmd[1:]
+    std_json = json.dumps({"mcpServers": {"opentoolbox": {"command": exe, "args": args}}}, indent=2,
+                          ensure_ascii=False)
+    if client == "claude-code":
+        return (_join(["claude", "mcp", "add", "--scope", "user", "opentoolbox", "--", *cmd]),
+                "À lancer une fois dans un terminal.")
+    if client == "claude-desktop":
+        return std_json, ("Claude Desktop › Réglages › Développeur › Modifier la configuration : ajoutez ce bloc au "
+                          "fichier claude_desktop_config.json, puis redémarrez Claude.")
+    if client == "codex":
+        toml = "[mcp_servers.opentoolbox]\ncommand = " + json.dumps(exe) + "\nargs = [" + \
+               ", ".join(json.dumps(a) for a in args) + "]\n"
+        return (_join(["codex", "mcp", "add", "opentoolbox", "--", *cmd]) + "\n\n# ou dans ~/.codex/config.toml :\n"
+                + toml, "La commande s'exécute dans un terminal ; l'application ChatGPT de bureau propose aussi "
+                        "Réglages › Serveurs MCP › Ajouter (type « commande locale / STDIO »).")
+    if client == "vibe":
+        vibe = ["vibe", "mcp", "add", "opentoolbox", "--transport", "stdio", "--command", exe]
+        for a in args:
+            vibe.append(f"--arg={a}")  # forme « = » : une valeur commençant par « -- » reste une valeur
+        return _join(vibe), "À lancer une fois dans un terminal (Mistral Vibe), puis redémarrez Vibe."
+    return std_json, "Format « mcpServers » commun à la plupart des clients, à ajouter à leur fichier de configuration."
+
+
 class McpDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -31,13 +67,22 @@ class McpDialog(QDialog):
         self.setMinimumWidth(720)
         lay = QVBoxLayout(self)
         intro = QLabel(
-            "<b>Utilisez les outils d'OpenToolbox depuis un assistant IA</b> (Claude Code, Claude Desktop, Cursor, "
-            "LM Studio… : tout client compatible <i>Model Context Protocol</i>).<br>L'assistant peut alors fusionner "
-            "des PDF, convertir des vidéos ou des images, extraire du texte… <b>sur votre ordinateur</b> : "
-            "OpenToolbox n'envoie rien sur Internet. Les fichiers d'origine ne sont pas modifiés : les résultats "
-            "sont écrits dans de nouveaux fichiers.")
+            "<b>Utilisez les outils d'OpenToolbox depuis un assistant IA</b> (Claude, ChatGPT, Mistral… : tout "
+            "client compatible <i>Model Context Protocol</i>). L'assistant lance OpenToolbox <b>sur votre "
+            "ordinateur</b> pour fusionner des PDF, convertir des vidéos, transcrire un enregistrement…<br>"
+            "Piloté par une IA, OpenToolbox <b>ne se connecte jamais à Internet</b> (pas même pour télécharger un "
+            "composant) et ne modifie pas vos fichiers d'origine : les résultats sont de nouveaux fichiers.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
+        privacy = QLabel(
+            "⚠️ <b>À savoir :</b> l'assistant, lui, tourne chez son fournisseur (Anthropic, OpenAI, Mistral). "
+            "Ce que les outils lui répondent (noms de fichiers, texte extrait, transcription, traduction…) lui est "
+            "transmis comme le reste de la conversation. Les fichiers eux-mêmes ne sont pas envoyés par OpenToolbox. "
+            "Pour que rien ne sorte, utilisez un modèle local (LM Studio, Jan, Ollama…) ou décochez des catégories "
+            "ci-dessous.")
+        privacy.setWordWrap(True)
+        privacy.setObjectName("Muted")
+        lay.addWidget(privacy)
 
         lay.addWidget(QLabel("<b>Mode</b>"))
         self.full = QRadioButton("Complet : chaque outil est visible par l'assistant (recommandé pour Claude Code)")
@@ -51,19 +96,34 @@ class McpDialog(QDialog):
         (self.compact if prefs().get("mcp/compact", False, bool) else self.full).setChecked(True)
         grp.buttonToggled.connect(self.refresh)
 
-        lay.addWidget(QLabel("<b>Claude Code</b> : à lancer une fois dans un terminal"))
-        self.cc = self._line(lay)
-        lay.addWidget(QLabel("<b>Autres clients</b> (Claude Desktop, Cursor…) : à ajouter à leur fichier de configuration"))
-        self.json = QPlainTextEdit()
-        self.json.setReadOnly(True)
-        self.json.setFont(mono_font())
-        self.json.setFixedHeight(170)
+        crow = QHBoxLayout()
+        crow.addWidget(QLabel("<b>Assistant</b>"))
+        self.client = QComboBox()
+        for key, label in CLIENTS:
+            self.client.addItem(label, key)
+        i = self.client.findData(prefs().get("mcp/client", "claude-code"))
+        self.client.setCurrentIndex(max(i, 0))
+        self.client.currentIndexChanged.connect(self.refresh)
+        crow.addWidget(self.client, 1)
+        lay.addLayout(crow)
+        self.how = QLabel()
+        self.how.setWordWrap(True)
+        lay.addWidget(self.how)
+        self.snippet = QPlainTextEdit()
+        self.snippet.setReadOnly(True)
+        self.snippet.setFont(mono_font())
+        self.snippet.setFixedHeight(150)
         row = QHBoxLayout()
-        row.addWidget(self.json, 1)
+        row.addWidget(self.snippet, 1)
         cp = QPushButton("Copier")
-        cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.json.toPlainText()))
+        cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.snippet.toPlainText()))
         row.addWidget(cp)
         lay.addLayout(row)
+        web = QLabel("Les versions web (claude.ai, chatgpt.com, Le Chat dans le navigateur) ne peuvent pas lancer "
+                     "un programme sur votre ordinateur : utilisez l'application de bureau ou la ligne de commande.")
+        web.setWordWrap(True)
+        web.setObjectName("Muted")
+        lay.addWidget(web)
 
         lay.addWidget(QLabel("<b>Catégories accessibles à l'assistant</b>"))
         try:
@@ -96,28 +156,15 @@ class McpDialog(QDialog):
         self.refresh()
         self.resize(self.sizeHint().expandedTo(self.minimumSizeHint()))
 
-    def _line(self, lay) -> QLineEdit:
-        row = QHBoxLayout()
-        e = QLineEdit()
-        e.setReadOnly(True)
-        e.setFont(mono_font())
-        b = QPushButton("Copier")
-        b.clicked.connect(lambda: QGuiApplication.clipboard().setText(e.text()))
-        row.addWidget(e, 1)
-        row.addWidget(b)
-        lay.addLayout(row)
-        return e
-
     def refresh(self, *_):
-        cmd = launch_command(self.compact.isChecked())
-        self.cc.setText(_join(["claude", "mcp", "add", "--scope", "user", "opentoolbox", "--", *cmd]))
-        self.cc.setCursorPosition(0)
-        self.json.setPlainText(json.dumps({"mcpServers": {"opentoolbox": {"command": cmd[0], "args": cmd[1:]}}},
-                                          indent=2, ensure_ascii=False))
+        text, how = client_config(self.client.currentData(), launch_command(self.compact.isChecked()))
+        self.snippet.setPlainText(text)
+        self.how.setText(how)
 
     def done(self, r):
         p = prefs()
         p.set("mcp/compact", self.compact.isChecked())
+        p.set("mcp/client", self.client.currentData())
         p.set("mcp/allow_modify", self.modify.isChecked())
         p.set("mcp/disabled_categories", json.dumps([n for n, cb in self.cats.items() if not cb.isChecked()]))
         super().done(r)

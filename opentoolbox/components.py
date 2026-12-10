@@ -44,8 +44,20 @@ def libreoffice_dir() -> Path:
 # --------------------------------------------------------------------------- téléchargement
 
 
+# Vrai quand OpenToolbox est piloté par une IA (serveur MCP) : aucune connexion à Internet, jamais.
+OFFLINE = False
+
+
+def check_online(what: str) -> None:
+    if OFFLINE:
+        raise ToolError(f"{what} n'est pas installé, et OpenToolbox ne se connecte jamais à Internet quand il est "
+                        "piloté par une IA. Demandez à l'utilisateur de l'installer depuis l'application : "
+                        "Aide › Composants.")
+
+
 def download(job: Job | None, url: str, dest: Path, label: str) -> Path:
     """Télécharge url vers dest (fichier .part puis renommage) avec progression et annulation."""
+    check_online(label)
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     req = urllib.request.Request(url, headers=UA)
@@ -150,6 +162,7 @@ def install_7zip(job: Job) -> None:
 def _latest_libreoffice_version() -> str:
     import re
 
+    check_online("LibreOffice")
     req = urllib.request.Request("https://download.documentfoundation.org/libreoffice/stable/", headers=UA)
     with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
         html = r.read().decode("utf-8", "replace")
@@ -245,7 +258,7 @@ def ensure(name: str, job: Job | None) -> str | None:
     if exe or job is None:
         return exe
     comp = COMPONENTS.get(EXE_TO_COMPONENT.get(name, ""))
-    if comp is None or not comp.auto:
+    if comp is None or not comp.auto or OFFLINE:
         return None
     job.log(f"Première utilisation : installation automatique de {comp.name} ({comp.size}), une seule fois.")
     comp.installer(job)

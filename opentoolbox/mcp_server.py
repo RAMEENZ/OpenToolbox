@@ -555,15 +555,13 @@ class Server:
             raise ToolError(msg)
         from .components import get_component
 
-        install = []
+        # Depuis une IA, OpenToolbox ne se connecte jamais à Internet : pas de téléchargement automatique.
         for k in t.needs_install(paths, opts):
             comp = get_component(k)
-            if comp.installed():
-                continue
-            if not comp.auto:
+            if not comp.installed():
                 raise ToolError(f"« {t.name} » a besoin de {comp.name} ({comp.size}), qui n'est pas installé. "
-                                "Demandez à l'utilisateur de l'installer depuis OpenToolbox : Aide › Composants.")
-            install.append(comp)
+                                "Demandez à l'utilisateur de l'installer depuis OpenToolbox : Aide › Composants "
+                                "(le serveur MCP ne télécharge rien lui-même).")
         out_dir: Path | None = None
         if t.writes_output:
             raw = args.get("output_dir")
@@ -575,7 +573,7 @@ class Server:
             else:
                 out_dir = make_output_dir(t.name)
         job.segment(0, 1)
-        results = run_batch(job, t, paths, opts, out_dir, False, install)
+        results = run_batch(job, t, paths, opts, out_dir, False)
         files = [str(p) for p in results]
         lines = [f"{t.name} : {len(paths)} fichier(s) traité(s)."]
         if files:
@@ -623,7 +621,34 @@ def _std_streams():
     raise SystemExit("Pas d'entrée/sortie standard : le serveur MCP doit être lancé par un client MCP.")
 
 
+def _block_network() -> None:
+    """Filet de sécurité : toute connexion réseau ouverte depuis Python échoue (le protocole passe par stdin/stdout)."""
+    import socket
+
+    msg = "accès réseau désactivé : OpenToolbox reste hors ligne quand il est piloté par une IA"
+    inet = (socket.AF_INET, socket.AF_INET6)
+    connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
+
+    def guard(orig):
+        def wrapper(self, *a, **k):
+            if self.family in inet:  # les sockets locaux (AF_UNIX) restent permis
+                raise OSError(msg)
+            return orig(self, *a, **k)
+        return wrapper
+
+    def refuse(*_a, **_k):
+        raise OSError(msg)
+
+    socket.socket.connect = guard(connect)  # type: ignore[method-assign]
+    socket.socket.connect_ex = guard(connect_ex)  # type: ignore[method-assign]
+    socket.getaddrinfo = refuse  # type: ignore[assignment]
+
+
 def serve() -> int:
+    from . import components
+
+    components.OFFLINE = True  # piloté par une IA : aucun accès à Internet
+    _block_network()
     fin, fout = _std_streams()
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
