@@ -71,7 +71,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
       - run: python -m pip install -e .
       - name: FFmpeg (téléchargement vérifié par empreinte)
-        run: python -c "from opentoolbox.core import Job; from opentoolbox import components; components.install_ffmpeg(Job(lambda j: None))"
+        run: |
+          python -c "from opentoolbox.core import Job; from opentoolbox import components; components.install_ffmpeg(Job(lambda j: None))"
         env: { PYTHONIOENCODING: utf-8 }
       - run: python tests/smoke_test.py
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
