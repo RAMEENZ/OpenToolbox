@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=OpenToolbox
+GenericName=Boîte à outils
+Comment=PDF, images, vidéo, audio, documents, texte et fichiers
+Exec=@EXEC@ %F
+Icon=opentoolbox
+Terminal=false
+Categories=Utility;Office;AudioVideo;Graphics;
+Keywords=pdf;image;video;audio;convert;compress;toolbox;
+MimeType=application/pdf;
+StartupWMClass=opentoolbox

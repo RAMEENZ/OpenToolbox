@@ -1,0 +1,860 @@
+"""Fenêtre principale : barre latérale, accueil en cartes, favoris, récents, préférences."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
+    QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSizePolicy,
+    QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+)
+
+from . import core
+from .core import (
+    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, find_exe, output_root, reveal, set_output_root,
+)
+from .theme import CATEGORY_COLORS, apply_theme, prefs, tint
+from .tools import CATEGORIES, icon_for, load_all
+
+ROLE = Qt.ItemDataRole.UserRole
+
+
+def resource(name: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    p = base / "assets" / name
+    return p if p.exists() else Path(__file__).resolve().parent / "assets" / name
+
+
+def dependency_status() -> list[tuple[str, bool, str]]:
+    from .tools.files import find_7z
+
+    return [
+        ("FFmpeg", bool(find_exe("ffmpeg") and find_exe("ffprobe")), "vidéo et audio"),
+        ("LibreOffice", bool(find_exe("soffice")), "documents Office ↔ PDF"),
+        ("Ghostscript", bool(find_exe("gs") or find_exe("gswin64c")), "meilleure compression PDF"),
+        ("7-Zip", bool(find_7z()), "archives 7Z/RAR"),
+    ]
+
+
+def matches(tool: Tool, query: str) -> bool:
+    hay = f"{tool.name} {tool.description} {tool.keywords} {tool.category}".casefold()
+    return all(w in hay for w in query.casefold().split())
+
+
+def compatible_tools(tools: list[Tool], paths: list[Path]) -> list[Tool]:
+    files: list[Path] = []
+    for p in paths:
+        files += [x for x in p.rglob("*") if x.is_file()][:500] if p.is_dir() else [p]
+    exts = {f.suffix.lower().lstrip(".") for f in files}
+    has_dir = any(p.is_dir() for p in paths)
+    res = []
+    for t in tools:
+        if not isinstance(t, BatchTool):
+            continue
+        if t.extensions:
+            if exts and exts <= set(t.extensions):
+                res.append(t)
+        elif t.accept_dirs or (not has_dir and t.id in ("hash-files",)):
+            res.append(t)
+    return res
+
+
+# --------------------------------------------------------------------------- cartes
+
+
+class Card(QFrame):
+    clicked = Signal()
+
+    def __init__(self, tool: Tool):
+        super().__init__()
+        self.tool = tool
+        self.setObjectName("Card")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedHeight(94)
+        self.setMinimumWidth(240)
+        self.setToolTip(tool.description)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(12)
+        lay.addWidget(badge(tool, 42), 0, Qt.AlignmentFlag.AlignVCenter)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        title = QLabel(tool.name)
+        title.setObjectName("CardTitle")
+        desc = QLabel()
+        desc.setObjectName("CardDesc")
+        desc.setWordWrap(True)
+        desc.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        desc.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
+        text = tool.description
+        if len(text) > 82:
+            text = text[:79].rsplit(" ", 1)[0] + "…"
+        desc.setText(text)
+        title.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        col.addWidget(title)
+        col.addWidget(desc, 1)
+        lay.addLayout(col, 1)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
+
+
+class CardGrid(QWidget):
+    """Grille de cartes dont le nombre de colonnes suit la largeur disponible."""
+
+    MIN_W = 270
+
+    def __init__(self, tools: list[Tool], open_tool):
+        super().__init__()
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(10)
+        self.cards = []
+        for t in tools:
+            c = Card(t)
+            c.clicked.connect(lambda t=t: open_tool(t))
+            self.cards.append(c)
+        self._cols = 0
+        self.relayout(force=True)
+
+    def visible_cards(self):
+        return [c for c in self.cards if not c.property("filtered")]
+
+    def filter(self, query: str) -> int:
+        for c in self.cards:
+            c.setProperty("filtered", bool(query) and not matches(c.tool, query))
+        self.relayout(force=True)
+        return len(self.visible_cards())
+
+    def relayout(self, force=False):
+        cols = max(1, (self.width() + 10) // (self.MIN_W + 10)) if self.width() > 50 else 3
+        if cols == self._cols and not force:
+            return
+        self._cols = cols
+        while self.grid.count():
+            self.grid.takeAt(0)
+        for c in self.cards:
+            c.hide()
+        for i, c in enumerate(self.visible_cards()):
+            self.grid.addWidget(c, i // cols, i % cols)
+            c.show()
+        for k in range(8):
+            self.grid.setColumnStretch(k, 1 if k < cols else 0)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.relayout()
+
+
+def clear_layout(layout) -> None:
+    """Vide un layout en masquant tout de suite les widgets (sinon ils restent peints jusqu'à leur destruction)."""
+    while layout.count():
+        w = layout.takeAt(0).widget()
+        if w:
+            w.hide()
+            w.setParent(None)
+            w.deleteLater()
+
+
+def section_title(text: str) -> QLabel:
+    lab = QLabel(text)
+    lab.setObjectName("Section")
+    return lab
+
+
+# --------------------------------------------------------------------------- accueil
+
+
+class HomePage(QWidget):
+    def __init__(self, tools: list[Tool], open_tool):
+        super().__init__()
+        self.tools = tools
+        self.open_tool = open_tool
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        self.lay = QVBoxLayout(body)
+        self.lay.setContentsMargins(28, 22, 28, 28)
+        self.lay.setSpacing(8)
+
+        title = QLabel("Que voulez-vous faire ?")
+        title.setObjectName("HeroTitle")
+        self.lay.addWidget(title)
+        sub = QLabel(f"{len(tools)} outils pour vos PDF, images, vidéos, documents, textes et fichiers — tout est "
+                     "traité sur votre ordinateur. Astuce : déposez des fichiers n'importe où dans la fenêtre.")
+        sub.setObjectName("HeroSub")
+        sub.setWordWrap(True)
+        self.lay.addWidget(sub)
+        self.search = QLineEdit()
+        self.search.setObjectName("HeroSearch")
+        self.search.setPlaceholderText("🔍  Rechercher un outil : compresser, pdf, mp3, renommer…")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter)
+        self.search.returnPressed.connect(self.open_first)
+        self.lay.addSpacing(6)
+        self.lay.addWidget(self.search)
+        self.deps = QHBoxLayout()
+        self.deps.setSpacing(6)
+        self.lay.addLayout(self.deps)
+        self.refresh_deps()
+
+        self.fav_box = QWidget()
+        self.fav_lay = QVBoxLayout(self.fav_box)
+        self.fav_lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.addWidget(self.fav_box)
+        self.rec_box = QWidget()
+        self.rec_lay = QVBoxLayout(self.rec_box)
+        self.rec_lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.addWidget(self.rec_box)
+
+        self.sections: list[tuple[QLabel, CardGrid]] = []
+        for cat, icon in CATEGORIES:
+            items = [t for t in tools if t.category == cat]
+            if not items:
+                continue
+            color = CATEGORY_COLORS.get(cat, "#888")
+            h = section_title(f"{icon}  {cat}")
+            h.setStyleSheet(f"border-bottom: 2px solid {tint(color, 0.35)}; padding-bottom: 4px; margin-bottom: 4px;")
+            g = CardGrid(items, open_tool)
+            self.lay.addWidget(h)
+            self.lay.addWidget(g)
+            self.sections.append((h, g))
+        self.empty = QLabel("Aucun outil ne correspond à cette recherche.")
+        self.empty.setObjectName("HeroSub")
+        self.empty.hide()
+        self.lay.addWidget(self.empty)
+        self.lay.addStretch()
+        prefs().favorites_changed.connect(self.rebuild_quick)
+        prefs().recents_changed.connect(self.rebuild_quick)
+        self.rebuild_quick()
+
+    def _quick(self, layout: QVBoxLayout, title: str, ids: list[str]):
+        clear_layout(layout)
+        tools = [t for i in ids for t in self.tools if t.id == i]
+        if tools:
+            layout.addWidget(section_title(title))
+            layout.addWidget(CardGrid(tools, self.open_tool))
+        return bool(tools)
+
+    def rebuild_quick(self):
+        q = self.search.text().strip()
+        self.fav_box.setVisible(self._quick(self.fav_lay, "⭐  Favoris", prefs().favorites()) and not q)
+        favs = set(prefs().favorites())
+        recents = [r for r in prefs().recents() if r not in favs][:6]
+        self.rec_box.setVisible(self._quick(self.rec_lay, "🕘  Récemment utilisés", recents) and not q)
+
+    def refresh_deps(self):
+        clear_layout(self.deps)
+        for name, ok, use in dependency_status():
+            chip = QLabel(f"{'✅' if ok else '⚠️'}  {name}")
+            chip.setObjectName("Chip")
+            chip.setToolTip(f"{name} : {use}" + ("" if ok else " — non installé (menu Aide › Composants externes)"))
+            self.deps.addWidget(chip)
+        self.deps.addStretch()
+
+    def filter(self, text: str):
+        q = text.strip()
+        total = 0
+        for h, g in self.sections:
+            n = g.filter(q)
+            h.setVisible(n > 0)
+            g.setVisible(n > 0)
+            total += n
+        self.empty.setVisible(total == 0)
+        self.rebuild_quick()
+
+    def open_first(self):
+        for _, g in self.sections:
+            vis = g.visible_cards()
+            if vis and g.isVisible():
+                self.open_tool(vis[0].tool)
+                return
+
+
+# --------------------------------------------------------------------------- dialogues
+
+
+class DropDialog(QDialog):
+    """Propose les outils compatibles avec des fichiers déposés sur la fenêtre."""
+
+    def __init__(self, parent, tools: list[Tool], paths: list[Path]):
+        super().__init__(parent)
+        self.setWindowTitle("Que faire avec ces fichiers ?")
+        self.resize(720, 520)
+        self.chosen: Tool | None = None
+        lay = QVBoxLayout(self)
+        names = ", ".join(p.name for p in paths[:3]) + ("…" if len(paths) > 3 else "")
+        t = QLabel(f"<b>{len(paths)} élément(s)</b> : {names}")
+        t.setWordWrap(True)
+        lay.addWidget(t)
+        cands = compatible_tools(tools, paths)
+        if not cands:
+            lay.addWidget(QLabel("Aucun outil ne prend en charge ce type de fichier."))
+        else:
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            grid = CardGrid(cands, self.pick)
+            scroll.setWidget(grid)
+            lay.addWidget(scroll, 1)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def pick(self, tool: Tool):
+        self.chosen = tool
+        self.accept()
+
+
+class PrefsDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle("Préférences")
+        self.setMinimumWidth(520)
+        p = prefs()
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        self.theme = QComboBox()
+        for v, lab in (("system", "Comme le système"), ("light", "Clair"), ("dark", "Sombre")):
+            self.theme.addItem(lab, v)
+        self.theme.setCurrentIndex(max(0, self.theme.findData(p.get("theme", "system"))))
+        form.addRow("Apparence", self.theme)
+        self.mode = QComboBox()
+        self.mode.addItem("Dans un dossier daté (un dossier par outil et par jour)", "dated")
+        self.mode.addItem("À côté des fichiers d'origine", "beside")
+        self.mode.setCurrentIndex(max(0, self.mode.findData(p.get("output/mode", "dated"))))
+        form.addRow("Enregistrer les résultats", self.mode)
+        row = QHBoxLayout()
+        self.root = QLineEdit(str(output_root()))
+        btn = QPushButton("Choisir…")
+        btn.clicked.connect(self.pick_root)
+        row.addWidget(self.root, 1)
+        row.addWidget(btn)
+        self.root_row = QWidget()
+        self.root_row.setLayout(row)
+        row.setContentsMargins(0, 0, 0, 0)
+        form.addRow("Dossier des résultats", self.root_row)
+        self.open_done = QCheckBox("Ouvrir le dossier des résultats à la fin d'un traitement")
+        self.open_done.setChecked(p.get("open_when_done", False, bool))
+        form.addRow("", self.open_done)
+        self.to_tray = QCheckBox("Fermer la fenêtre garde OpenToolbox dans la zone de notification\n"
+                                 "(historique du presse-papiers et « Rester éveillé » continuent)")
+        self.to_tray.setChecked(p.get("close_to_tray", False, bool))
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        self.to_tray.setEnabled(QSystemTrayIcon.isSystemTrayAvailable())
+        form.addRow("", self.to_tray)
+        lay.addLayout(form)
+        reset = QPushButton("Effacer les réglages mémorisés des outils")
+        reset.setProperty("flat", True)
+        reset.clicked.connect(self.reset_options)
+        lay.addWidget(reset, 0, Qt.AlignmentFlag.AlignLeft)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.save)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.mode.currentIndexChanged.connect(lambda: self.root_row.setEnabled(self.mode.currentData() == "dated"))
+        self.root_row.setEnabled(self.mode.currentData() == "dated")
+
+    def pick_root(self):
+        d = QFileDialog.getExistingDirectory(self, "Dossier des résultats", self.root.text())
+        if d:
+            self.root.setText(d)
+
+    def reset_options(self):
+        s = QSettings()
+        s.beginGroup("options")
+        s.remove("")
+        s.endGroup()
+        QMessageBox.information(self, APP_NAME, "Réglages effacés : ils reprendront leurs valeurs par défaut "
+                                                "au prochain démarrage.")
+
+    def save(self):
+        p = prefs()
+        p.set("output/mode", self.mode.currentData())
+        p.set("open_when_done", self.open_done.isChecked())
+        p.set("close_to_tray", self.to_tray.isChecked())
+        root = self.root.text().strip()
+        if root:
+            set_output_root(Path(root))
+            p.set("output_root", root)
+        if self.theme.currentData() != p.get("theme", "system"):
+            p.set("theme", self.theme.currentData())
+        self.accept()
+
+
+# --------------------------------------------------------------------------- fenêtre
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.settings = QSettings()
+        saved = self.settings.value("output_root", "", type=str)
+        if saved:
+            set_output_root(Path(saved))
+        self.setWindowTitle(APP_NAME)
+        self.resize(1280, 840)
+        self.setMinimumSize(900, 600)
+        self.setAcceptDrops(True)
+        self.tools = load_all()
+        self.pages: dict[str, QWidget] = {}
+
+        central = QWidget()
+        root = QHBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        side = QFrame()
+        side.setObjectName("Sidebar")
+        side.setFixedWidth(290)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(10, 12, 10, 10)
+        sl.setSpacing(6)
+        brand_row = QHBoxLayout()
+        logo = QLabel()
+        icon = resource("icon.png")
+        if icon.exists():
+            logo.setPixmap(QIcon(str(icon)).pixmap(30, 30))
+        brand = QLabel(APP_NAME)
+        brand.setObjectName("Brand")
+        brand_row.addWidget(logo)
+        brand_row.addWidget(brand, 1)
+        sl.addLayout(brand_row)
+        self.home_btn = QPushButton("🏠   Accueil")
+        self.home_btn.setObjectName("NavButton")
+        self.home_btn.setCheckable(True)
+        self.home_btn.clicked.connect(self.go_home)
+        sl.addWidget(self.home_btn)
+        self.search = QLineEdit()
+        self.search.setObjectName("Search")
+        self.search.setPlaceholderText("🔍  Rechercher  (Ctrl+K)")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter)
+        self.search.returnPressed.connect(self.open_first_match)
+        sl.addWidget(self.search)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.setIndentation(10)
+        self.tree.setAnimated(True)
+        self.tree.currentItemChanged.connect(self.on_select)
+        self.tree.itemCollapsed.connect(self._save_collapsed)
+        self.tree.itemExpanded.connect(self._save_collapsed)
+        sl.addWidget(self.tree, 1)
+        prefs_btn = QPushButton("⚙️   Préférences")
+        prefs_btn.setObjectName("NavButton")
+        prefs_btn.clicked.connect(self.open_prefs)
+        sl.addWidget(prefs_btn)
+        root.addWidget(side)
+
+        self.stack = QStackedWidget()
+        self.home = HomePage(self.tools, self.open_tool)
+        self.stack.addWidget(self.home)
+        root.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+
+        self.build_tree()
+        self.build_menu()
+        self.build_tray()
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_search)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self.focus_search)
+        QShortcut(QKeySequence("Alt+Home"), self, activated=self.go_home)
+        QShortcut(QKeySequence("Ctrl+D"), self, activated=self.toggle_current_favorite)
+        QShortcut(QKeySequence("Ctrl+,"), self, activated=self.open_prefs)
+        prefs().favorites_changed.connect(self.build_tree)
+        prefs().theme_changed.connect(lambda: apply_theme(QApplication.instance()))
+        QApplication.styleHints().colorSchemeChanged.connect(
+            lambda *_: prefs().get("theme", "system") == "system" and apply_theme(QApplication.instance()))
+        geo = self.settings.value("geometry")
+        if geo is not None:
+            self.restoreGeometry(geo)
+        self.go_home()
+
+        from .tools.system import clipboard_history
+
+        clipboard_history()  # démarre l'écoute du presse-papiers si l'utilisateur l'a activée
+
+    # ------------------------------------------------------------------ navigation
+
+    def build_tree(self):
+        current = self.current_tool_id()
+        self.tree.blockSignals(True)
+        self.tree.clear()
+        self.items: dict[str, QTreeWidgetItem] = {}
+        groups = []
+        favs = [t for i in prefs().favorites() for t in self.tools if t.id == i]
+        if favs:
+            groups.append(("⭐", "Favoris", favs))
+        for cat, icon in CATEGORIES:
+            groups.append((icon, cat, [t for t in self.tools if t.category == cat]))
+        collapsed = set(self.settings.value("collapsed", [], type=list) or [])
+        for icon, name, tools in groups:
+            top = QTreeWidgetItem([f"{icon}  {name}"])
+            top.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            top.setData(0, ROLE + 1, name)
+            f = top.font(0)
+            f.setBold(True)
+            top.setFont(0, f)
+            for t in tools:
+                it = QTreeWidgetItem([f"{icon_for(t)}  {t.name}"])
+                it.setData(0, ROLE, t.id)
+                it.setToolTip(0, t.description)
+                top.addChild(it)
+                if name == "Favoris":
+                    self.items.setdefault(t.id, it)
+                else:
+                    self.items[t.id] = it
+            self.tree.addTopLevelItem(top)
+            top.setExpanded(name not in collapsed)
+        self.tree.blockSignals(False)
+        if self.search.text():
+            self.filter(self.search.text())
+        if current and current in self.items:
+            self.tree.blockSignals(True)
+            self.tree.setCurrentItem(self.items[current])
+            self.tree.blockSignals(False)
+
+    def _save_collapsed(self, *_):
+        names = [self.tree.topLevelItem(i).data(0, ROLE + 1) for i in range(self.tree.topLevelItemCount())
+                 if not self.tree.topLevelItem(i).isExpanded()]
+        self.settings.setValue("collapsed", names)
+
+    def filter(self, text: str):
+        q = text.strip()
+        for i in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(i)
+            visible = 0
+            for k in range(top.childCount()):
+                it = top.child(k)
+                show = not q or matches(self.tool_by_id(it.data(0, ROLE)), q)
+                it.setHidden(not show)
+                visible += show
+            top.setHidden(visible == 0)
+            if q:
+                top.setExpanded(True)
+
+    def open_first_match(self):
+        for i in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(i)
+            if top.isHidden():
+                continue
+            for k in range(top.childCount()):
+                if not top.child(k).isHidden():
+                    self.tree.setCurrentItem(top.child(k))
+                    return
+
+    def focus_search(self):
+        if self.stack.currentWidget() is self.home:
+            self.home.search.setFocus()
+            self.home.search.selectAll()
+        else:
+            self.search.setFocus()
+            self.search.selectAll()
+
+    def tool_by_id(self, tid: str) -> Tool:
+        return next(t for t in self.tools if t.id == tid)
+
+    def current_tool_id(self) -> str | None:
+        w = self.stack.currentWidget() if hasattr(self, "stack") else None
+        return next((k for k, v in self.pages.items() if v is w), None)
+
+    def on_select(self, cur, _prev):
+        tid = cur.data(0, ROLE) if cur else None
+        if tid:
+            self.show_tool(self.tool_by_id(tid))
+
+    def open_tool(self, tool: Tool):
+        it = self.items.get(tool.id)
+        if it is not None and self.tree.currentItem() is not it:
+            self.tree.setCurrentItem(it)
+        else:
+            self.show_tool(tool)
+
+    def show_tool(self, tool: Tool):
+        self.ensure_page(tool)
+        self.stack.setCurrentWidget(self.pages[tool.id])
+        self.home_btn.setChecked(False)
+        self.setWindowTitle(f"{tool.name} — {APP_NAME}")
+        prefs().add_recent(tool.id)
+        self.settings.setValue("last_tool", tool.id)
+
+    def ensure_page(self, tool: Tool):
+        if tool.id not in self.pages:
+            page = tool.create_widget()
+            page.setContentsMargins(18, 10, 18, 14)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setWidget(page)
+            page.setMinimumHeight(560)
+            scroll.inner = page  # type: ignore[attr-defined]
+            self.pages[tool.id] = scroll
+            self.stack.addWidget(scroll)
+
+    def page_widget(self, tid: str) -> QWidget | None:
+        s = self.pages.get(tid)
+        return getattr(s, "inner", None) if s else None
+
+    def go_home(self):
+        self.tree.setCurrentItem(None)
+        self.tree.scrollToTop()
+        self.home.refresh_deps()
+        self.stack.setCurrentWidget(self.home)
+        self.home_btn.setChecked(True)
+        self.setWindowTitle(APP_NAME)
+
+    def toggle_current_favorite(self):
+        tid = self.current_tool_id()
+        if tid:
+            prefs().toggle_favorite(tid)
+
+    # ------------------------------------------------------------------ glisser-déposer global
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dragMoveEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        paths = [Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()]
+        paths = [p for p in paths if p.exists()]
+        if not paths:
+            return
+        e.acceptProposedAction()
+        tid = self.current_tool_id()
+        page = self.page_widget(tid) if tid else None
+        if isinstance(page, BatchPage):
+            before = len(page.files.paths())
+            page.files.add_paths(paths)
+            if len(page.files.paths()) > before:
+                return
+        self.suggest(paths)
+
+    def suggest(self, paths: list[Path]):
+        dlg = DropDialog(self, self.tools, paths)
+        if dlg.exec() and dlg.chosen:
+            self.open_tool(dlg.chosen)
+            page = self.page_widget(dlg.chosen.id)
+            if isinstance(page, BatchPage):
+                page.files.add_paths(paths)
+
+    # ------------------------------------------------------------------ menus
+
+    def build_menu(self):
+        m = self.menuBar().addMenu("&Fichier")
+        a = QAction("Ouvrir des fichiers…", self)
+        a.setShortcut(QKeySequence("Ctrl+Shift+O"))
+        a.triggered.connect(self.open_files)
+        m.addAction(a)
+        a = QAction("Ouvrir le dossier des résultats", self)
+        a.triggered.connect(lambda: (output_root().mkdir(parents=True, exist_ok=True), reveal(output_root() / "x")))
+        m.addAction(a)
+        m.addSeparator()
+        a = QAction("Préférences…", self)
+        a.setShortcut(QKeySequence("Ctrl+,"))
+        a.triggered.connect(self.open_prefs)
+        m.addAction(a)
+        m.addSeparator()
+        a = QAction("Quitter", self)
+        a.setShortcut(QKeySequence.StandardKey.Quit)
+        a.triggered.connect(self.quit_app)
+        m.addAction(a)
+        v = self.menuBar().addMenu("&Affichage")
+        for label, val in (("Thème du système", "system"), ("Thème clair", "light"), ("Thème sombre", "dark")):
+            a = QAction(label, self)
+            a.triggered.connect(lambda _=False, val=val: prefs().set("theme", val))
+            v.addAction(a)
+        h = self.menuBar().addMenu("&Aide")
+        a = QAction("Raccourcis clavier", self)
+        a.triggered.connect(self.show_shortcuts)
+        h.addAction(a)
+        a = QAction("Composants externes…", self)
+        a.triggered.connect(self.show_deps)
+        h.addAction(a)
+        a = QAction(f"À propos d'{APP_NAME}", self)
+        a.triggered.connect(lambda: QMessageBox.about(
+            self, APP_NAME,
+            f"<h3>{APP_NAME} {APP_VERSION}</h3><p>Boîte à outils multiplateforme (Linux, Windows) : "
+            f"{len(self.tools)} outils, tout est traité localement.</p>"
+            "<p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p>"))
+        h.addAction(a)
+
+    def open_files(self):
+        files, _ = QFileDialog.getOpenFileNames(self, "Ouvrir des fichiers")
+        if files:
+            self.suggest([Path(f) for f in files])
+
+    def open_prefs(self):
+        PrefsDialog(self).exec()
+        for s in self.pages.values():
+            page = getattr(s, "inner", None)
+            if isinstance(page, BatchPage) and page.tool.writes_output:
+                page._refresh_out_info()
+
+    def show_shortcuts(self):
+        QMessageBox.information(self, "Raccourcis clavier", "\n".join([
+            "Ctrl+K / Ctrl+F   Rechercher un outil",
+            "Entrée                 Ouvrir le premier résultat",
+            "Alt+Début            Accueil",
+            "Ctrl+O                 Ajouter des fichiers (outil ouvert)",
+            "Ctrl+Entrée         Lancer le traitement",
+            "Suppr                  Retirer les fichiers sélectionnés",
+            "Ctrl+D                 Ajouter / retirer des favoris",
+            "Ctrl+Maj+O         Ouvrir des fichiers et choisir un outil",
+            "Ctrl+,                  Préférences",
+        ]))
+
+    def show_deps(self):
+        lines = [f"{'✔' if ok else '✖'} {name} — {use}" for name, ok, use in dependency_status()]
+        lines += ["", "Installation sous Linux : via le gestionnaire de paquets (ffmpeg, libreoffice, ghostscript, 7zip).",
+                  "Installation sous Windows : winget install Gyan.FFmpeg TheDocumentFoundation.LibreOffice "
+                  "ArtifexSoftware.GhostScript 7zip.7zip — ou placez ffmpeg.exe/ffprobe.exe dans le dossier « bin » "
+                  f"à côté d'{APP_NAME}."]
+        QMessageBox.information(self, "Composants externes", "\n".join(lines))
+
+    # ------------------------------------------------------------------ fermeture
+
+    def running_panels(self) -> list[core.RunPanel]:
+        return [rp for s in self.pages.values() for rp in s.findChildren(core.RunPanel)
+                if rp.job is not None and rp.job.isRunning()]
+
+    # ------------------------------------------------------------------ zone de notification
+
+    def build_tray(self):
+        from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+        self.tray = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(QApplication.windowIcon(), self)
+        self.tray.setToolTip(APP_NAME)
+        menu = QMenu(self)
+        menu.aboutToShow.connect(lambda: self.fill_tray_menu(menu))
+        self.fill_tray_menu(menu)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(
+            lambda r: r == QSystemTrayIcon.ActivationReason.Trigger and self.toggle_visible())
+        self.tray.show()
+
+    def fill_tray_menu(self, menu):
+        from .tools.system import INHIBITOR
+
+        menu.clear()
+        menu.addAction("Afficher OpenToolbox", self.bring_to_front)
+        favs = [t for i in prefs().favorites() for t in self.tools if t.id == i]
+        if favs:
+            sub = menu.addMenu("⭐  Favoris")
+            for t in favs:
+                sub.addAction(f"{icon_for(t)}  {t.name}", lambda t=t: (self.bring_to_front(), self.open_tool(t)))
+        menu.addSeparator()
+        for tid in ("clipboard", "units", "password", "network"):
+            t = next((t for t in self.tools if t.id == tid), None)
+            if t:
+                menu.addAction(f"{icon_for(t)}  {t.name}", lambda t=t: (self.bring_to_front(), self.open_tool(t)))
+        menu.addSeparator()
+        a = menu.addAction("☕  Rester éveillé")
+        a.setCheckable(True)
+        a.setChecked(INHIBITOR.active)
+        a.triggered.connect(self.toggle_keep_awake)
+        menu.addSeparator()
+        menu.addAction("Quitter", self.quit_app)
+
+    def toggle_keep_awake(self):
+        t = self.tool_by_id("keep-awake")
+        self.ensure_page(t)
+        self.page_widget("keep-awake").toggle()
+        from .tools.system import INHIBITOR
+
+        if self.tray:
+            self.tray.showMessage(APP_NAME, "Votre ordinateur reste éveillé." if INHIBITOR.active
+                                  else "Mise en veille normale rétablie.", QApplication.windowIcon(), 3000)
+
+    def bring_to_front(self):
+        self.show()
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def toggle_visible(self):
+        if self.isVisible() and not self.isMinimized():
+            self.hide()
+        else:
+            self.bring_to_front()
+
+    def quit_app(self):
+        self._really_quit = True
+        self.close()
+
+    def closeEvent(self, e):
+        if (self.tray and prefs().get("close_to_tray", False, bool) and not getattr(self, "_really_quit", False)
+                and not getattr(self, "_closing", False)):
+            self.settings.setValue("geometry", self.saveGeometry())
+            self.hide()
+            if not prefs().get("tray_hint_shown", False, bool):
+                prefs().set("tray_hint_shown", True)
+                self.tray.showMessage(APP_NAME, "OpenToolbox continue de fonctionner dans la zone de notification. "
+                                      "Clic droit sur l'icône → Quitter pour le fermer.", QApplication.windowIcon(), 5000)
+            e.ignore()
+            return
+        running = self.running_panels()
+        if running:
+            # On ne détruit pas un QThread encore actif (plantage) : on annule, on masque la fenêtre
+            # et on ferme réellement quand toutes les tâches se sont arrêtées.
+            if not getattr(self, "_closing", False):
+                self._closing = True
+                self.settings.setValue("geometry", self.saveGeometry())
+                for rp in running:
+                    rp.cancel()
+                self.hide()
+                self._close_timer = QTimer(self, interval=200)
+                self._close_timer.timeout.connect(self.close)
+                self._close_timer.start()
+            e.ignore()
+            return
+        if not getattr(self, "_closing", False):
+            self.settings.setValue("geometry", self.saveGeometry())
+        from .tools.system import INHIBITOR
+
+        INHIBITOR.stop()
+        super().closeEvent(e)
+        QApplication.quit()
+
+
+def main() -> int:
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OpenToolbox.App")  # type: ignore[attr-defined]
+        except (AttributeError, OSError):
+            pass
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setOrganizationName(APP_NAME)
+    app.setApplicationVersion(APP_VERSION)
+    app.setDesktopFileName("opentoolbox")
+    icon = resource("icon.png")
+    if icon.exists():
+        app.setWindowIcon(QIcon(str(icon)))
+    apply_theme(app)
+    w = MainWindow()
+    w.show()
+    # fichiers passés en argument (« Ouvrir avec ») : proposer les outils compatibles
+    args = [Path(a) for a in sys.argv[1:] if Path(a).exists()]
+    if args:
+        QTimer.singleShot(200, lambda: w.suggest(args))
+    return app.exec()
