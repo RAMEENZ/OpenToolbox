@@ -839,3 +839,119 @@ class WebPageToDocument(BatchTool):
                 shutil.move(str(made[0] if isinstance(made, list) else made), dest)
         job.log(f"{path.name} → « {title[:70]} »")
         return dest
+
+
+# --------------------------------------------------------------------------- résumer (IA)
+
+SUMMARY_EXT = ("txt", "md", "pdf", "docx", "odt", "doc", "rtf", "html", "htm", "epub", "srt", "vtt", "pptx")
+CHUNK_TOKENS = 2500
+
+
+def _llm(key: str):
+    import ctranslate2
+    import tokenizers
+
+    from ..ai_models import require
+    from .ai import THREADS, cached
+
+    m = require(key)
+    return cached(("qwen", key), lambda: (
+        ctranslate2.Generator(str(m.path()), device="cpu", compute_type="int8", intra_threads=THREADS),
+        tokenizers.Tokenizer.from_file(m.file("tokenizer.json"))), family="llm")
+
+
+def chat(job, key: str, system: str, user: str, max_new: int = 700) -> str:
+    """Réponse du modèle (décodage glouton, annulable jeton par jeton)."""
+    gen, tok = _llm(key)
+    prompt = (f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n"
+              "<|im_start|>assistant\n")
+    ids = []
+    for step in gen.generate_tokens(tok.encode(prompt, add_special_tokens=False).tokens, max_length=max_new,
+                                    sampling_topk=1, repetition_penalty=1.08,
+                                    end_token=["<|im_end|>", "<|endoftext|>"]):
+        job.check()
+        ids.append(step.token_id)
+    text = tok.decode(ids).strip()
+    if len(ids) >= max_new - 1:  # coupé par la limite : on s'arrête à la dernière phrase ou ligne complète
+        cut = max(text.rfind("\n"), text.rfind(". "), text.rfind(".\n"))
+        if cut > len(text) // 2:
+            text = text[:cut + 1].rstrip()
+    # préambule de politesse (« Voici le résumé… : ») retiré
+    return re.sub(r"^(voici|ci-dessous)[^\n]{0,80}:\s*\n+", "", text, flags=re.IGNORECASE).strip()
+
+
+def text_chunks(text: str, tok, size: int = CHUNK_TOKENS) -> list[str]:
+    paras = [p for p in re.split(r"\n\s*\n|\n", text) if p.strip()]
+    chunks, cur, n = [], [], 0
+    for p in paras:
+        k = len(tok.encode(p, add_special_tokens=False).ids)
+        if cur and n + k > size:
+            chunks.append("\n".join(cur))
+            cur, n = [], 0
+        cur.append(p[: size * 4])  # paragraphe démesuré : tronqué plutôt que de déborder du contexte
+        n += min(k, size)
+    if cur:
+        chunks.append("\n".join(cur))
+    return chunks
+
+
+LENGTHS = {"short": ("en 3 à 5 phrases", 400), "medium": ("en 10 à 15 lignes", 700),
+           "long": ("de façon détaillée, en une page environ", 1200)}
+
+
+@register
+class Summarize(BatchTool):
+    id = "ai-summarize"
+    name = "Résumer un document (IA)"
+    category = CAT
+    description = ("Résume un document, un PDF, un compte rendu ou une transcription, en paragraphes ou en points "
+                   "clés, sur votre ordinateur (modèle Qwen2.5, hors ligne).")
+    keywords = "résumer résumé synthèse points clés ia llm document pdf compte rendu réunion transcription tl;dr"
+    extensions = SUMMARY_EXT
+    options = [
+        Opt("model", "Modèle", "choice", "qwen-1.5b", [("qwen-1.5b", "Précis (≈ 1,6 Go)"),
+                                                       ("qwen-0.5b", "Rapide (≈ 510 Mo)")]),
+        Opt("length", "Longueur", "choice", "medium", [("short", "Court"), ("medium", "Moyen"), ("long", "Détaillé")]),
+        Opt("style", "Forme", "choice", "bullets", [("bullets", "Points clés"), ("prose", "Paragraphes")]),
+        Opt("lang", "Langue du résumé", "choice", "français", [("français", "Français"), ("anglais", "Anglais")]),
+    ]
+
+    def needs_install(self, paths, o):
+        keys = [o["model"]]
+        if any(p.suffix.lower() in (".doc", ".odt", ".rtf") for p in paths):
+            keys.append("libreoffice")
+        return keys
+
+    def process(self, job, path, o, out):
+        text = document_text(job, path)
+        if path.suffix.lower() in (".srt", ".vtt"):
+            text = "\n".join(ln for ln in text.splitlines()
+                             if ln.strip() and "-->" not in ln and not ln.strip().isdigit() and ln.strip() != "WEBVTT")
+        text = re.sub(r"[ \t]+", " ", text).strip()
+        if len(text.split()) < 40:
+            raise ToolError("texte trop court pour être résumé (document scanné ? passez-le d'abord à l'OCR).")
+        _, tok = _llm(o["model"])
+        chunks = text_chunks(text, tok)
+        how, max_new = LENGTHS[o["length"]]
+        form = ("sous forme de points clés (une ligne par point, commençant par « - »)" if o["style"] == "bullets"
+                else "en paragraphes rédigés, sans titres, sans listes ni puces")
+        system = (f"Tu résumes fidèlement des documents en {o['lang']}. Tu n'inventes rien, tu gardes les chiffres, "
+                  "dates, noms et décisions importants.")
+        job.log(f"{path.name} : {len(text.split())} mots, {len(chunks)} partie(s) à lire…")
+        if len(chunks) == 1:
+            summary = chat(job, o["model"], system, f"Résume ce texte {how}, {form} :\n\n{chunks[0]}", max_new)
+        else:
+            notes = []
+            for i, c in enumerate(chunks):
+                job.fraction(i / (len(chunks) + 1))
+                notes.append(chat(job, o["model"], system, "Note les informations essentielles de cet extrait, en "
+                                                           f"points courts :\n\n{c}", 350))
+                job.log(f"  partie {i + 1}/{len(chunks)} lue")
+            joined = "\n".join(notes)
+            summary = chat(job, o["model"], system, f"Voici des notes prises sur les parties successives d'un "
+                                                    f"document. Rédige le résumé de l'ensemble {how}, {form} :\n\n"
+                                                    f"{joined}", max_new)
+        dest = out_path(out, path, ".md", " (résumé)")
+        dest.write_text(f"# Résumé — {path.stem}\n\n{summary}\n\n---\n*Résumé automatique (IA hors ligne, "
+                        f"{o['model']}) : à vérifier sur le document d'origine.*\n", encoding="utf-8")
+        return dest

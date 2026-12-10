@@ -84,7 +84,7 @@ ICONS = {
     "facturx": "🧾", "doc-compare": "🆚", "sheet-to-pdf": "🖨️", "web-to-pdf": "🌐",
     "img-retouch": "👁️", "favicon": "🔖", "img-colorize": "🎨", "img-erase": "🪄",
     "audio-separate": "🎤", "video-auto-subtitles": "💬", "video-chapters": "📑", "audio-podcast": "🎙️",
-    "video-target-size": "🎯",
+    "video-target-size": "🎯", "ai-summarize": "📝",
 }
 
 CATEGORY_ICON = dict(CATEGORIES)
