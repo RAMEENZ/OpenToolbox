@@ -56,7 +56,7 @@ class Inhibitor:
             if exe:
                 self.proc = subprocess.Popen([exe, "--what=sleep:idle", f"--who={APP_NAME}",
                                               "--why=Rester éveillé", "--mode=block", "sleep", "infinity"],
-                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_popen_kwargs())
             else:
                 notes.append("systemd-inhibit absent : la mise en veille système n'est pas bloquée.")
             if display:
@@ -111,7 +111,7 @@ class Inhibitor:
                          f"uint32 {cookie}"])
         for cmd in cmds:
             try:
-                if subprocess.run(cmd, capture_output=True, timeout=5).returncode == 0:
+                if subprocess.run(cmd, capture_output=True, timeout=5, **_popen_kwargs()).returncode == 0:
                     return
             except (OSError, subprocess.TimeoutExpired):
                 continue

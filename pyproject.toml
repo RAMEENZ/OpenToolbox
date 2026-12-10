@@ -25,6 +25,12 @@ dependencies = [
     "python-docx>=1.1",
     "mammoth>=1.6",
     "openpyxl>=3.1",
+    # IA hors ligne (les modèles sont téléchargés à la demande)
+    "numpy>=1.26",
+    "onnxruntime>=1.18",
+    "sherpa-onnx>=1.10",
+    "ctranslate2>=4.3",
+    "sentencepiece>=0.2",
 ]
 
 [project.optional-dependencies]

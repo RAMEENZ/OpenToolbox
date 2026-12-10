@@ -177,10 +177,25 @@ def require_exe(name: str, hint: str) -> str:
     return exe
 
 
-def _popen_kwargs() -> dict:
+def child_env(env: dict | None = None) -> dict | None:
+    """Environnement des programmes lancés : dans l'application compilée (Linux), PyInstaller fait pointer
+    LD_LIBRARY_PATH vers ses propres bibliothèques (dont un libavutil de Qt) ; un FFmpeg du système les chargerait
+    à tort (« undefined symbol »). On rend la valeur d'origine."""
+    if IS_WINDOWS or not getattr(sys, "frozen", False):
+        return env
+    env = dict(os.environ if env is None else env)
+    orig = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if orig:
+        env["LD_LIBRARY_PATH"] = orig
+    else:
+        env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
+def _popen_kwargs(env: dict | None = None) -> dict:
     if IS_WINDOWS:
-        return {"creationflags": subprocess.CREATE_NO_WINDOW}
-    return {}
+        return {"creationflags": subprocess.CREATE_NO_WINDOW, "env": env}
+    return {"env": child_env(env)}
 
 
 # --------------------------------------------------------------------------- tâches
@@ -235,7 +250,7 @@ class Job(QThread):
         with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err:
             self._proc = subprocess.Popen(
                 [str(a) for a in args], stdout=subprocess.PIPE, stderr=err, stdin=subprocess.DEVNULL,
-                text=True, encoding="utf-8", errors="replace", cwd=cwd, env=env, **_popen_kwargs(),
+                text=True, encoding="utf-8", errors="replace", cwd=cwd, **_popen_kwargs(env),
             )
             out_lines = []
             assert self._proc.stdout
@@ -524,7 +539,7 @@ def notify(title: str, message: str) -> None:
     if exe:
         try:
             subprocess.Popen([exe, "-a", APP_NAME, "-i", "opentoolbox", title, message],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=child_env())
             return
         except OSError:
             pass
@@ -1047,9 +1062,9 @@ class BatchPage(QWidget):
         if msg:
             error(self, msg)
             return
-        from .components import COMPONENTS
+        from .components import get_component
 
-        install = [COMPONENTS[k] for k in self.tool.needs_install(paths, opts) if not COMPONENTS[k].installed()]
+        install = [c for c in map(get_component, self.tool.needs_install(paths, opts)) if not c.installed()]
         if install:
             names = ", ".join(f"{c.name} ({c.size})" for c in install)
             if QMessageBox.question(
@@ -1089,7 +1104,7 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         job.log(f"Installation de {comp.name} ({comp.size}), une seule fois…")
         comp.installer(job)
         job.log(f"✔ {comp.name} installé.")
-        job.fraction(0)
+    job.segment(0, 1)  # la progression repart de zéro pour le traitement
     if tool.combine:
         t = target(paths[0])
         before = _snapshot(t)

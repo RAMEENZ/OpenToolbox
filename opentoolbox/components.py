@@ -230,6 +230,15 @@ EXE_TO_COMPONENT = {"ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "7z": "7zip", "7zz"
                     "soffice": "libreoffice"}
 
 
+def get_component(key: str):
+    """Composant (programme) ou modèle d'IA, par sa clé (BatchTool.needs_install)."""
+    if key in COMPONENTS:
+        return COMPONENTS[key]
+    from .ai_models import MODELS
+
+    return MODELS[key]
+
+
 def ensure(name: str, job: Job | None) -> str | None:
     """Chemin de l'exécutable ; s'il manque et qu'un composant léger le fournit, l'installe pendant la tâche."""
     exe = find_exe(name)

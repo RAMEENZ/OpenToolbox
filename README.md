@@ -14,7 +14,7 @@
 
 <p align="center">
 Fusionner des PDF, compresser des vidéos, convertir des images, créer une facture, lire le texte d'un scan,<br>
-calculer un prêt… <b>200 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
+calculer un prêt… <b>206 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ calculer un prêt… <b>200 outils</b> réunis dans une seule application, sans 
 |---|---|
 | 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
 | 📦 **Rien à installer** | FFmpeg, 7-Zip et la reconnaissance de texte (OCR) sont inclus. LibreOffice, facultatif, s'installe en un clic depuis l'application. |
-| 🧰 **200 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
+| 🧰 **206 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
 | 🌓 **Clair ou sombre** | Suit le thème de votre système, ou choisissez-le. |
@@ -58,27 +58,27 @@ fusionner, découper, extraire/réordonner, supprimer des pages, inverser, pivot
 
 </details>
 <details>
-<summary><b>🖼️ Images</b> — 25 outils</summary>
+<summary><b>🖼️ Images</b> — 27 outils</summary>
 
-convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web, **photo d'identité** (35 × 45, passeport, visa ; planche 10 × 15), **flouter / masquer des zones**
-
-</details>
-<details>
-<summary><b>🎬 Vidéo et audio</b> — 39 outils</summary>
-
-convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations, **enregistreur d'écran**, **dictaphone**, **timelapse**
+convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web, **photo d'identité** (35 × 45, passeport, visa ; planche 10 × 15), **flouter / masquer des zones**, 🤖 **retirer l'arrière-plan** (IA), 🤖 **agrandir ×2 / ×4** (IA)
 
 </details>
 <details>
-<summary><b>📝 Documents</b> — 11 outils</summary>
+<summary><b>🎬 Vidéo et audio</b> — 40 outils</summary>
 
-Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF), **livre numérique EPUB** (Markdown, texte, HTML)
+convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations, **enregistreur d'écran**, **dictaphone**, **timelapse**, 🤖 **transcrire la parole en texte ou sous-titres** (Whisper, IA)
 
 </details>
 <details>
-<summary><b>🔤 Texte et dév.</b> — 44 outils</summary>
+<summary><b>📝 Documents</b> — 12 outils</summary>
 
-JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots, Unicode, hash, JWT, timestamps, mots de passe, UUID, Lorem ipsum, regex, diff, couleurs, QR code, CSV ↔ JSON/Markdown/XML, entités HTML, échappement (JSON, SQL, shell…), slug, morse, César/ROT13/Vigenère, chiffres romains, bases numériques, nombres en toutes lettres (chèques), YAML/TOML ↔ JSON, formateur SQL, extraction (e-mails, liens, téléphones, IBAN…), rechercher/remplacer, épeler (Anatole, Alpha…), texte stylé pour réseaux sociaux, chmod, sous-réseaux CIDR, codes HTTP, vérification IBAN/SIRET/carte/n° de sécu/TVA, chiffrer un message, cron, données de test fictives, tirage au sort, **codes-barres**
+Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF), **livre numérique EPUB** (Markdown, texte, HTML), 🤖 **traduire des fichiers** (texte, Markdown, sous-titres ; IA hors ligne)
+
+</details>
+<details>
+<summary><b>🔤 Texte et dév.</b> — 45 outils</summary>
+
+JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots, Unicode, hash, JWT, timestamps, mots de passe, UUID, Lorem ipsum, regex, diff, couleurs, QR code, CSV ↔ JSON/Markdown/XML, entités HTML, échappement (JSON, SQL, shell…), slug, morse, César/ROT13/Vigenère, chiffres romains, bases numériques, nombres en toutes lettres (chèques), YAML/TOML ↔ JSON, formateur SQL, extraction (e-mails, liens, téléphones, IBAN…), rechercher/remplacer, épeler (Anatole, Alpha…), texte stylé pour réseaux sociaux, chmod, sous-réseaux CIDR, codes HTTP, vérification IBAN/SIRET/carte/n° de sécu/TVA, chiffrer un message, cron, données de test fictives, tirage au sort, **codes-barres**, 🤖 **traducteur hors ligne** (7 langues, IA)
 
 </details>
 <details>
@@ -125,6 +125,8 @@ Construit sur Ubuntu 22.04 : fonctionne sur la plupart des distributions récent
 | Tesseract (OCR) | lire le texte des scans et images | ✅ inclus (français et anglais ; les autres langues se téléchargent automatiquement, 1 à 15 Mo) |
 | LibreOffice | Office ↔ PDF fidèle (PowerPoint, ODT, ancien .doc…) | ➕ un clic dans **Aide › Composants** (≈ 300 Mo, sans droits administrateur). Word, Excel, CSV et Markdown se convertissent déjà sans lui. |
 
+| Modèles d'IA | transcription (Whisper), détourage, agrandissement (Real-ESRGAN), traduction (Argos) | ➕ téléchargés automatiquement à la première utilisation (2 Mo à 1 Go selon le modèle), puis utilisés **hors ligne**. Gérés (et supprimables) dans **Aide › Composants**. |
+
 Lancé depuis les sources, OpenToolbox télécharge lui-même FFmpeg et 7-Zip à la première utilisation s'ils ne
 sont pas déjà installés sur le système.
 
@@ -157,7 +159,7 @@ Pour les autres clients, ajoutez à leur configuration :
 { "mcpServers": { "opentoolbox": { "command": "/chemin/vers/OpenToolbox", "args": ["--mcp"] } } }
 ```
 
-- **Environ 160 outils exposés** : tous les outils de traitement de fichiers, de texte et les générateurs. Les pages
+- **Environ 165 outils exposés** : tous les outils de traitement de fichiers, de texte et les générateurs. Les pages
   interactives (tests du matériel, minuteurs…) ne le sont pas.
 - **Mode compact** (`--mcp --compact`) : seulement 3 outils (`find_tools`, `get_tool_schema`, `run_tool`), pour les
   clients qui chargent la liste complète des outils dans leur contexte.

@@ -1,13 +1,17 @@
 # -*- mode: python ; coding: utf-8 -*-
 # PyInstaller : pyinstaller opentoolbox.spec  (à lancer sur le système cible : Linux ou Windows)
 import sys
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 hidden = collect_submodules("yt_dlp") + collect_submodules("opentoolbox.tools") + ["pillow_heif"]
+# moteurs d'IA : bibliothèques natives (les modèles se téléchargent à la demande)
+hidden += collect_submodules("sherpa_onnx") + collect_submodules("ctranslate2") + ["sentencepiece", "onnxruntime"]
+ai_libs = collect_dynamic_libs("sherpa_onnx") + collect_dynamic_libs("ctranslate2") + collect_dynamic_libs("onnxruntime")
 
 a = Analysis(
     ["opentoolbox/__main__.py"],
     pathex=["."],
+    binaries=ai_libs,
     datas=[("opentoolbox/assets", "assets")] + collect_data_files("barcode") + collect_data_files("tzdata")
           + collect_data_files("docx"),
     hiddenimports=hidden,

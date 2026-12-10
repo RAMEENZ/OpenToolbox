@@ -1,0 +1,170 @@
+"""Modèles d'IA téléchargeables (transcription, détourage, agrandissement, traduction).
+
+Les moteurs (onnxruntime, sherpa-onnx, ctranslate2, sentencepiece) sont livrés avec l'application ; seuls les
+modèles, des fichiers de données, sont téléchargés à la demande dans le dossier de l'utilisateur
+(~/.local/share/OpenToolbox/models ou %LOCALAPPDATA%\\OpenToolbox\\models). Tout s'exécute ensuite hors ligne.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from .core import Job, ToolError, data_dir, human_size
+
+HF = "https://huggingface.co"
+WHISPER_URL = HF + "/csukuangfj/sherpa-onnx-whisper-{m}/resolve/main/{m}-{part}"
+VAD_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
+REMBG_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/{}.onnx"
+ESRGAN_URL = HF + "/julienkay/Real-ESRGAN-onnx/resolve/main/onnx/{}.onnx"
+ARGOS_INDEX = "https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json"
+
+
+def models_dir() -> Path:
+    return data_dir() / "models"
+
+
+@dataclass
+class Model:
+    key: str
+    name: str
+    use: str
+    size: str
+    files: list[tuple[str, str]] = field(default_factory=list)  # (url, chemin relatif dans le dossier du modèle)
+    custom: Callable[["Model", Job, Path], None] | None = None  # installation particulière (archives…)
+    marker: str = ""  # fichier dont la présence indique une installation complète (installations particulières)
+    auto: bool = False
+    credit: str = ""
+
+    def path(self) -> Path:
+        return models_dir() / self.key
+
+    def installed(self) -> bool:
+        if self.custom:
+            return (self.path() / self.marker).is_file()
+        return all((self.path() / rel).is_file() for _, rel in self.files)
+
+    def disk_size(self) -> int:
+        p = self.path()
+        return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
+
+    def installer(self, job: Job) -> None:
+        from .components import download
+
+        models_dir().mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="otb-model-", dir=models_dir()) as tmp:
+            stage = Path(tmp) / self.key
+            stage.mkdir()
+            if self.custom:
+                self.custom(self, job, stage)
+            else:
+                for i, (url, rel) in enumerate(self.files):
+                    job.segment(i, len(self.files))
+                    download(job, url, stage / rel, f"{self.name} ({i + 1}/{len(self.files)})")
+            # remplacement d'un seul coup : jamais de modèle à moitié installé
+            if self.path().exists():
+                shutil.rmtree(self.path(), ignore_errors=True)
+            stage.rename(self.path())
+
+    def remove(self) -> None:
+        shutil.rmtree(self.path(), ignore_errors=True)
+
+    def file(self, rel: str) -> str:
+        return str(self.path() / rel)
+
+
+# --------------------------------------------------------------------------- traduction (Argos Translate)
+
+LANGS = {"fr": "français", "en": "anglais", "es": "espagnol", "de": "allemand", "it": "italien", "pt": "portugais",
+         "nl": "néerlandais"}
+
+
+def _argos_install(model: Model, job: Job, stage: Path) -> None:
+    from .components import UA, download
+
+    src, dst = model.key.split("-")[1:3]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(ARGOS_INDEX, headers=UA), timeout=30) as r:  # noqa: S310
+            index = json.load(r)
+    except OSError as e:
+        raise ToolError(f"liste des modèles de traduction inaccessible : {e}. Vérifiez la connexion Internet.")
+    pkg = next((p for p in index if p.get("from_code") == src and p.get("to_code") == dst), None)
+    if not pkg or not pkg.get("links"):
+        raise ToolError(f"pas de modèle de traduction {LANGS[src]} → {LANGS[dst]}.")
+    arc = download(job, pkg["links"][0], stage.parent / "pkg.zip", model.name)
+    job.log("Décompression…")
+    with zipfile.ZipFile(arc) as z:
+        names = z.namelist()
+        prefix = next((n[: -len("model/model.bin")] for n in names if n.endswith("model/model.bin")), None)
+        if prefix is None or prefix + "sentencepiece.model" not in names:
+            raise ToolError("archive de traduction inattendue (modèle ou sentencepiece introuvable).")
+        for n in names:
+            if n.endswith("/") or not (n.startswith(prefix + "model/") or n == prefix + "sentencepiece.model"):
+                continue
+            dest = stage / n[len(prefix):]
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(n) as s, open(dest, "wb") as d:
+                shutil.copyfileobj(s, d)
+    (stage / "version.txt").write_text(str(pkg.get("package_version", "")), encoding="utf-8")
+    arc.unlink(missing_ok=True)
+
+
+# --------------------------------------------------------------------------- catalogue
+
+
+def _whisper(m: str, label: str, size: str) -> Model:
+    return Model(f"whisper-{m}", f"Whisper {label}", "transcription de la parole (99 langues)", size,
+                 [(WHISPER_URL.format(m=m, part="encoder.int8.onnx"), "encoder.onnx"),
+                  (WHISPER_URL.format(m=m, part="decoder.int8.onnx"), "decoder.onnx"),
+                  (WHISPER_URL.format(m=m, part="tokens.txt"), "tokens.txt"),
+                  (VAD_URL, "silero_vad.onnx")],
+                 credit="OpenAI Whisper (MIT), sherpa-onnx (Apache 2.0)")
+
+
+MODELS: dict[str, Model] = {}
+for _m in (
+    _whisper("tiny", "très rapide", "≈ 100 Mo"),
+    _whisper("base", "rapide", "≈ 155 Mo"),
+    _whisper("small", "précis", "≈ 360 Mo"),
+    _whisper("turbo", "très précis (lent sans carte graphique)", "≈ 1 Go"),
+    Model("rembg-silueta", "Détourage rapide", "retirer l'arrière-plan d'une photo", "≈ 43 Mo",
+          [(REMBG_URL.format("silueta"), "model.onnx")], credit="U²-Net (Apache 2.0), rembg"),
+    Model("rembg-isnet", "Détourage précis", "retirer l'arrière-plan d'une photo", "≈ 170 Mo",
+          [(REMBG_URL.format("isnet-general-use"), "model.onnx")], credit="IS-Net / DIS (Apache 2.0), rembg"),
+    Model("esrgan-general", "Agrandissement rapide", "agrandir une image ×2 ou ×4", "≈ 2 Mo",
+          [(ESRGAN_URL.format("realesr-general-x4v3"), "model.onnx")], auto=True, credit="Real-ESRGAN (BSD-3)"),
+    Model("esrgan-photo", "Agrandissement haute qualité", "agrandir une photo ×2 ou ×4", "≈ 32 Mo",
+          [(ESRGAN_URL.format("RealESRGAN_x4plus"), "model.onnx")], credit="Real-ESRGAN (BSD-3)"),
+    Model("esrgan-anime", "Agrandissement dessins", "agrandir dessins, BD, illustrations", "≈ 9 Mo",
+          [(ESRGAN_URL.format("RealESRGAN_x4plus_anime_6B"), "model.onnx")], credit="Real-ESRGAN (BSD-3)"),
+):
+    MODELS[_m.key] = _m
+for _a, _b in (("fr", "en"), ("en", "fr"), ("en", "es"), ("es", "en"), ("en", "de"), ("de", "en"), ("en", "it"),
+               ("it", "en"), ("en", "pt"), ("pt", "en"), ("en", "nl"), ("nl", "en")):
+    MODELS[f"argos-{_a}-{_b}"] = Model(f"argos-{_a}-{_b}", f"Traduction {LANGS[_a]} → {LANGS[_b]}",
+                                       "traduction hors ligne", "≈ 100 Mo", custom=_argos_install,
+                                       marker="sentencepiece.model", credit="Argos Translate / OPUS-MT (MIT, CC-BY)")
+
+
+def model(key: str) -> Model:
+    if key not in MODELS:
+        raise ToolError(f"modèle inconnu : {key}")
+    return MODELS[key]
+
+
+def require(key: str) -> Model:
+    m = model(key)
+    if not m.installed():
+        raise ToolError(f"le modèle « {m.name} » ({m.size}) n'est pas installé : Aide › Composants, "
+                        "ou relancez l'outil depuis l'application pour l'installer.")
+    return m
+
+
+def installed_summary() -> str:
+    ms = [m for m in MODELS.values() if m.installed()]
+    return ", ".join(f"{m.name} ({human_size(m.disk_size())})" for m in ms) or "aucun"

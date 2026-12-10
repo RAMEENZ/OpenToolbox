@@ -88,6 +88,37 @@ class ComponentsDialog(QDialog):
         grid.addLayout(box, row, 2)
         grid.setColumnStretch(1, 1)
         lay.addLayout(grid)
+        # modèles d'IA : téléchargés à la première utilisation, supprimables pour libérer de la place
+        from .ai_models import MODELS
+
+        lay.addWidget(QLabel("<b>Modèles d'IA</b> <span style='color:gray'>— téléchargés à la première utilisation, "
+                             "puis utilisés hors ligne</span>"))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        inner = QWidget()
+        mgrid = QGridLayout(inner)
+        mgrid.setHorizontalSpacing(14)
+        mgrid.setContentsMargins(0, 0, 0, 0)
+        self.model_rows = {}
+        for i, m in enumerate(MODELS.values()):
+            name = QLabel(f"<b>{m.name}</b><br><span style='color:gray'>{m.use}</span>")
+            name.setToolTip(m.credit)
+            state = QLabel()
+            inst = QPushButton(f"Installer ({m.size})")
+            inst.clicked.connect(lambda _=False, mm=m: self.install(mm))
+            rm = QPushButton("Supprimer")
+            rm.setProperty("flat", True)
+            rm.clicked.connect(lambda _=False, mm=m: self.remove_model(mm))
+            mgrid.addWidget(name, i, 0)
+            mgrid.addWidget(state, i, 1)
+            mgrid.addWidget(inst, i, 2)
+            mgrid.addWidget(rm, i, 3)
+            self.model_rows[m.key] = (m, state, inst, rm)
+        mgrid.setColumnStretch(1, 1)
+        scroll.setWidget(inner)
+        scroll.setMinimumHeight(220)
+        lay.addWidget(scroll, 1)
         self.panel = core.RunPanel("Installer", show_log=True)
         self.panel.run_btn.hide()
         self.panel.open_btn.hide()
@@ -108,6 +139,15 @@ class ComponentsDialog(QDialog):
             state.setText(f"✅ {where}" if ok else "⚠️ non installé")
             btn.setVisible(not ok)
             btn.setEnabled(not busy)
+        from .core import human_size
+
+        for m, state, inst, rm in self.model_rows.values():
+            ok = m.installed()
+            state.setText(f"✅ {human_size(m.disk_size())}" if ok else "—")
+            inst.setVisible(not ok)
+            rm.setVisible(ok)
+            inst.setEnabled(not busy)
+            rm.setEnabled(not busy)
         langs = sorted(self._available())
         self.langs.setText(", ".join(self._names.get(x, x) for x in langs) or "français et anglais au premier usage")
         self.lang_btn.setEnabled(not busy)
@@ -126,6 +166,12 @@ class ComponentsDialog(QDialog):
             return []
 
         self._run(work)
+
+    def remove_model(self, m):
+        if QMessageBox.question(self, "Composants", f"Supprimer le modèle « {m.name} » ? Il sera de nouveau "
+                                "téléchargé si un outil en a besoin.") == QMessageBox.StandardButton.Yes:
+            m.remove()
+            self.refresh()
 
     def add_lang(self):
         from .components import prepare_tessdata

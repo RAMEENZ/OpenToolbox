@@ -77,6 +77,7 @@ ICONS = {
     "id-photo": "🪪", "img-blur": "🫣",
     "screen-record": "⏺️", "dictaphone": "🎙️", "video-timelapse": "⏩",
     "secure-delete": "🔥", "epub": "📚", "startup": "🚀", "workflow": "⛓️",
+    "transcribe": "📝", "remove-bg": "✂️", "upscale": "🔍", "translate-files": "🌍", "translate": "🌐",
 }
 
 CATEGORY_ICON = dict(CATEGORIES)
@@ -96,7 +97,7 @@ def load_all() -> list[Tool]:
     from . import (  # noqa: F401
         pdf, pdf_extra, images, images_extra, ocr, media, media_extra, documents, documents_extra, text,
         text_extra, devtools, files, files_extra, system, system_extra, utilities, utilities_extra,
-        utilities_fr, pdf_more, images_more, media_more, files_more, documents_more, system_more,
+        utilities_fr, pdf_more, images_more, media_more, files_more, documents_more, system_more, ai,
         workflow,  # en dernier : propose les outils déjà enregistrés
     )
     return REGISTRY

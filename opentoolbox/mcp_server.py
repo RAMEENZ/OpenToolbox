@@ -553,11 +553,11 @@ class Server:
         msg = t.validate(opts)
         if msg:
             raise ToolError(msg)
-        from .components import COMPONENTS
+        from .components import get_component
 
         install = []
         for k in t.needs_install(paths, opts):
-            comp = COMPONENTS[k]
+            comp = get_component(k)
             if comp.installed():
                 continue
             if not comp.auto:
