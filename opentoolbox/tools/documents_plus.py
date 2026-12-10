@@ -7,6 +7,7 @@ import difflib
 import email
 import email.policy
 import html
+import json
 import re
 import tempfile
 from decimal import ROUND_HALF_UP, Decimal
@@ -335,7 +336,12 @@ class FacturXPage(QWidget):
     def _party(self, title, key, legal):
         box, bl = panel(title)
         f = QFormLayout()
-        saved = (self.s.value(key, {}, type=dict) or {}) if key else {}
+        saved = {}
+        if key:
+            try:
+                saved = json.loads(self.s.value(key, "{}", type=str) or "{}")
+            except ValueError:
+                saved = {}
         fields = {}
         spec = [("name", "Nom / raison sociale"), ("address", "Adresse"), ("postcode", "Code postal"), ("city", "Ville"),
                 ("country", "Pays (code)"), ("siret", "SIRET"), ("vat", "N° TVA intracom."), ("email", "E-mail")]
@@ -415,7 +421,7 @@ class FacturXPage(QWidget):
         if msg:
             error(self, msg)
             return
-        self.s.setValue("facturx/seller", d["seller"])
+        self.s.setValue("facturx/seller", json.dumps(d["seller"], ensure_ascii=False))
         self.s.setValue("facturx/iban", d["iban"])
         self.s.setValue("facturx/bic", d["bic"])
         self.s.setValue("facturx/franchise", self.franchise.isChecked())

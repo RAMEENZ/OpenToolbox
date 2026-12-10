@@ -23,6 +23,13 @@ VAD_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/si
 REMBG_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/{}.onnx"
 ESRGAN_URL = HF + "/julienkay/Real-ESRGAN-onnx/resolve/main/onnx/{}.onnx"
 ARGOS_INDEX = "https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json"
+LAMA_URL = HF + "/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"
+DDCOLOR_URL = ("https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/ddcolor/releases/"
+               "v0.68.0/ddcolor-onnx-float.zip")
+MDX_URL = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/{}.onnx"
+QWEN_URL = HF + "/jncraton/Qwen2.5-{}-Instruct-ct2-int8/resolve/main/{}"
+QWEN_FILES = ("config.json", "generation_config.json", "model.bin", "tokenizer.json", "tokenizer_config.json",
+              "vocabulary.json")
 
 
 def models_dir() -> Path:
@@ -126,6 +133,23 @@ def _argos_install(model: Model, job: Job, stage: Path) -> None:
     arc.unlink(missing_ok=True)
 
 
+def _ddcolor_install(model: Model, job: Job, stage: Path) -> None:
+    """Archive Qualcomm AI Hub : le réseau (.onnx) et ses poids (.data) doivent rester côte à côte."""
+    from .components import download
+
+    arc = download(job, DDCOLOR_URL, stage.parent / "ddcolor.zip", model.name)
+    job.log("Décompression…")
+    with zipfile.ZipFile(arc) as z:
+        for n in z.namelist():
+            base = n.rsplit("/", 1)[-1]
+            if base in ("ddcolor.onnx", "ddcolor.data"):
+                with z.open(n) as s, open(stage / base, "wb") as d:
+                    shutil.copyfileobj(s, d)
+    if not (stage / "ddcolor.onnx").is_file() or not (stage / "ddcolor.data").is_file():
+        raise ToolError("archive de colorisation inattendue (modèle introuvable).")
+    arc.unlink(missing_ok=True)
+
+
 # --------------------------------------------------------------------------- catalogue
 
 
@@ -154,6 +178,16 @@ for _m in (
           [(ESRGAN_URL.format("RealESRGAN_x4plus"), "model.onnx")], credit="Real-ESRGAN (BSD-3)"),
     Model("esrgan-anime", "Agrandissement dessins", "agrandir dessins, BD, illustrations", "≈ 9 Mo",
           [(ESRGAN_URL.format("RealESRGAN_x4plus_anime_6B"), "model.onnx")], credit="Real-ESRGAN (BSD-3)"),
+    Model("lama", "Gomme magique", "effacer un objet ou une personne d'une photo", "≈ 210 Mo",
+          [(LAMA_URL, "lama.onnx")], credit="LaMa (Apache 2.0), conversion ONNX Carve"),
+    Model("ddcolor", "Colorisation", "coloriser une photo en noir et blanc", "≈ 210 Mo", custom=_ddcolor_install,
+          marker="ddcolor.onnx", credit="DDColor (Apache 2.0), Qualcomm AI Hub"),
+    Model("mdx-vocals", "Séparation voix / musique", "isoler la voix ou la musique d'un morceau", "≈ 67 Mo",
+          [(MDX_URL.format("Kim_Vocal_2"), "model.onnx")], credit="Kim Vocal 2 (MDX-Net), Ultimate Vocal Remover"),
+    Model("qwen-0.5b", "Résumé rapide", "résumer un texte (modèle compact)", "≈ 510 Mo",
+          [(QWEN_URL.format("0.5B", f), f) for f in QWEN_FILES], credit="Qwen2.5 0.5B Instruct (Apache 2.0)"),
+    Model("qwen-1.5b", "Résumé précis", "résumer un texte (meilleure qualité, plus lent)", "≈ 1,6 Go",
+          [(QWEN_URL.format("1.5B", f), f) for f in QWEN_FILES], credit="Qwen2.5 1.5B Instruct (Apache 2.0)"),
 ):
     MODELS[_m.key] = _m
 for _a, _b in (("fr", "en"), ("en", "fr"), ("en", "es"), ("es", "en"), ("en", "de"), ("de", "en"), ("en", "it"),
