@@ -5,7 +5,13 @@
 param([switch]$WithFFmpeg)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
-if (-not (Test-Path .venv)) { py -3 -m venv .venv }
+if (-not (Test-Path .venv)) {
+  # GitHub Actions : le Python installé par setup-python ; sinon Python 3.12 (les moteurs d'IA n'existent pas
+  # forcément pour la toute dernière version de Python), à défaut le Python 3 par défaut
+  if ($env:pythonLocation) { & (Join-Path $env:pythonLocation "python.exe") -m venv .venv }
+  else { py -3.12 -m venv .venv; if ($LASTEXITCODE -ne 0) { py -3 -m venv .venv } }
+}
+.\.venv\Scripts\python --version
 .\.venv\Scripts\python -m pip install --upgrade pip
 .\.venv\Scripts\pip install -e ".[build,heic]"
 .\.venv\Scripts\pyinstaller --noconfirm --clean opentoolbox.spec
