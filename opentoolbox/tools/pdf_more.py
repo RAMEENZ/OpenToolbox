@@ -280,6 +280,9 @@ def to_value(s: str):
     unit = ""
     if t.endswith(("€", "%")):
         unit, t = t[-1], t[:-1].strip()
+    digits = re.sub(r"\D", "", t)
+    if (re.fullmatch(r"[+-]?0\d+", t.replace(" ", "")) or len(digits) > 15) and "," not in t:
+        return s, None  # code postal, téléphone, n° de compte… : zéros en tête ou trop long pour Excel
     if NUMBER.match(t):
         raw = t.replace("−", "-").replace(" ", "").replace("\u202f", "").replace(" ", "")
         if "," in raw:  # 1 234,56 ou 1.234,56
@@ -358,6 +361,8 @@ class PdfToExcel(BatchTool):
                         continue
                     val, fmt = to_value(txt) if o["numbers"] else (txt, None)
                     cell = ws.cell(r, c, val)
+                    if isinstance(val, str) and val.startswith("="):
+                        cell.data_type = "s"  # texte, pas une formule
                     if fmt:
                         cell.number_format = fmt
                     if r == 1:

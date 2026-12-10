@@ -325,6 +325,11 @@ class IdPhotoPage(_ImagePage):
         if (x1 - x0) > self.image.width * 1.02 or (y1 - y0) > self.image.height * 1.02:
             error(self, "Le cadre dépasse de la photo : zoomez pour que la photo remplisse tout le cadre.")
             return
+        tx, ty = (x1 - x0) * 0.01, (y1 - y0) * 0.01  # tolérance : 1 % du cadre
+        if x0 < -tx or y0 < -ty or x1 > self.image.width + tx or y1 > self.image.height + ty:
+            error(self, "La photo ne remplit pas tout le cadre (une bande blanche apparaîtrait) : déplacez-la pour "
+                        "qu'elle couvre entièrement le cadre.")
+            return
         key = self.fmt.currentData()
         _, w, h, *_ = ID_FORMATS[key]
         photo = self.render_photo()

@@ -32,11 +32,23 @@ _LOCK = threading.Lock()  # chargement des modèles (partagés entre les tâches
 _CACHE: dict = {}
 
 
-def cached(key, factory):
+def cached(key, factory, family: str | None = None):
+    """Modèle chargé une fois. family : ne garder qu'un seul modèle de cette famille en mémoire (Whisper se charge
+    une fois par langue et par tâche ; plusieurs exemplaires d'un modèle de 1 Go satureraient la mémoire)."""
     with _LOCK:
         if key not in _CACHE:
+            if family:
+                for k in [k for k in _CACHE if k[0] == family]:
+                    del _CACHE[k]
             _CACHE[key] = factory()
         return _CACHE[key]
+
+
+def forget(model_key: str) -> None:
+    """Libère un modèle supprimé du disque."""
+    with _LOCK:
+        for k in [k for k in _CACHE if any(model_key in str(x) for x in k[1:])]:
+            del _CACHE[k]
 
 
 # --------------------------------------------------------------------------- transcription
@@ -90,7 +102,7 @@ def transcribe(job, path: Path, model_key: str, lang: str, task: str, max_seg: f
     m = require(model_key)
     rec = cached(("whisper", model_key, lang, task), lambda: sherpa_onnx.OfflineRecognizer.from_whisper(
         encoder=m.file("encoder.onnx"), decoder=m.file("decoder.onnx"), tokens=m.file("tokens.txt"),
-        language=lang, task=task, num_threads=THREADS))
+        language=lang, task=task, num_threads=THREADS), family="whisper")
     cfg = sherpa_onnx.VadModelConfig()
     cfg.silero_vad.model = m.file("silero_vad.onnx")
     cfg.silero_vad.min_silence_duration = 0.35

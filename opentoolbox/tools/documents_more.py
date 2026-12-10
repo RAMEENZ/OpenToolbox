@@ -5,6 +5,7 @@ import datetime as dt
 import html
 import mimetypes
 import re
+import urllib.parse
 import uuid
 import zipfile
 from pathlib import Path
@@ -156,14 +157,18 @@ class MakeEpub(BatchTool):
                     if src.startswith(("http:", "https:")):
                         img.drop_tree()  # un EPUB ne doit pas dépendre d'Internet
                     continue
-                f = (base / src.removeprefix("file://")).resolve()
-                if not f.is_file():
+                raw = src.removeprefix("file://").split("#")[0].split("?")[0]
+                # les chemins d'images sont des URL : « mes%20photos/plage.jpg » désigne « mes photos/plage.jpg »
+                cands = [base / raw, base / urllib.parse.unquote(raw)]
+                f = next((c.resolve() for c in cands if c.is_file()), None)
+                if f is None:
+                    job.log(f"⚠ image introuvable, ignorée : {urllib.parse.unquote(src)}")
                     img.drop_tree()
                     continue
                 if f not in images:
                     images[f] = f"images/img{len(images) + 1}{f.suffix.lower()}"
                 img.set("src", images[f])
-                img.set("alt", img.get("alt") or "")
+                img.set("alt", (img.get("alt") or "").strip())
             body = "\n".join(etree.tostring(e, method="xml", encoding="unicode") for e in els)
             xhtml = XHTML.format(lang=lang, title=html.escape(ctitle), body=body)
             try:

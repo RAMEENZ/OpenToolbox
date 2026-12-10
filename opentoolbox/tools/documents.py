@@ -114,7 +114,10 @@ table { border-collapse: collapse; } td, th { border: 1px solid #999999; padding
 def markdown_document(path: Path) -> QTextDocument:
     doc = QTextDocument()
     doc.setDefaultStyleSheet(CSS)
-    doc.setMarkdown(path.read_text(encoding="utf-8", errors="replace"))
+    text = path.read_text(encoding="utf-8", errors="replace")
+    # Qt ignore les images sans texte alternatif (« ![](photo.png) ») : on leur en donne un, vide en apparence
+    text = text.replace("![](", "![ ](")
+    doc.setMarkdown(text)
     doc.setBaseUrl(QUrl.fromLocalFile(str(path.parent) + "/"))
     # repasse par le HTML pour que la feuille de style s'applique
     html = doc.toHtml()

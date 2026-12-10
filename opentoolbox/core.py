@@ -72,14 +72,28 @@ def make_output_dir(tool_name: str) -> Path:
     return d
 
 
-def unique_path(p: Path) -> Path:
+def final_dir(p: Path) -> Path:
+    """Emplacement définitif d'un chemin situé dans un dossier de travail de run_batch (sinon le chemin lui-même)."""
     p = Path(p)
-    if not p.exists():
+    for anc in (p, *p.parents):
+        if anc.name.startswith(STAGE_PREFIX):
+            return anc.parent / p.relative_to(anc)
+    return p
+
+
+def unique_path(p: Path) -> Path:
+    """Nom libre : ni dans le dossier de travail, ni à l'emplacement définitif où le résultat sera déplacé."""
+    p = Path(p)
+
+    def taken(c: Path) -> bool:
+        return c.exists() or final_dir(c).exists()
+
+    if not taken(p):
         return p
     i = 2
     while True:
         c = p.with_name(f"{p.stem} ({i}){p.suffix}")
-        if not c.exists():
+        if not taken(c):
             return c
         i += 1
 
@@ -1105,33 +1119,47 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         comp.installer(job)
         job.log(f"✔ {comp.name} installé.")
     job.segment(0, 1)  # la progression repart de zéro pour le traitement
+    # Un outil qui déplace ses fichiers d'entrée (ex. photos classées) : en cas d'échec, ce qui a déjà été déplacé
+    # est gardé, sinon des originaux seraient perdus.
+    keep_partial = any(opts.get(k) for k in tool.modifies_inputs)
+
+    def discard(stage: Path | None, t: Path | None) -> None:
+        if keep_partial:
+            if stage is not None and any(stage.iterdir()):
+                _publish(stage, t, [])
+                job.log("Résultats partiels conservés (des fichiers d'origine y ont été déplacés).")
+            elif stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+        else:
+            _discard(stage, job)
+
     if tool.combine:
         t = target(paths[0])
-        before = _snapshot(t)
+        stage = _stage(t)
         try:
-            r = tool.process_all(job, paths, opts, t)
+            r = tool.process_all(job, paths, opts, stage or t)
         except BaseException:
-            _remove_new(t, before, job)
+            discard(stage, t)
             raise
-        results += _as_list(r)
+        results += _publish(stage, t, _as_list(r))
     else:
         for i, p in enumerate(paths):
             job.check()
             job.segment(i, len(paths))
             t = target(p)
-            before = _snapshot(t)
+            stage = _stage(t)
             try:
-                r = tool.process(job, p, opts, t)
-                results += _as_list(r)
+                r = tool.process(job, p, opts, stage or t)
+                results += _publish(stage, t, _as_list(r))
             except (Cancelled, KeyboardInterrupt):
-                _remove_new(t, before, job)
+                discard(stage, t)
                 raise
             except ToolError as e:
-                _remove_new(t, before, job)
+                discard(stage, t)
                 failures += 1
                 job.log(f"✖ {p.name} : {e}")
             except Exception as e:  # noqa: BLE001
-                _remove_new(t, before, job)
+                discard(stage, t)
                 failures += 1
                 job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
     for r in results:
@@ -1145,34 +1173,64 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
     return results
 
 
-def _snapshot(d: Path | None) -> set[Path] | None:
-    """Contenu d'un dossier de sortie avant un traitement (pour effacer ensuite ce qu'un échec aurait laissé)."""
+# Chaque traitement écrit dans son propre dossier caché, à l'intérieur du dossier de sortie (même disque : les
+# déplacements sont instantanés). Réussite : les résultats rejoignent le dossier de sortie. Échec ou annulation :
+# seul ce dossier est supprimé ; un fichier que l'outil n'a pas créé n'est jamais touché, même si plusieurs
+# traitements (ou un navigateur…) écrivent au même endroit en même temps.
+STAGE_PREFIX = ".opentoolbox-en-cours-"
+_PUBLISH_LOCK = threading.Lock()
+
+
+def _stage(d: Path | None) -> Path | None:
     if d is None:
         return None
-    try:
-        d.mkdir(parents=True, exist_ok=True)  # le dossier daté peut ne pas encore exister
-        return set(d.iterdir())
-    except OSError:
-        return None
+    d.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=STAGE_PREFIX, dir=d))
 
 
-def _remove_new(d: Path | None, before: set[Path] | None, job: Job) -> None:
-    """Supprime les fichiers créés par un traitement annulé ou en échec : jamais de résultat tronqué."""
-    if before is None or d is None:
+def _discard(stage: Path | None, job: Job) -> None:
+    if stage is None:
         return
     try:
-        new = set(d.iterdir()) - before
+        if any(stage.iterdir()):
+            job.log("Fichiers incomplets supprimés.")
     except OSError:
-        return
-    for p in new:
-        try:
-            if p.is_dir() and not p.is_symlink():
-                shutil.rmtree(p)
+        pass
+    shutil.rmtree(stage, ignore_errors=True)
+
+
+def _publish(stage: Path | None, d: Path | None, results: list[Path]) -> list[Path]:
+    """Déplace le contenu de stage dans d (sans rien écraser) et renvoie les chemins finaux des résultats."""
+    if stage is None or d is None:
+        return results
+    moved: dict[Path, Path] = {}
+
+    def merge(src: Path, dst: Path) -> None:
+        for e in sorted(src.iterdir()):
+            t = dst / e.name
+            if e.is_dir() and not e.is_symlink() and t.is_dir() and not t.is_symlink():
+                moved[e] = t
+                merge(e, t)  # ex. Photos/2024/… : on complète les dossiers existants
             else:
-                p.unlink()
-            job.log(f"Fichier incomplet supprimé : {p.name}")
-        except OSError:
-            pass
+                t = unique_path(t)
+                e.rename(t)
+                moved[e] = t
+
+    try:
+        with _PUBLISH_LOCK:
+            merge(stage, d)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+    def final(r: Path) -> Path:
+        for anc in (r, *r.parents):
+            if anc in moved:
+                return moved[anc] / r.relative_to(anc)
+            if anc == stage:
+                break
+        return r  # hors du dossier de travail (fichier modifié sur place…)
+
+    return [final(Path(r)) for r in results]
 
 
 def _as_list(r) -> list[Path]:

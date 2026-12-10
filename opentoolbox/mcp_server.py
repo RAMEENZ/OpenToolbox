@@ -402,6 +402,7 @@ class Server:
         self.compact = compact
         self.lock = threading.Lock()
         self.jobs: dict[Any, McpJob] = {}
+        self.threads: list[threading.Thread] = []
         self.tools: dict[str, Exposed] | None = None
         self.protocol = PROTOCOLS[0]
 
@@ -509,7 +510,9 @@ class Server:
         token = (params.get("_meta") or {}).get("progressToken")
         job = McpJob(self, token)
         self.jobs[rid] = job
-        threading.Thread(target=self.run_call, args=(rid, ex, args, job), daemon=True).start()
+        th = threading.Thread(target=self.run_call, args=(rid, ex, args, job), daemon=True)
+        self.threads = [t for t in self.threads if t.is_alive()] + [th]
+        th.start()
 
     def run_call(self, rid: Any, ex: Exposed, args: dict, job: McpJob) -> None:
         from . import core
@@ -675,4 +678,8 @@ def serve() -> int:
         server.handle(msg)
     for job in list(server.jobs.values()):  # le client s'est déconnecté
         job.cancel()
+    # on laisse les traitements annulés supprimer leurs fichiers incomplets avant de quitter (30 s au plus)
+    deadline = time.monotonic() + 30
+    for th in server.threads:
+        th.join(max(0.0, deadline - time.monotonic()))
     return 0

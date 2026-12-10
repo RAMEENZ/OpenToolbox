@@ -72,6 +72,11 @@ class Model:
             stage.rename(self.path())
 
     def remove(self) -> None:
+        import sys
+
+        ai = sys.modules.get("opentoolbox.tools.ai")
+        if ai:
+            ai.forget(self.key)  # libère la mémoire (et le fichier, sous Windows)
         shutil.rmtree(self.path(), ignore_errors=True)
 
     def file(self, rel: str) -> str:
@@ -97,8 +102,12 @@ def _argos_install(model: Model, job: Job, stage: Path) -> None:
     pkg = next((p for p in index if p.get("from_code") == src and p.get("to_code") == dst), None)
     if not pkg or not pkg.get("links"):
         raise ToolError(f"pas de modèle de traduction {LANGS[src]} → {LANGS[dst]}.")
-    arc = download(job, pkg["links"][0], stage.parent / "pkg.zip", model.name)
+    link = str(pkg["links"][0])
+    if not link.startswith("https://"):
+        raise ToolError("adresse de téléchargement du modèle de traduction non sécurisée : installation refusée.")
+    arc = download(job, link, stage.parent / "pkg.zip", model.name)
     job.log("Décompression…")
+    root = stage.resolve()
     with zipfile.ZipFile(arc) as z:
         names = z.namelist()
         prefix = next((n[: -len("model/model.bin")] for n in names if n.endswith("model/model.bin")), None)
@@ -107,7 +116,9 @@ def _argos_install(model: Model, job: Job, stage: Path) -> None:
         for n in names:
             if n.endswith("/") or not (n.startswith(prefix + "model/") or n == prefix + "sentencepiece.model"):
                 continue
-            dest = stage / n[len(prefix):]
+            dest = (stage / n[len(prefix):]).resolve()
+            if not dest.is_relative_to(root):  # « ../ » dans un nom : l'archive tenterait d'écrire ailleurs
+                raise ToolError(f"archive de traduction suspecte ({n}) : installation refusée.")
             dest.parent.mkdir(parents=True, exist_ok=True)
             with z.open(n) as s, open(dest, "wb") as d:
                 shutil.copyfileobj(s, d)

@@ -146,7 +146,7 @@ class ProcessPage(QWidget):
         if pid is None:
             return
         name = self.table.item(self.table.currentRow(), 0).text()
-        if QMessageBox.question(self, "Fermer", f"{"Forcer l'arrêt de" if force else 'Fermer'} « {name} » (PID {pid}) ?\n"
+        if QMessageBox.question(self, "Fermer", f"{'Forcer l’arrêt de' if force else 'Fermer'} « {name} » (PID {pid}) ?\n"
                                 "Les données non enregistrées de ce programme seront perdues.") \
                 != QMessageBox.StandardButton.Yes:
             return

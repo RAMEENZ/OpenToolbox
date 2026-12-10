@@ -24,7 +24,7 @@ from PySide6.QtCore import QFile
 
 from ..core import (
     IS_WINDOWS, BatchTool, FileList, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, error, find_exe, header,
-    human_size, out_path, reveal, safe_name, unique_path,
+    final_dir, human_size, out_path, reveal, safe_name, unique_path,
 )
 from . import register
 
@@ -965,6 +965,7 @@ class EncryptFiles(BatchTool):
     description = ("Protège n'importe quel fichier par mot de passe (AES-256). Sans le mot de passe, son contenu est "
                    "illisible. Les fichiers chiffrés portent l'extension .otbx.")
     keywords = "chiffrer crypter mot de passe sécurité confidentiel aes protéger coffre"
+    modifies_inputs = ("delete",)  # met les originaux à la corbeille : masqué pour une IA sauf autorisation
     options = [
         Opt("mode", "Action", "choice", "enc", [("enc", "Chiffrer"), ("dec", "Déchiffrer (.otbx)")]),
         Opt("pw", "Mot de passe", "password"),
@@ -1038,7 +1039,7 @@ class SplitJoinFile(BatchTool):
             if total <= part:
                 raise ToolError("le fichier est déjà plus petit qu'un morceau.")
             res = []
-            if any(out.glob(f"{glob_escape(path.name)}.[0-9][0-9][0-9]")):
+            if any(final_dir(out).glob(f"{glob_escape(path.name)}.[0-9][0-9][0-9]")):
                 # des morceaux d'un découpage précédent sont déjà là : nouveau dossier pour ne pas les mélanger
                 out = unique_path(out / f"{path.name} - morceaux")
                 out.mkdir()

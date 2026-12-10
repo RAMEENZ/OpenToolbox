@@ -47,7 +47,29 @@ def accepts(tool: BatchTool, p: Path) -> bool:
     return not tool.extensions or p.suffix.lower().lstrip(".") in tool.extensions
 
 
-def run_chain(job: Job, steps: list[tuple[BatchTool, dict]], paths: list[Path], final_out: Path) -> list[Path]:
+def missing_components(steps: list[tuple[BatchTool, dict]], paths: list[Path]) -> list:
+    """Composants et modèles manquants pour la chaîne (estimés avec les fichiers de départ)."""
+    from ..components import get_component
+
+    res, seen = [], set()
+    for tool, opts in steps:
+        try:
+            keys = tool.needs_install(paths, opts)
+        except Exception:  # noqa: BLE001 (estimation : l'étape revérifie avec ses vrais fichiers)
+            keys = []
+        for k in keys:
+            c = get_component(k)
+            if k not in seen and not c.installed():
+                seen.add(k)
+                res.append(c)
+    return res
+
+
+def run_chain(job: Job, steps: list[tuple[BatchTool, dict]], paths: list[Path], final_out: Path,
+              approved: frozenset[str] = frozenset()) -> list[Path]:
+    """approved : clés des composants que l'utilisateur a accepté d'installer."""
+    from ..components import get_component
+
     current = list(paths)
     with tempfile.TemporaryDirectory(prefix="otb-chain-") as tmp:
         for k, (tool, opts) in enumerate(steps, 1):
@@ -69,7 +91,12 @@ def run_chain(job: Job, steps: list[tuple[BatchTool, dict]], paths: list[Path], 
             out = final_out if last else Path(tmp) / f"etape{k}"
             out.mkdir(parents=True, exist_ok=True)
             job.log(f"— Étape {k}/{len(steps)} : {tool.name} ({len(files)} fichier(s))")
-            results = run_batch(job, tool, files, opts, out)
+            install = [c for c in map(get_component, tool.needs_install(files, opts)) if not c.installed()]
+            refused = [c for c in install if c.key not in approved]
+            if refused:
+                raise ToolError(f"étape {k} « {tool.name} » : il faut d'abord installer "
+                                + ", ".join(f"{c.name} ({c.size})" for c in refused) + " (Aide › Composants).")
+            results = run_batch(job, tool, files, opts, out, install=install)
             # un outil peut produire un dossier (ex. découpe) : on en prend les fichiers
             expanded: list[Path] = []
             for r in results:
@@ -307,7 +334,14 @@ class WorkflowPage(QWidget):
         if not any(accepts(first, p) for p in paths):
             error(self, f"La première étape (« {first.name} ») n'accepte aucun des fichiers ajoutés.")
             return
+        missing = missing_components(steps, paths)
+        if missing and QMessageBox.question(
+                self, self.tool.name, "Cette chaîne a besoin de :\n" + "\n".join(f"• {c.name} ({c.size})" for c in missing)
+                + "\n\nLe télécharger et l'installer maintenant ? C'est fait une seule fois, dans votre dossier "
+                "utilisateur.") != QMessageBox.StandardButton.Yes:
+            return
+        approved = frozenset(c.key for c in missing)
         label = self.chain_combo.currentData() or "Chaîne d'actions"
         out = make_output_dir(label if label.startswith("Chaîne") else f"Chaîne - {label}")
         self.panel.log(f"Dossier de résultats : {out}")
-        self.panel.start(lambda job: run_chain(job, steps, paths, out), out)
+        self.panel.start(lambda job: run_chain(job, steps, paths, out, approved), out)

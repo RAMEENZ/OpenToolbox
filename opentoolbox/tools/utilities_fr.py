@@ -86,7 +86,8 @@ def household_parts(situation: str, children: int, isolated: bool) -> tuple[floa
     """(parts du foyer, parts « de base » sans les enfants) ; veuf avec enfant : comme un couple."""
     base = 2.0 if situation == "couple" or (situation == "veuf" and children) else 1.0
     kids = 0.5 * min(children, 2) + 1.0 * max(children - 2, 0)
-    extra = 0.5 if isolated and situation != "couple" and children else 0.0
+    # case T (CGI 194 II) : célibataires, divorcés ou séparés seulement ; pas les veufs (BOFiP BOI-IR-LIQ-10-20-20-10)
+    extra = 0.5 if isolated and situation == "single" and children else 0.0
     return base + kids + extra, (2.0 if situation == "couple" else 1.0)
 
 
@@ -105,7 +106,7 @@ def compute_income_tax(salary1: float, salary2: float, pensions: float, other: f
     gross_base = tax_from_brackets(r, base_parts)
     # plafonnement du quotient familial : l'avantage des demi-parts supplémentaires est limité
     half = round((parts - base_parts) * 2)
-    if isolated and situation != "couple" and children:
+    if isolated and situation == "single" and children:
         cap = IR["plafond_parent_isole"] + IR["plafond_demi_part"] * max(half - 2, 0)
     else:
         cap = IR["plafond_demi_part"] * half
@@ -133,7 +134,7 @@ class IncomeTax(GeneratorTool):
                                                            ("couple", "Marié(e) ou pacsé(e)"), ("veuf", "Veuf / veuve")]),
         Opt("children", "Enfants à charge", "int", 0, minimum=0, maximum=15),
         Opt("isolated", "Parent isolé (élève seul ses enfants, case T)", "bool", False,
-            visible_if=("situation", ("single", "veuf"))),
+            visible_if=("situation", ("single",))),
         Opt("salary1", "Salaires nets imposables (déclarant 1)", "float", 30_000, maximum=10_000_000, step=500,
             suffix=" € / an", help="Montant annuel « net imposable » de la fiche de paie de décembre, avant l'abattement de 10 %."),
         Opt("salary2", "Salaires nets imposables (déclarant 2)", "float", 0, maximum=10_000_000, step=500,
