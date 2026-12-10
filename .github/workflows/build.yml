@@ -28,6 +28,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $env:PYTHONIOENCODING = "utf-8"
           ./build_windows.ps1 -WithFFmpeg
           .\.venv\Scripts\python packaging\selftest.py dist\OpenToolbox
           if ($LASTEXITCODE -ne 0) { throw "selftest" }
@@ -53,7 +54,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
       - run: python -m pip install -e .
       - run: python packaging/test_components.py
-        env: { QT_QPA_PLATFORM: offscreen }
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
 
   release:
     # sur un tag v*, publie les deux archives dans une « Release » GitHub
