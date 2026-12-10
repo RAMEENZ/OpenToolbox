@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="OpenToolbox : 180 outils pour vos PDF, images, vidéos, documents et fichiers" width="100%">
+  <img src="docs/banner.png" alt="OpenToolbox : 206 outils pour vos PDF, images, vidéos, documents et fichiers, avec IA hors ligne" width="100%">
 </p>
 
 <p align="center">

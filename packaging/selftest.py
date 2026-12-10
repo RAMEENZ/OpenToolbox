@@ -21,4 +21,11 @@ for lg in ("fra", "eng"):
     f = dist / "tessdata" / f"{lg}.traineddata"
     print(f"{'✔' if f.is_file() else '✖'} OCR {lg}")
     ok &= f.is_file()
+import tempfile  # noqa: E402
+
+rep = Path(tempfile.mkdtemp()) / "selftest.txt"
+r = subprocess.run([str(dist / f"OpenToolbox{exe}"), "--selftest", str(rep)], timeout=180)
+print(rep.read_text(encoding="utf-8") if rep.is_file() else "(pas de rapport)")
+print(f"{'✔' if r.returncode == 0 else '✖'} application : outils et moteurs d'IA chargés")
+ok &= r.returncode == 0
 sys.exit(0 if ok else 1)

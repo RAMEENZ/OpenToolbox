@@ -1059,11 +1059,51 @@ def install_translations(app: QApplication) -> None:
         app._otb_translator = tr  # garde une référence
 
 
+def selftest() -> int:
+    """Charge les outils et les moteurs d'IA, sans fenêtre ; écrit le rapport dans le fichier donné après l'option."""
+    import os
+    import traceback
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    lines, ok = [], True
+    try:
+        app = QApplication([sys.argv[0], "-platform", "offscreen"])  # noqa: F841
+        from .tools import load_all
+
+        n = len(load_all())
+        lines.append(f"outils : {n}")
+        ok &= n > 150
+        import ctranslate2
+        import numpy
+        import onnxruntime
+        import sentencepiece  # noqa: F401
+        import sherpa_onnx
+
+        lines.append(f"numpy {numpy.__version__}, onnxruntime {onnxruntime.__version__}, "
+                     f"sherpa-onnx {sherpa_onnx.__version__}, ctranslate2 {ctranslate2.__version__}")
+        sherpa_onnx.VadModelConfig()  # bibliothèque native chargée
+        from . import updater
+
+        lines.append(f"mise à jour : {updater.ASSET}, {updater.can_self_update() or 'possible'}")
+    except Exception:  # noqa: BLE001
+        ok = False
+        lines.append(traceback.format_exc())
+    args = sys.argv[sys.argv.index("--selftest") + 1:]
+    report = "\n".join(lines) + "\n"
+    if args:
+        Path(args[0]).write_text(report, encoding="utf-8")
+    else:
+        sys.stderr.write(report)
+    return 0 if ok else 1
+
+
 def main() -> int:
     if "--mcp" in sys.argv[1:]:  # serveur MCP pour les assistants IA (stdio, sans fenêtre)
         from .mcp_server import serve
 
         return serve()
+    if "--selftest" in sys.argv[1:]:  # vérification de la version compilée (GitHub Actions) : code 0 si tout va bien
+        return selftest()
     if sys.platform == "win32":
         try:
             import ctypes
