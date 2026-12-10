@@ -13,7 +13,8 @@ a = Analysis(
     pathex=["."],
     binaries=ai_libs,
     datas=[("opentoolbox/assets", "assets")] + collect_data_files("barcode") + collect_data_files("tzdata")
-          + collect_data_files("docx"),
+          + collect_data_files("docx") + collect_data_files("facturx") + collect_data_files("stdnum")
+          + collect_data_files("iso4217"),
     hiddenimports=hidden,
     excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore",
               "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtCharts", "PySide6.QtDataVisualization"],

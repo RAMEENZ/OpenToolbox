@@ -81,6 +81,7 @@ ICONS = {
     # v1.6
     "pdf-insert": "📥", "pdf-header-footer": "🔝", "pdf-annotate": "🖍️", "pdf-verify-signature": "🔏", "pdf-a": "🗄️",
     "doc-scanner": "📷",
+    "facturx": "🧾", "doc-compare": "🆚", "sheet-to-pdf": "🖨️", "web-to-pdf": "🌐",
 }
 
 CATEGORY_ICON = dict(CATEGORIES)
@@ -101,7 +102,7 @@ def load_all() -> list[Tool]:
         pdf, pdf_extra, images, images_extra, ocr, media, media_extra, documents, documents_extra, text,
         text_extra, devtools, files, files_extra, system, system_extra, utilities, utilities_extra,
         utilities_fr, pdf_more, images_more, media_more, files_more, documents_more, system_more, ai,
-        pdf_plus,
+        pdf_plus, documents_plus,
         workflow,  # en dernier : propose les outils déjà enregistrés
     )
     return REGISTRY
