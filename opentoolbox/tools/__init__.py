@@ -78,6 +78,9 @@ ICONS = {
     "screen-record": "⏺️", "dictaphone": "🎙️", "video-timelapse": "⏩",
     "secure-delete": "🔥", "epub": "📚", "startup": "🚀", "workflow": "⛓️",
     "transcribe": "📝", "remove-bg": "✂️", "upscale": "🔍", "translate-files": "🌍", "translate": "🌐",
+    # v1.6
+    "pdf-insert": "📥", "pdf-header-footer": "🔝", "pdf-annotate": "🖍️", "pdf-verify-signature": "🔏", "pdf-a": "🗄️",
+    "doc-scanner": "📷",
 }
 
 CATEGORY_ICON = dict(CATEGORIES)
@@ -98,6 +101,7 @@ def load_all() -> list[Tool]:
         pdf, pdf_extra, images, images_extra, ocr, media, media_extra, documents, documents_extra, text,
         text_extra, devtools, files, files_extra, system, system_extra, utilities, utilities_extra,
         utilities_fr, pdf_more, images_more, media_more, files_more, documents_more, system_more, ai,
+        pdf_plus,
         workflow,  # en dernier : propose les outils déjà enregistrés
     )
     return REGISTRY

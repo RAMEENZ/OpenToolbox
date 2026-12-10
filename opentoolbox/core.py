@@ -206,6 +206,30 @@ def child_env(env: dict | None = None) -> dict | None:
     return env
 
 
+def headless_qt_env() -> None:
+    """À appeler avant QApplication en mode sans fenêtre (serveur MCP, autotest). Sous Windows, la plateforme
+    « offscreen » de Qt ne connaît aucune police : tout texte dessiné (numéros de page, filigranes…) sortirait en
+    carrés vides. On lui donne le dossier des polices de Windows."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if IS_WINDOWS:
+        os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"))
+
+
+def headless_qt_fonts() -> None:
+    """À appeler après QApplication : équivalences de polices (sans elles, « Helvetica » devient une police
+    décorative au hasard en mode sans fenêtre sous Windows)."""
+    if not IS_WINDOWS:
+        return
+    from PySide6.QtWidgets import QApplication
+
+    for fam, subs in {"Helvetica": ["Arial"], "Arial": ["Segoe UI"], "Sans Serif": ["Segoe UI", "Arial"],
+                      "sans-serif": ["Segoe UI", "Arial"], "Noto Sans": ["Segoe UI"], "DejaVu Sans": ["Segoe UI"],
+                      "monospace": ["Consolas", "Courier New"], "DejaVu Sans Mono": ["Consolas"],
+                      "Courier": ["Courier New"], "serif": ["Times New Roman"], "Times": ["Times New Roman"]}.items():
+        QFont.insertSubstitutions(fam, subs)
+    QApplication.setFont(QFont("Segoe UI", 9))
+
+
 def _popen_kwargs(env: dict | None = None) -> dict:
     if IS_WINDOWS:
         return {"creationflags": subprocess.CREATE_NO_WINDOW, "env": env}

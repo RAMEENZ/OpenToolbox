@@ -25,6 +25,7 @@ dependencies = [
     "python-docx>=1.1",
     "mammoth>=1.6",
     "openpyxl>=3.1",
+    "asn1crypto>=1.5",  # lecture des signatures électroniques des PDF
     # IA hors ligne (les modèles sont téléchargés à la demande)
     "numpy>=1.26",
     "onnxruntime>=1.18",

@@ -1064,15 +1064,21 @@ def selftest() -> int:
     import os
     import traceback
 
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     lines, ok = [], True
     try:
+        core.headless_qt_env()
         app = QApplication([sys.argv[0], "-platform", "offscreen"])  # noqa: F841
+        core.headless_qt_fonts()
         from .tools import load_all
 
         n = len(load_all())
         lines.append(f"outils : {n}")
         ok &= n > 150
+        from PySide6.QtGui import QFont, QFontInfo
+
+        fam = QFontInfo(QFont("Helvetica")).family()
+        lines.append(f"police sans fenêtre (Helvetica) : {fam or 'aucune'}")
+        ok &= bool(fam)  # sinon tout texte dessiné hors interface (MCP) sortirait en carrés vides
         import ctranslate2
         import numpy
         import onnxruntime

@@ -654,10 +654,13 @@ def serve() -> int:
     components.OFFLINE = True  # piloté par une IA : aucun accès à Internet
     _block_network()
     fin, fout = _std_streams()
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from .core import headless_qt_env, headless_qt_fonts
+
+    headless_qt_env()
     from PySide6.QtWidgets import QApplication
 
     app = QApplication([sys.argv[0], "-platform", "offscreen"])  # polices, QPdfWriter, QTextDocument…
+    headless_qt_fonts()
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)

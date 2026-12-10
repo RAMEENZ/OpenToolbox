@@ -152,9 +152,9 @@ class OcrPdf(BatchTool):
                 # remet la page à la taille d'origine (Tesseract la dimensionne selon la résolution)
                 ow, oh = float(src.pages[i].mediabox.width), float(src.pages[i].mediabox.height)
                 pw, ph = float(page.mediabox.width), float(page.mediabox.height)
+                page = w.add_page(page)  # transformée une fois dans le document (pypdf 7 l'exige)
                 if pw and ph and (abs(pw - ow) > 1 or abs(ph - oh) > 1):
                     page.scale(ow / pw, oh / ph)
-                w.add_page(page)
                 done += 1
             dest = out_path(out, path, tag=" (OCR)")
             w.write(str(dest))
