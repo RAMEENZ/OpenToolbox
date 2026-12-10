@@ -1082,6 +1082,11 @@ def selftest() -> int:
         lines.append(f"numpy {numpy.__version__}, onnxruntime {onnxruntime.__version__}, "
                      f"sherpa-onnx {sherpa_onnx.__version__}, ctranslate2 {ctranslate2.__version__}")
         sherpa_onnx.VadModelConfig()  # bibliothèque native chargée
+        from .tools.ocr import embedded
+
+        ocr = embedded()
+        ok &= ocr is not None  # libtesseract embarquée (DLL sous Windows)
+        lines.append(f"OCR : {ocr.tesseract_version().splitlines()[0] if ocr else 'tesserocr introuvable'}")
         from . import updater
 
         lines.append(f"mise à jour : {updater.ASSET}, {updater.can_self_update() or 'possible'}")

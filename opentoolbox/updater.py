@@ -54,10 +54,13 @@ def can_self_update() -> str | None:
         return "vous utilisez la version de développement : mettez-la à jour avec « git pull »."
     if not IS_WINDOWS and not sys.platform.startswith("linux"):
         return "mise à jour intégrée disponible seulement sous Linux et Windows."
-    parent = app_dir().parent
-    if not os.access(parent, os.W_OK) or not os.access(app_dir(), os.W_OK):
-        return (f"le dossier d'installation ({app_dir()}) est protégé en écriture : téléchargez la nouvelle version "
-                "depuis la page GitHub.")
+    # vrai essai d'écriture : sous Windows, os.access ignore les droits (ACL) et répond « oui » pour Program Files
+    for d in (app_dir().parent, app_dir()):
+        try:
+            tempfile.TemporaryFile(dir=d).close()
+        except OSError:
+            return (f"le dossier d'installation ({app_dir()}) est protégé en écriture : téléchargez la nouvelle "
+                    "version depuis la page GitHub.")
     return None
 
 
@@ -190,7 +193,7 @@ if ($moved) {{
   try {{ Move-Item -LiteralPath $new -Destination $app -ErrorAction Stop; Remove-Item -LiteralPath $old -Recurse -Force }}
   catch {{ Move-Item -LiteralPath $old -Destination $app }}
 }}
-if ({relaunch} -eq 1) {{ Start-Process -FilePath (Join-Path $app 'OpenToolbox.exe') }}
+if ({relaunch} -eq 1) {{ Start-Process -FilePath (Join-Path $app 'OpenToolbox.exe') -WorkingDirectory $app }}
 Remove-Item -LiteralPath $PSCommandPath -Force
 """
 
@@ -212,16 +215,19 @@ def launch_installer(stage: Path, relaunch: bool = True) -> None:
         script.write_text(WINDOWS_SCRIPT.format(pid=os.getpid(), app=_ps(str(app)), new=_ps(str(stage)),
                                                relaunch=int(relaunch)),
                           encoding="utf-8-sig")
-        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-                          "-File", str(script)], close_fds=True,
-                         creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS)
+        # cwd hors du dossier de l'application : sinon PowerShell le garde ouvert et ne peut pas le déplacer
+        # (cas habituel : OpenToolbox.exe lancé d'un double-clic a son propre dossier comme dossier courant)
+        powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        subprocess.Popen([str(powershell) if powershell.is_file() else "powershell", "-NoProfile", "-ExecutionPolicy",
+                          "Bypass", "-WindowStyle", "Hidden", "-File", str(script)], close_fds=True,
+                         cwd=updates_dir(), creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS)
     else:
         script = updates_dir() / "installer.sh"
         script.write_text(LINUX_SCRIPT.format(pid=os.getpid(), app=_sh(str(app)), new=_sh(str(stage)),
                                              relaunch=int(relaunch)),
                           encoding="utf-8")
         script.chmod(0o700)
-        subprocess.Popen(["/bin/sh", str(script)], start_new_session=True, stdin=subprocess.DEVNULL,
+        subprocess.Popen(["/bin/sh", str(script)], start_new_session=True, stdin=subprocess.DEVNULL, cwd=updates_dir(),
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_popen_kwargs())
 
 

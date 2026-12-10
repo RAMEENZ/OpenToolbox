@@ -518,7 +518,9 @@ class NetworkPage(QWidget):
         def work(job: Job):
             args = ["ping", "-n", "4", h] if IS_WINDOWS else ["ping", "-c", "4", "-W", "3", h]
             try:
-                p = subprocess.run(args, capture_output=True, text=True, timeout=30, errors="replace", **_popen_kwargs())
+                # ping.exe écrit dans la page de code OEM de la console (cp850 en français), pas en cp1252
+                p = subprocess.run(args, capture_output=True, text=True, timeout=30, errors="replace",
+                                   encoding="oem" if IS_WINDOWS else None, **_popen_kwargs())
             except FileNotFoundError:
                 raise ToolError("la commande ping est introuvable.")
             except subprocess.TimeoutExpired:

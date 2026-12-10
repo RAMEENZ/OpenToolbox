@@ -614,6 +614,7 @@ def _std_streams():
         import msvcrt
 
         k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        k32.GetStdHandle.restype = ctypes.c_void_p  # HANDLE 64 bits (int par défaut : tronqué)
         fin = os.fdopen(msvcrt.open_osfhandle(k32.GetStdHandle(-10), os.O_RDONLY | os.O_BINARY), "rb")
         fout = os.fdopen(msvcrt.open_osfhandle(k32.GetStdHandle(-11), os.O_WRONLY | os.O_BINARY), "wb")
         devnull = open(os.devnull, "w", encoding="utf-8")

@@ -119,8 +119,11 @@ class TransformPage(QWidget):
     def open_file(self):
         p, _ = QFileDialog.getOpenFileName(self, "Ouvrir un fichier texte")
         if p:
-            with open(p, encoding="utf-8", errors="replace") as f:
-                self.inp.setPlainText(f.read())
+            from pathlib import Path
+
+            from .files_extra import read_text_any
+
+            self.inp.setPlainText(read_text_any(Path(p))[0])  # UTF-8, UTF-16 ou ANSI (Bloc-notes, exports Excel…)
 
     def save(self):
         p, _ = QFileDialog.getSaveFileName(self, "Enregistrer le résultat")

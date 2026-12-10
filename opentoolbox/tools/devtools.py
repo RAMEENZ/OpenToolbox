@@ -188,7 +188,9 @@ class DiffPage(QWidget):
     def load(self, w):
         p, _ = QFileDialog.getOpenFileName(self, "Ouvrir un fichier texte")
         if p:
-            w.setPlainText(Path(p).read_text(encoding="utf-8", errors="replace"))
+            from .files_extra import read_text_any
+
+            w.setPlainText(read_text_any(Path(p))[0])  # UTF-8, UTF-16 ou ANSI (Bloc-notes, exports Excel…)
 
     def compare(self):
         A, B = self.a.toPlainText().splitlines(), self.b.toPlainText().splitlines()
