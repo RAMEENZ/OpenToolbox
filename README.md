@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="OpenToolbox : 206 outils pour vos PDF, images, vidéos, documents et fichiers, avec IA hors ligne" width="100%">
+  <img src="docs/banner.png" alt="OpenToolbox : 240 outils pour vos PDF, images, vidéos, documents et fichiers, avec IA hors ligne" width="100%">
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 
 <p align="center">
 Fusionner des PDF, compresser des vidéos, convertir des images, créer une facture, lire le texte d'un scan,<br>
-calculer un prêt… <b>206 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
+calculer un prêt… <b>240 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ calculer un prêt… <b>206 outils</b> réunis dans une seule application, sans 
 |---|---|
 | 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
 | 📦 **Rien à installer** | FFmpeg, 7-Zip et la reconnaissance de texte (OCR) sont inclus. LibreOffice, facultatif, s'installe en un clic depuis l'application. |
-| 🧰 **206 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
+| 🧰 **240 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
 | 🌓 **Clair ou sombre** | Suit le thème de votre système, ou choisissez-le. |
@@ -52,27 +52,27 @@ calculer un prêt… <b>206 outils</b> réunis dans une seule application, sans 
 ## 🧰 Les outils
 
 <details>
-<summary><b>📄 PDF</b> — 34 outils</summary>
+<summary><b>📄 PDF</b> — 40 outils</summary>
 
-fusionner, découper, extraire/réordonner, supprimer des pages, inverser, pivoter, compresser, protéger (AES-256), retirer le mot de passe, PDF ↔ images, extraire le texte, métadonnées (supprimer / modifier titre et auteur), informations, numéroter les pages, filigrane, OCR, plusieurs pages par feuille, livret à plier, uniformiser le format (A4…), signer avec une image, extraire les images, rogner les marges, pages blanches (supprimer / insérer), noir et blanc, aplatir, réparer, comparer deux versions, **caviarder** (IBAN, e-mails, noms…), **remplir un formulaire** (et en série depuis un CSV), **signets** (créer, modifier, découper par chapitre), **tableaux vers Excel**
-
-</details>
-<details>
-<summary><b>🖼️ Images</b> — 27 outils</summary>
-
-convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web, **photo d'identité** (35 × 45, passeport, visa ; planche 10 × 15), **flouter / masquer des zones**, 🤖 **retirer l'arrière-plan** (IA), 🤖 **agrandir ×2 / ×4** (IA)
+fusionner, découper, extraire/réordonner, supprimer des pages, inverser, pivoter, compresser, protéger (AES-256), retirer le mot de passe, PDF ↔ images, extraire le texte, métadonnées (supprimer / modifier titre et auteur), informations, numéroter les pages, filigrane, OCR, plusieurs pages par feuille, livret à plier, uniformiser le format (A4…), signer avec une image, extraire les images, rogner les marges, pages blanches (supprimer / insérer), noir et blanc, aplatir, réparer, comparer deux versions, **caviarder** (IBAN, e-mails, noms…), **remplir un formulaire** (et en série depuis un CSV), **signets** (créer, modifier, découper par chapitre), **tableaux vers Excel**, insérer un PDF dans un autre, en-têtes et pieds de page, **annoter** (surligner, tampon PAYÉ / COPIE, note), **vérifier une signature électronique**, **PDF/A** (archivage), **scanner de documents** (photos au téléphone → PDF redressé et consultable)
 
 </details>
 <details>
-<summary><b>🎬 Vidéo et audio</b> — 40 outils</summary>
+<summary><b>🖼️ Images</b> — 31 outils</summary>
 
-convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations, **enregistreur d'écran**, **dictaphone**, **timelapse**, 🤖 **transcrire la parole en texte ou sous-titres** (Whisper, IA)
+convertir (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO ; HEIC en entrée), redimensionner, compresser, pivoter, supprimer l'EXIF/GPS, ajuster, informations, filigrane, collage, recadrer, icônes d'application, OCR, GIF/WebP animé, découper en grille, embellir une capture d'écran, SVG → PNG, filtres (sépia, vintage, dessin, bichromie…), fond uni → transparent, texte / mème / légende, comparer deux images, art ASCII, Base64, galerie web, **photo d'identité** (35 × 45, passeport, visa ; planche 10 × 15), **flouter / masquer des zones**, 🤖 **retirer l'arrière-plan** (IA), 🤖 **agrandir ×2 / ×4** (IA), 🤖 **gomme magique** (effacer un objet ou une personne, IA), 🤖 **coloriser une photo noir et blanc** (IA), yeux rouges et horizon penché, **kit favicon** pour un site web
 
 </details>
 <details>
-<summary><b>📝 Documents</b> — 12 outils</summary>
+<summary><b>🎬 Vidéo et audio</b> — 45 outils</summary>
 
-Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF), **livre numérique EPUB** (Markdown, texte, HTML), 🤖 **traduire des fichiers** (texte, Markdown, sous-titres ; IA hors ligne)
+convertir, compresser, couper, extraire l'audio, couper le son, remplacer la bande son, vidéo → GIF, redimensionner, pivoter/recadrer, vitesse, fusionner, extraire des images, sous-titres incrustés, planche contact, télécharger (yt-dlp), filigrane / logo, inverser, boucle, stabiliser, réduire le grain, fréquence d'images, fondus, musique de fond, diaporama photos → vidéo, convertir l'audio, nettoyer l'audio, fusionner l'audio, normaliser / amplifier le volume, fondu audio, tonalité, inverser, sonnerie (MP3/OGG/M4R iPhone), forme d'onde / spectrogramme, tags et pochette, découper aux silences, informations, **enregistreur d'écran**, **dictaphone**, **timelapse**, 🤖 **transcrire la parole en texte ou sous-titres** (Whisper, IA), 🤖 **sous-titres automatiques** (traduits, incrustés), 🤖 **séparer la voix et la musique** (karaoké, IA), chapitres par changements de scène, **préparer un podcast** (−16 LUFS, tags, pochette), **compresser pour une taille donnée** (8, 16, 25 Mo…)
+
+</details>
+<details>
+<summary><b>📝 Documents</b> — 17 outils</summary>
+
+Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, **factures et devis**, texte/HTML → PDF, CSV → Excel (.xlsx), extraire le texte (Word, PowerPoint, EPUB, HTML), décaler / convertir des sous-titres, publipostage (CSV + modèle → PDF), **livre numérique EPUB** (Markdown, texte, HTML), 🤖 **traduire des fichiers** (texte, Markdown, sous-titres ; IA hors ligne), **facture électronique Factur-X** (EN 16931, réforme 2026), comparer deux documents (Word, PDF), tableur en PDF imprimable, page web enregistrée → PDF ou EPUB, 🤖 **résumer un document** (IA hors ligne)
 
 </details>
 <details>
@@ -82,21 +82,21 @@ JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots,
 
 </details>
 <details>
-<summary><b>🗂️ Fichiers</b> — 18 outils</summary>
+<summary><b>🗂️ Fichiers</b> — 19 outils</summary>
 
-renommage par lot, doublons, ZIP, extraction d'archives, ranger un dossier, espace disque, chiffrement (AES-256-GCM), découper/recoller, comparer deux dossiers, dossiers vides, exporter l'arborescence, identifier le vrai type d'un fichier, classer des photos par date (EXIF), réparer l'encodage (accents cassés), rechercher/remplacer dans des fichiers, fusionner des fichiers texte/CSV, **effacement sécurisé**, **chaîne d'actions** (enchaîner plusieurs outils, chaînes mémorisées)
-
-</details>
-<details>
-<summary><b>🖥️ Système</b> — 14 outils</summary>
-
-rester éveillé, pixels morts / nettoyage du clavier, vitesse du disque, vitesse Internet, informations système, presse-papiers, synthèse vocale, outils réseau, gestionnaire de processus et ports ouverts, test des haut-parleurs / générateur de son, test du micro, test de la webcam, test du clavier, **programmes au démarrage**
+renommage par lot, doublons, ZIP, extraction d'archives, ranger un dossier, espace disque, chiffrement (AES-256-GCM), découper/recoller, comparer deux dossiers, dossiers vides, exporter l'arborescence, identifier le vrai type d'un fichier, classer des photos par date (EXIF), réparer l'encodage (accents cassés), rechercher/remplacer dans des fichiers, fusionner des fichiers texte/CSV, **effacement sécurisé**, **chaîne d'actions** (enchaîner plusieurs outils, chaînes mémorisées), **tester une clé USB ou carte SD** (fausse capacité)
 
 </details>
 <details>
-<summary><b>🧰 Utilitaires</b> — 16 outils</summary>
+<summary><b>🖥️ Système</b> — 18 outils</summary>
 
-convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution, **impôt sur le revenu** (barème 2026), **frais kilométriques**, **congés payés**, **indemnité de licenciement / rupture conventionnelle**, **révision de loyer (IRL)**, **IMC et calories**, **recette : ajuster les quantités**
+rester éveillé, pixels morts / nettoyage du clavier, vitesse du disque, vitesse Internet, informations système, presse-papiers, synthèse vocale, outils réseau, gestionnaire de processus et ports ouverts, test des haut-parleurs / générateur de son, test du micro, test de la webcam, test du clavier, **programmes au démarrage**, **nettoyer les fichiers temporaires**, **logiciels installés** (export, désinstallation), **santé des disques** (SMART), **mots de passe Wi-Fi enregistrés** (et QR code de partage)
+
+</details>
+<details>
+<summary><b>🧰 Utilitaires</b> — 25 outils</summary>
+
+convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution, **impôt sur le revenu** (barème 2026), **frais kilométriques**, **congés payés**, **indemnité de licenciement / rupture conventionnelle**, **révision de loyer (IRL)**, **IMC et calories**, **recette : ajuster les quantités**, simulateurs **chômage (ARE)**, **retraite**, **prime d'activité**, **coût d'un salarié**, **micro-entreprise ou SASU**, **plus-value immobilière**, **frais de notaire**, **partage de dépenses** entre amis, **coût d'un trajet**
 
 </details>
 
@@ -134,8 +134,7 @@ votre accord. Piloté par une IA (MCP), il ne vérifie jamais rien.
 | 7-Zip | archives 7Z, RAR, ZIP protégés | ✅ inclus |
 | Tesseract (OCR) | lire le texte des scans et images | ✅ inclus (français et anglais ; les autres langues se téléchargent automatiquement, 1 à 15 Mo) |
 | LibreOffice | Office ↔ PDF fidèle (PowerPoint, ODT, ancien .doc…) | ➕ un clic dans **Aide › Composants** (≈ 300 Mo, sans droits administrateur). Word, Excel, CSV et Markdown se convertissent déjà sans lui. |
-
-| Modèles d'IA | transcription (Whisper), détourage, agrandissement (Real-ESRGAN), traduction (Argos) | ➕ téléchargés à la première utilisation, après votre accord (2 Mo à 1 Go selon le modèle), puis utilisés **hors ligne**. Gérés (et supprimables) dans **Aide › Composants**. |
+| Modèles d'IA | transcription (Whisper), détourage, agrandissement (Real-ESRGAN), traduction (Argos), gomme magique (LaMa), colorisation (DDColor), séparation voix/musique (MDX-Net), résumé (Qwen2.5) | ➕ téléchargés à la première utilisation, après votre accord (2 Mo à 1,6 Go selon le modèle), puis utilisés **hors ligne**. Gérés (et supprimables) dans **Aide › Composants**. |
 
 Lancé depuis les sources, OpenToolbox télécharge lui-même FFmpeg et 7-Zip à la première utilisation s'ils ne
 sont pas déjà installés sur le système.

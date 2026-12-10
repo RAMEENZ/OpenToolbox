@@ -1093,6 +1093,16 @@ def selftest() -> int:
         ocr = embedded()
         ok &= ocr is not None  # libtesseract embarquée (DLL sous Windows)
         lines.append(f"OCR : {ocr.tesseract_version().splitlines()[0] if ocr else 'tesserocr introuvable'}")
+        # données embarquées par PyInstaller : schémas Factur-X, tables de contrôle (SIRET, IBAN), signatures
+        import asn1crypto  # noqa: F401
+        import facturx
+        import tokenizers  # noqa: F401
+        from stdnum import iban
+
+        xsd = Path(facturx.__file__).parent / "xsd_and_schematron"
+        ok &= xsd.is_dir() and iban.is_valid("FR7630006000011234567890189")
+        lines.append(f"Factur-X {facturx.__version__ if hasattr(facturx, '__version__') else ''}: schémas "
+                     f"{'présents' if xsd.is_dir() else 'ABSENTS'}")
         from . import updater
 
         lines.append(f"mise à jour : {updater.ASSET}, {updater.can_self_update() or 'possible'}")
