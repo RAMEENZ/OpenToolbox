@@ -47,6 +47,34 @@ IK_CYCLO = [(0.315, 0), (0.079, 711), (0.198, 0)]
 IK_ELEC = 0.20  # majoration des véhicules 100 % électriques
 
 
+# Année des barèmes de ce fichier et de utilities_plus.py : à changer à chaque mise à jour annuelle des barèmes.
+BAREMES_ANNEE = 2026
+
+
+def stale_note(today=None) -> str:
+    """Avertissement affiché quand les barèmes ont plus d'un an : les montants légaux ont pu changer depuis."""
+    import datetime
+
+    year = (today or datetime.date.today()).year
+    if year <= BAREMES_ANNEE:
+        return ""
+    return (f"⚠ Barèmes de {BAREMES_ANNEE} : nous sommes en {year}, des montants ont pu changer depuis. Vérifiez "
+            "qu'une version plus récente d'OpenToolbox n'existe pas (Aide › Mises à jour).")
+
+
+def dated(cls):
+    """Outil dont le résultat dépend des barèmes datés : ajoute l'avertissement s'ils sont périmés."""
+    orig = cls.generate
+
+    def generate(self, o):
+        out = orig(self, o)
+        note = stale_note()
+        return f"{out}\n\n{note}" if note else out
+
+    cls.generate = generate
+    return cls
+
+
 def euros(x: float, dec: int = 0) -> str:
     s = f"{x:,.{dec}f}".replace(",", " ").replace(".", ",")
     return f"{s} €"
@@ -122,6 +150,7 @@ def compute_income_tax(salary1: float, salary2: float, pensions: float, other: f
 
 
 @register
+@dated
 class IncomeTax(GeneratorTool):
     id = "income-tax"
     name = "Simulateur d'impôt sur le revenu"
@@ -198,6 +227,7 @@ def mileage_allowance(km: float, vehicle: str, power: str, electric: bool) -> tu
 
 
 @register
+@dated
 class MileageAllowance(GeneratorTool):
     id = "mileage"
     name = "Frais kilométriques (barème fiscal)"
@@ -344,6 +374,7 @@ class SeverancePay(GeneratorTool):
 
 
 @register
+@dated
 class RentReview(GeneratorTool):
     id = "rent-review"
     name = "Révision de loyer (IRL)"

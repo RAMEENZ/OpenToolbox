@@ -12,7 +12,7 @@ import re
 from ..core import Opt, ToolError
 from . import register
 from .text import GeneratorTool, TransformTool
-from .utilities_fr import compute_income_tax, euros, num
+from .utilities_fr import compute_income_tax, dated, euros, num
 
 CAT = "Utilitaires"
 
@@ -59,6 +59,7 @@ def _hm(y: int, m: int) -> str:
 
 
 @register
+@dated
 class Unemployment(GeneratorTool):
     id = "unemployment"
     name = "Simulateur d'allocation chômage (ARE)"
@@ -115,6 +116,7 @@ def generation_params(year: int) -> tuple[int, tuple[int, int]]:
 
 
 @register
+@dated
 class Retirement(GeneratorTool):
     id = "retirement"
     name = "Estimer sa retraite"
@@ -208,6 +210,7 @@ def activity_bonus(single: bool, kids: int, income1: float, income2: float, othe
 
 
 @register
+@dated
 class ActivityBonus(GeneratorTool):
     id = "activity-bonus"
     name = "Simulateur de prime d'activité"
@@ -254,6 +257,7 @@ RGDU = {"tmin": 0.02, "tdelta": 0.3781, "exp": 1.75}  # réduction générale d�
 
 
 @register
+@dated
 class EmployeeCost(GeneratorTool):
     id = "employee-cost"
     name = "Coût d'un salarié et salaire net"
@@ -306,6 +310,7 @@ def corporate_tax(profit: float) -> float:
 
 
 @register
+@dated
 class MicroVsSasu(GeneratorTool):
     id = "micro-vs-sasu"
     name = "Micro-entreprise ou SASU ?"
@@ -396,6 +401,7 @@ def pv_surtax(base: float) -> float:
 
 
 @register
+@dated
 class PropertyCapitalGain(GeneratorTool):
     id = "property-capital-gain"
     name = "Plus-value immobilière"
@@ -470,6 +476,7 @@ def notary_fees(price: float, new: bool, dept_rate: float) -> dict:
 
 
 @register
+@dated
 class NotaryFees(GeneratorTool):
     id = "notary-fees"
     name = "Frais de notaire"
