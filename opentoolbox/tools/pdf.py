@@ -478,15 +478,28 @@ class PdfRemoveMetadata(BatchTool):
     extensions = ("pdf",)
 
     def process(self, job, path, o, out):
-        from pypdf.generic import NameObject
 
         r = open_pdf(path)
         before = dict(r.metadata or {})
         w = PdfWriter(clone_from=r)
         w.metadata = None
         root = w._root_object  # noqa: SLF001
-        if NameObject("/Metadata") in root:
-            del root[NameObject("/Metadata")]
+        for key in ("/Metadata", "/PieceInfo"):
+            if key in root:
+                del root[key]
+
+        def strip(obj, depth=0):  # pages, images et formulaires : XMP et données d'applications (InDesign…)
+            obj = obj.get_object()
+            for key in ("/Metadata", "/PieceInfo"):
+                if key in obj:
+                    del obj[key]
+            res = obj.get("/Resources")
+            if res is not None and depth < 6:
+                for x in (res.get_object().get("/XObject") or {}).values():
+                    strip(x, depth + 1)
+
+        for page in w.pages:
+            strip(page)
         if before:
             job.log(f"{path.name} : retiré " + ", ".join(k.lstrip("/") for k in before))
         dest = out_path(out, path)

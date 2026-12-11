@@ -42,7 +42,7 @@ exe = EXE(
 coll = COLLECT(exe, a.binaries, a.datas, name="OpenToolbox")
 
 if MAC:
-    from opentoolbox.core import APP_VERSION
+    from opentoolbox import __version__ as APP_VERSION  # sans charger Qt
 
     app = BUNDLE(
         coll,
@@ -52,7 +52,6 @@ if MAC:
         version=APP_VERSION,
         info_plist={
             "CFBundleDisplayName": "OpenToolbox",
-            "CFBundleShortVersionString": APP_VERSION,
             "LSMinimumSystemVersion": "15.0",
             "LSApplicationCategoryType": "public.app-category.productivity",
             "NSHighResolutionCapable": True,

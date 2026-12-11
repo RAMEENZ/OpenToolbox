@@ -13,6 +13,9 @@ dest.unlink(missing_ok=True)
 if src.suffix == ".app":  # macOS : ditto garde les liens symboliques, les droits et les signatures
     import subprocess
 
+    if not dest.name.endswith(".zip"):
+        sys.exit("une application macOS s'archive en .zip (ditto).")
+
     subprocess.run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(src), str(dest)], check=True)
 elif dest.name.endswith(".zip"):
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:

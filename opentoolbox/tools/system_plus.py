@@ -129,7 +129,7 @@ def scan_target(t: CleanTarget, job=None) -> None:
     t.files, t.size = files, size
 
 
-def delete_files(job, files: list[Path]) -> tuple[int, int, int]:
+def delete_files(job, files: list[Path], roots: list[Path] = ()) -> tuple[int, int, int]:
     """(octets libérés, fichiers supprimés, fichiers ignorés car en cours d'utilisation ou protégés)."""
     freed = done = skipped = 0
     for i, f in enumerate(files):
@@ -143,9 +143,10 @@ def delete_files(job, files: list[Path]) -> tuple[int, int, int]:
             done += 1
         except OSError:
             skipped += 1
-    for f in files:  # dossiers vidés
+    tops = {r.resolve() for r in roots}
+    for f in files:  # dossiers vidés, sans jamais toucher aux dossiers nettoyés eux-mêmes ni au-dessus
         p = f.parent
-        for _ in range(6):
+        while tops and p.resolve() not in tops and any(t in p.resolve().parents for t in tops):
             try:
                 p.rmdir()
             except OSError:
@@ -248,7 +249,7 @@ class CleanerPage(QWidget):
             freed = done = skipped = 0
             for i, t in enumerate(chosen):
                 job.segment(i, len(chosen))
-                f, d, s = delete_files(job, t.files)
+                f, d, s = delete_files(job, t.files, t.dirs)
                 freed, done, skipped = freed + f, done + d, skipped + s
                 job.log(f"{t.label} : {human_size(f)} libérés" + (f" ({s} fichier(s) en cours d'utilisation, "
                                                                   "laissés)" if s else ""))
@@ -615,8 +616,7 @@ def usb_test(job, root: Path, size: int | None, keep: bool = False) -> dict:
     total_blocks = (min(size, free) if size else free) // BLOCK - 4  # petite marge pour le système de fichiers
     if total_blocks < 16:
         raise ToolError("pas assez d'espace libre sur ce support pour le tester.")
-    folder = root / "OpenToolbox-test-cle"
-    folder.mkdir(exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="OpenToolbox-test-cle-", dir=root))  # jamais un dossier existant
     files: list[tuple[Path, int, int]] = []  # (fichier, premier bloc, nombre)
     t0 = time.monotonic()
     written = 0

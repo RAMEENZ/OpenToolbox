@@ -24,7 +24,9 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "OpenToolbox"
-APP_VERSION = "1.8.0"
+from . import __version__  # noqa: E402
+
+APP_VERSION = __version__  # numéro de version : source unique dans opentoolbox/__init__.py
 IS_WINDOWS = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 
@@ -303,9 +305,10 @@ class Job(QThread):
 
     def cancel(self) -> None:
         self.cancelled = True
-        if self._proc and self._proc.poll() is None:
+        proc = self._proc  # lu une seule fois : le fil de travail peut le remettre à None
+        if proc is not None and proc.poll() is None:
             try:
-                self._proc.kill()
+                proc.kill()
             except OSError:
                 pass
 
@@ -485,11 +488,19 @@ class OptionsForm(QWidget):
     def _changed(self, *_):
         self._update_visibility()
         if self.memory_key:
-            from .theme import prefs
+            if not hasattr(self, "_save_timer"):
+                from PySide6.QtCore import QTimer
 
-            prefs().save_tool_options(self.memory_key, {o.key: v for o, v in zip(self.opts, self.values().values())
-                                                        if o.kind != "password"})
+                self._save_timer = QTimer(self, singleShot=True, interval=500)
+                self._save_timer.timeout.connect(self._save)
+            self._save_timer.start()
         self.changed.emit()
+
+    def _save(self):
+        from .theme import prefs
+
+        prefs().save_tool_options(self.memory_key, {o.key: v for o, v in zip(self.opts, self.values().values())
+                                                    if o.kind != "password"})
 
     def _update_visibility(self):
         for o in self.opts:
@@ -711,6 +722,8 @@ class FileList(QWidget):
         self._emit()
 
     def _emit(self, *_):
+        if getattr(self, "_adding", False):
+            return
         paths = self.paths()
         n = len(paths)
         total = 0
@@ -760,6 +773,14 @@ class FileList(QWidget):
         return self._icons.icon(QFileInfo(str(p)))
 
     def add_paths(self, paths: Iterable[str | Path]):
+        self._adding = True
+        try:
+            self._add_paths(paths)
+        finally:
+            self._adding = False
+        self._emit()
+
+    def _add_paths(self, paths: Iterable[str | Path]):
         existing = set(self.paths())
         rejected = 0
         for raw in paths:
@@ -1207,8 +1228,9 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
             job.check()
             job.segment(i, len(paths))
             t = target(p)
-            stage = _stage(t)
+            stage = None
             try:
+                stage = _stage(t)  # dossier en lecture seule (mode « à côté ») : échec de ce fichier seulement
                 r = tool.process(job, p, opts, stage or t)
                 results += _publish(stage, t, _as_list(r))
             except (Cancelled, KeyboardInterrupt):
@@ -1276,11 +1298,9 @@ def _publish(stage: Path | None, d: Path | None, results: list[Path]) -> list[Pa
                 e.rename(t)
                 moved[e] = t
 
-    try:
-        with _PUBLISH_LOCK:
-            merge(stage, d)
-    finally:
-        shutil.rmtree(stage, ignore_errors=True)
+    with _PUBLISH_LOCK:
+        merge(stage, d)  # en cas d'erreur, rien n'est supprimé : le dossier de travail garde ce qui n'a pas été publié
+    shutil.rmtree(stage, ignore_errors=True)
 
     def final(r: Path) -> Path:
         for anc in (r, *r.parents):

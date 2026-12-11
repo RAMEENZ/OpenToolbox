@@ -1,4 +1,4 @@
-"""Teste l'installation automatique des composants dans un dossier vierge (GitHub Actions, Linux et Windows)."""
+"""Teste l'installation automatique des composants dans un dossier vierge (GitHub Actions : Windows, macOS, Linux)."""
 import os
 import sys
 import tempfile
@@ -19,7 +19,9 @@ job = Job(lambda j: None)
 job.logged.connect(lambda m: print(m, flush=True))
 for key in ("7zip", "libreoffice"):
     components.COMPONENTS[key].installer(job)
-    print(f"✔ {key} : {find_exe(components.COMPONENTS[key].exes[0])}", flush=True)
+    exe = find_exe(components.COMPONENTS[key].exes[0])
+    assert exe, f"{key} installé mais introuvable"
+    print(f"✔ {key} : {exe}", flush=True)
 src = tmp / "essai.docx"
 d = Document()
 d.add_heading("Essai de conversion", 0)

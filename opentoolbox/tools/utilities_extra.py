@@ -80,6 +80,8 @@ def safe_eval(expr: str, variables: dict) -> float:
                 # estime la taille du résultat avant de calculer (évite de figer l'application)
                 if abs(b) > 10000 or (abs(a) > 1 and abs(b) * math.log10(abs(a)) > MAX_DIGITS):
                     raise ToolError("nombre trop grand.")
+                if a < 0 and b != int(b):
+                    raise ToolError("puissance non entière d'un nombre négatif : pas de résultat réel.")
             res = OPS[type(n.op)](a, b)
             check_size(res)
             return res

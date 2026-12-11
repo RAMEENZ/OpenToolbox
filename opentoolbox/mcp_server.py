@@ -126,7 +126,8 @@ def local_path(raw: Any, what: str) -> Path:
     r"""Chemin local absolu venant de l'IA. Refuse les adresses web (FFmpeg les téléchargerait) et les chemins réseau
     Windows (\\serveur\partage : leur simple consultation envoie l'empreinte NTLM de l'utilisateur au serveur)."""
     s = str(raw).strip()
-    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", s) or s.startswith(("\\\\", "//")):
+    unc = s.replace("/", "\\").startswith("\\\\")  # « \srv », « //srv », « /\srv »… : partage réseau
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", s) or unc:
         raise ToolError(f"{what} : seuls les fichiers locaux sont acceptés (pas d'adresse web ni de partage réseau).")
     p = Path(s).expanduser()
     if not p.is_absolute():
@@ -661,6 +662,8 @@ def serve() -> int:
     from . import components
 
     components.OFFLINE = True  # piloté par une IA : aucun accès à Internet
+    # Microsoft Office pourrait suivre les liens d'un document (modèle distant, images) : LibreOffice seulement
+    os.environ["OPENTOOLBOX_NO_MSOFFICE"] = "1"
     _block_network()
     fin, fout = _std_streams()
     from .core import headless_qt_env, headless_qt_fonts

@@ -1,6 +1,7 @@
 """Conversion de documents (LibreOffice) et Markdown."""
 from __future__ import annotations
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -15,7 +16,8 @@ OFFICE_EXT = ("doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "
               "pages", "numbers", "key", "wpd", "vsd", "pub", "html", "htm", "epub", "md")
 
 
-def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | None = None) -> Path:
+def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | None = None,
+                    _cleaned: bool = False) -> Path:
     """Convertit avec Microsoft Office s'il est installé et sait le faire (rendu le plus fidèle), sinon avec
     LibreOffice. target : extension, éventuellement suivie du filtre LibreOffice (« txt:Text (encoded):UTF8 »)."""
     from .office_bridge import can_convert, ms_office_convert
@@ -28,6 +30,21 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
             if "mot de passe" in str(e) or not find_exe("soffice"):
                 raise
             job.log(f"{path.name} : {e} Nouvel essai avec LibreOffice…")
+    from .. import components
+
+    if components.OFFLINE and not _cleaned and path.suffix.lower() in (".html", ".htm", ".xhtml"):
+        import re
+
+        from .files_extra import read_text_any
+
+        clean = re.sub(r"""(\b(?:src|href|background|data)\s*=\s*["']?)\s*(?:https?:|ftp:|//|\\\\)[^"'\s>]*""", r"\1",
+                       read_text_any(path)[0], flags=re.I)
+        clean = re.sub(r"""url\(\s*["']?\s*(?:https?:|//|\\\\)[^)]*\)""", "none", clean, flags=re.I)
+        with tempfile.TemporaryDirectory(prefix="otb-html-") as tmp:
+            safe = Path(tmp) / path.name
+            safe.write_text(clean, encoding="utf-8")
+            res = soffice_convert(job, safe, target, Path(tmp), infilter, _cleaned=True)
+            return Path(shutil.copy2(res, out_path(out, path, res.suffix)))
     exe = require_exe("soffice", LIBREOFFICE_HINT)
     with tempfile.TemporaryDirectory(prefix="otb-lo-") as profile, tempfile.TemporaryDirectory(prefix="otb-out-") as tmp:
         args = [exe, f"-env:UserInstallation={QUrl.fromLocalFile(profile).toString()}", "--headless",

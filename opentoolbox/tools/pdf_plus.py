@@ -497,6 +497,12 @@ class PdfVerifySignature(BatchTool):
             if sub not in ("/adbe.pkcs7.detached", "/ETSI.CAdES.detached"):
                 job.log(f"    ⚠ format de signature {sub or 'inconnu'} non pris en charge par cette vérification.")
                 continue
+            gap_ok = (br[0] == 0 and data[br[1]:br[1] + 1] == b"<" and data[br[2] - 1:br[2]] == b">"
+                      and br[2] - br[1] - 2 == 2 * len(content))
+            if not gap_ok:
+                job.log("    ✖ plage signée anormale : une partie du fichier n'est couverte par aucune signature "
+                        "(document possiblement falsifié).")
+                continue
             signed = data[br[0]:br[0] + br[1]] + data[br[2]:br[2] + br[3]]
             try:
                 r = _verify_cms(content, signed)

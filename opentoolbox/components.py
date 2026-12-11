@@ -181,7 +181,9 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
                     elif parts[-2] == "lib" and re.fullmatch(r"lib\w+\.so\.\d+", parts[-1]):
                         real = m
                         while real.issym():  # libavcodec.so.62 -> libavcodec.so.62.28.104
-                            real = members["/".join(parts[:-1] + [real.linkname])]
+                            real = members.get("/".join(parts[:-1] + [real.linkname]))
+                            if real is None:
+                                raise ToolError("archive FFmpeg inattendue (lien de bibliothèque introuvable).")
                         with t.extractfile(real) as src, open(lib / parts[-1], "wb") as dst:  # type: ignore[union-attr]
                             shutil.copyfileobj(src, dst)
     if not wanted <= found:

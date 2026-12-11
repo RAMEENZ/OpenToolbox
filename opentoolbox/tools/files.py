@@ -185,7 +185,7 @@ class RenamePage(QWidget):
             self.table.setItem(r, 0, QTableWidgetItem(a.name))
             it = QTableWidgetItem(b.name)
             key = str(b).casefold() if IS_WINDOWS else str(b)
-            if targets[key] > 1 or (b.exists() and str(b) not in sources and b != a):
+            if targets[key] > 1 or (b.exists() and str(b) not in sources and b != a and not _same_file(a, b)):
                 it.setForeground(QBrush(QColor("#d33")))
                 it.setToolTip("Conflit : ce nom existe déjà ou est utilisé deux fois.")
                 conflicts += 1
@@ -226,6 +226,13 @@ class RenamePage(QWidget):
         self.history = []
         self.undo_btn.setEnabled(False)
         self.status.setText(f"↺ {len(back)} renommage(s) annulé(s).")
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def rename_pairs(pairs: list[tuple[Path, Path]]) -> None:
@@ -579,8 +586,14 @@ class ExtractArchives(BatchTool):
                 return dest
         if zipfile.is_zipfile(path):
             return self._zip(path, dest, o["pw"])
+        import tarfile
+
         try:
-            shutil.unpack_archive(str(path), str(dest), filter="data")
+            if tarfile.is_tarfile(path):  # compression détectée par le contenu, quelle que soit l'extension
+                with tarfile.open(path) as t:
+                    t.extractall(dest, filter="data")
+            else:
+                shutil.unpack_archive(str(path), str(dest), filter="data")
         except TypeError:  # Python sans filtre d'extraction : vérification manuelle des chemins
             safe_untar(path, dest)
         except (shutil.ReadError, ValueError) as e:
@@ -724,9 +737,14 @@ class OrganizePage(QWidget):
 
     def undo(self):
         n = 0
+        failed = []
         for a, b in reversed(self.history):
             if b.exists() and not a.exists():
-                shutil.move(str(b), str(a))
+                try:
+                    shutil.move(str(b), str(a))
+                except OSError:
+                    failed.append(b.name)
+                    continue
                 n += 1
                 try:
                     b.parent.rmdir()
@@ -735,7 +753,8 @@ class OrganizePage(QWidget):
         self.history = []
         self.undo_btn.setEnabled(False)
         self.preview()
-        self.status.setText(f"↺ {n} fichier(s) remis en place.")
+        self.status.setText(f"↺ {n} fichier(s) remis en place."
+                            + (f" Non déplacés (ouverts ailleurs ?) : {', '.join(failed[:5])}" if failed else ""))
 
 
 # --------------------------------------------------------------------------- espace disque
@@ -897,7 +916,7 @@ def encrypt_file(job: Job, src: Path, dest: Path, password: str) -> None:
     ni tronquer, ni modifier le fichier sans que le déchiffrement échoue."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    log_n = 15
+    log_n = 17  # OWASP : N = 2^17 ; la valeur est écrite dans le fichier, les anciens restent lisibles
     salt, prefix = os.urandom(16), os.urandom(7)
     header = ENC_MAGIC + bytes([log_n]) + salt + prefix
     aes = AESGCM(_derive_key(password, salt, log_n))

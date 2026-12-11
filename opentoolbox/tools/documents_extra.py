@@ -28,7 +28,11 @@ def absolute_images(html_text: str, base: Path) -> str:
     from urllib.parse import unquote
 
     def fix(m):
-        src = m.group(2)
+        src = m.group(2).strip()
+        low = src.replace("\\", "/").lower()
+        # adresses web, partages réseau (« //serveur », « file://serveur/… ») : l'image est retirée
+        if low.startswith("//") or (re.match(r"^[a-z][a-z0-9+.-]*:", low) and not low.startswith(("data:", "file:///"))):
+            return f"{m.group(1)}{m.group(3)}"
         if re.match(r"^[a-z][a-z0-9+.-]*:", src, re.I) or src.startswith(("/", "\\")):
             return m.group(0)
         p = (base / unquote(src)).resolve()

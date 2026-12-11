@@ -4,6 +4,7 @@
 set -e
 APP="$1"
 RES="$APP/Contents/Resources"
+[ -d "$RES/bin" ] || { echo "composants absents : lancez d'abord packaging/vendor.py $APP" >&2; exit 1; }
 # LibreOffice allégé (dictionnaires retirés) : sa signature d'origine ne correspond plus, on le re-signe
 if [ -d "$RES/libreoffice/LibreOffice.app" ]; then
   codesign --force --deep --sign - "$RES/libreoffice/LibreOffice.app"

@@ -5,7 +5,7 @@
 
 Échoue (code 1) si un outil lève une exception inattendue. Les refus explicites (ToolError : « aucune image dans ce
 PDF », « réglage requis »…) sont normaux. Les outils dont un composant ou un modèle manque sont ignorés.
-Lancé par GitHub Actions sous Linux et Windows.
+Lancé par GitHub Actions sous Windows, macOS et Linux.
 """
 from __future__ import annotations
 
@@ -110,13 +110,15 @@ def main() -> int:
                     continue
                 work = Path(tempfile.mkdtemp(dir=base, prefix=t.id + "-"))
                 n = max(t.min_files, 1)
+                src = work / "entree"  # séparé de « sortie » : un outil ne doit pas retraiter ses propres résultats
+                src.mkdir()
                 inputs = []
                 for i, p in enumerate((cands * n)[:n]):
-                    q = work / f"{i}-{p.name}"
+                    q = src / f"{i}-{p.name}"
                     shutil.copy(p, q)
                     inputs.append(q)
                 if t.accept_dirs and not exts:
-                    inputs = [work]
+                    inputs = [src]
                 if any(not get_component(k).installed() for k in t.needs_install(inputs, o)):
                     counts["ignoré"] += 1
                     continue

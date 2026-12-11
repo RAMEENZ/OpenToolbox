@@ -204,7 +204,7 @@ def windows_remove(e: StartupEntry) -> None:
             winreg.DeleteValue(k, e.key)
     elif e.kind == "folder":
         if not QFile.moveToTrash(e.key):
-            Path(e.key).unlink()
+            raise ToolError("impossible de mettre le raccourci à la corbeille : il n'a pas été supprimé.")
 
 
 # --------------------------------------------------------------------------- macOS (LaunchAgents)
@@ -395,7 +395,7 @@ class StartupPage(QWidget):
             if IS_WINDOWS:
                 windows_remove(it)
             elif not QFile.moveToTrash(it.key):
-                Path(it.key).unlink()
+                raise ToolError("impossible de mettre l'entrée à la corbeille : elle n'a pas été supprimée.")
         except Exception as e:  # noqa: BLE001
             error(self, f"Suppression impossible : {e}")
         self.refresh()

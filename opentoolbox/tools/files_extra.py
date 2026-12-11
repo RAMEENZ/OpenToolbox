@@ -43,6 +43,7 @@ class CompareFolders(BatchTool):
     writes_output = False
     drop_text = "Déposez les deux dossiers à comparer (la référence en premier)"
     run_label = "Comparer"
+    modifies_inputs = ("copy",)  # écrit dans le 2e dossier : masqué pour une IA sauf autorisation
     options = [
         Opt("method", "Comparer le contenu", "choice", "size", [("size", "Taille et date (rapide)"),
                                                                ("hash", "Contenu exact (lent, sûr)")]),
@@ -92,13 +93,21 @@ class CompareFolders(BatchTool):
         for rel, why in diff[:500]:
             job.log(f"   {rel}  — {why}")
         if o["copy"] and only_a:
+            copied = skipped = 0
             for i, rel in enumerate(only_a):
                 job.check()
                 job.fraction(0.8 + 0.2 * i / len(only_a))
                 dest = b / rel
+                # disque insensible à la casse ou aux accents (macOS, clé USB…) : « Photo.JPG » peut désigner un
+                # « photo.jpg » existant ; on ne remplace jamais un fichier du 2e dossier
+                if dest.exists():
+                    skipped += 1
+                    job.log(f"   ⚠ non copié (un fichier de même nom existe déjà) : {rel}")
+                    continue
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(fa[rel], dest)
-            job.log(f"\n→ {len(only_a)} fichier(s) copié(s) dans {b}")
+                copied += 1
+            job.log(f"\n→ {copied} fichier(s) copié(s) dans {b}" + (f", {skipped} ignoré(s)" if skipped else ""))
         return []
 
 
@@ -237,11 +246,28 @@ MAGIC = [
     (b"BEGIN:VCARD", 0, "Contact vCard", "vcf"), (b"BEGIN:VCALENDAR", 0, "Calendrier iCalendar", "ics"),
     (b"\x25\x21PS", 0, "PostScript", "ps"), (b"Cr24", 0, "Extension Chrome", "crx"), (b"dex\n", 0, "Android DEX", "dex"),
 ]
-EQUIV = {"jpg": {"jpg", "jpeg", "jfif", "jpe"}, "tif": {"tif", "tiff"}, "mkv": {"mkv", "webm", "mka"},
-         "mp4": {"mp4", "m4v", "m4a", "mov", "3gp", "heic", "heif", "avif"}, "ogg": {"ogg", "oga", "ogv", "opus"},
-         "doc": {"doc", "xls", "ppt", "msg"}, "zip": {"zip", "docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "jar", "apk"},
-         "xml": {"xml", "svg", "html", "xhtml", "plist", "kml", "gpx"}, "gz": {"gz", "tgz"}, "ico": {"ico", "cur"},
-         "mp3": {"mp3"}, "txt": {"txt", "md", "csv", "json", "log", "py", "js", "html", "css", "ini", "yaml", "yml"}}
+# Formats qui partagent une signature : leur extension est correcte même si le contenu « ressemble » à une autre
+EQUIV = {"jpg": {"jpg", "jpeg", "jfif", "jpe"},
+         # RAW d'appareils photo bâtis sur TIFF
+         "tif": {"tif", "tiff", "nef", "nrw", "cr2", "arw", "srf", "sr2", "dng", "orf", "rw2", "pef", "srw", "3fr", "erf",
+                 "kdc", "dcr", "mos", "iiq", "rwl", "mef", "fff"},
+         "mkv": {"mkv", "webm", "mka", "mks"},
+         "mp4": {"mp4", "m4v", "m4a", "m4b", "m4r", "mov", "3gp", "3g2", "f4v", "heic", "heif", "avif", "cr3"},
+         "ogg": {"ogg", "oga", "ogv", "opus", "spx"},
+         # OLE : Office ancien, installeurs MSI, Outlook, Publisher, Visio…
+         "doc": {"doc", "dot", "xls", "xlt", "ppt", "pps", "pot", "msg", "msi", "msp", "pub", "vsd", "mpp", "db"},
+         # exécutables Windows (« MZ »)
+         "exe": {"exe", "dll", "sys", "ocx", "cpl", "scr", "drv", "efi", "mui", "com", "pyd", "node", "ax"},
+         "zip": {"zip", "jar", "war", "ear", "cbz", "kmz", "xpi", "ipa", "whl", "nupkg", "vsix", "3mf", "idml",
+                 "sketch", "appx", "msix", "odg", "odf", "ott", "ots", "otp", "xlsb"},
+         "docx": {"docx", "docm", "dotx", "dotm"}, "xlsx": {"xlsx", "xlsm", "xltx", "xltm", "xlam"},
+         "pptx": {"pptx", "pptm", "potx", "potm", "ppsx", "ppsm"}, "odt": {"odt", "ott"}, "ods": {"ods", "ots"},
+         "odp": {"odp", "otp"}, "apk": {"apk", "aab", "xapk"},
+         "xml": {"xml", "svg", "html", "xhtml", "plist", "kml", "gpx", "xaml", "csproj", "config", "resx"},
+         "gz": {"gz", "tgz"}, "ico": {"ico", "cur"}, "mp3": {"mp3"},
+         "txt": {"txt", "md", "csv", "json", "log", "py", "js", "html", "css", "ini", "yaml", "yml"}}
+# Extensions que l'outil sait reconnaître : un fichier dont l'extension n'en fait pas partie n'est jamais renommé
+KNOWN_EXT = {e for *_, e in MAGIC if e} | {e for s in EQUIV.values() for e in s} | {"webp", "wav", "avi"}
 
 
 def identify(p: Path) -> tuple[str, str]:
@@ -249,6 +275,9 @@ def identify(p: Path) -> tuple[str, str]:
         head = f.read(4096)
     for sig, off, name, ext in MAGIC:
         if head[off:off + len(sig)] != sig:
+            continue
+        # « BM » : un vrai BMP a une taille d'en-tête connue (sinon : texte commençant par « BM… »)
+        if sig == b"BM" and int.from_bytes(head[14:18], "little") not in (12, 40, 52, 56, 64, 108, 124):
             continue
         if sig == b"RIFF":
             kind = head[8:12]
@@ -319,7 +348,9 @@ class FileType(BatchTool):
             any(cur in s and ext in s for s in EQUIV.values())
         mark = "✔" if ok else "⚠"
         msg = f"{mark} {path.name} : {name}" + ("" if ok else f" — l'extension devrait être .{ext}")
-        if not ok and o["fix"] and ext:
+        if not ok and o["fix"] and ext and cur and cur not in KNOWN_EXT:
+            msg += " (extension inconnue de l'outil : non renommé par prudence)"
+        elif not ok and o["fix"] and ext:
             dest = unique_path(path.with_suffix("." + ext) if cur else path.with_name(path.name + "." + ext))
             path.rename(dest)
             msg += f" → renommé en {dest.name}"
@@ -400,7 +431,8 @@ class PhotosByDate(BatchTool):
             res.append(dest)
         job.log(f"{len(res)} fichier(s) classé(s). Dates : {stats['EXIF']} EXIF, {stats['nom']} d'après le nom, "
                 f"{stats['fichier']} d'après la date du fichier.")
-        return [out]
+        # dossiers de premier niveau créés (2026, 2025…) ou fichiers, s'ils sont rangés directement
+        return sorted({out / d.relative_to(out).parts[0] for d in res})
 
 
 ENCODINGS = [("utf-8-sig", "UTF-8"), ("utf-16", "UTF-16"), ("cp1252", "Windows-1252"), ("latin-1", "ISO-8859-1")]

@@ -540,7 +540,8 @@ class DictaphonePage(QWidget):
             return
         self.player.stop()
         if not QFile.moveToTrash(str(p)):
-            p.unlink(missing_ok=True)
+            error(self, f"Impossible de mettre « {p.name} » à la corbeille (pas de corbeille sur ce disque ?) : "
+                        "le fichier n'a pas été supprimé.")
         self.refresh_list()
 
     def showEvent(self, e):

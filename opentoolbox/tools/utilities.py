@@ -516,6 +516,8 @@ class NetworkPage(QWidget):
             return
 
         def work(job: Job):
+            if h.startswith("-"):  # un nom d'hôte ne peut pas être une option de ping
+                raise ToolError("adresse invalide.")
             # délai d'attente : en secondes sous Linux, en millisecondes sous macOS
             args = (["ping", "-n", "4", h] if IS_WINDOWS else ["ping", "-c", "4", "-W", "3000", h] if IS_MAC
                     else ["ping", "-c", "4", "-W", "3", h])

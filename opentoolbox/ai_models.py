@@ -86,7 +86,15 @@ class Model:
                     download(job, url, stage / rel, f"{self.name} ({i + 1}/{len(self.files)})")
             # remplacement d'un seul coup : jamais de modèle à moitié installé
             if self.path().exists():
+                import sys
+
+                ai = sys.modules.get("opentoolbox.tools.ai")
+                if ai:
+                    ai.forget(self.key)  # sous Windows, un modèle chargé verrouille ses fichiers
                 shutil.rmtree(self.path(), ignore_errors=True)
+                if self.path().exists():
+                    raise ToolError(f"« {self.name} » est en cours d'utilisation : fermez les outils d'IA ouverts "
+                                    "puis réessayez.")
             stage.rename(self.path())
 
     def remove(self) -> None:

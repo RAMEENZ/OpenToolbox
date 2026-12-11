@@ -1064,6 +1064,52 @@ def install_translations(app: QApplication) -> None:
         app._otb_translator = tr  # garde une référence
 
 
+def _selftest_bundled(lines: list[str], res: Path) -> bool:
+    """Version complète : les composants intégrés sont trouvés PAR L'APPLICATION et s'exécutent vraiment
+    (après la signature macOS notamment), sans rien télécharger."""
+    import os
+    import subprocess
+    import tempfile
+
+    from .ai_models import BUNDLED, model
+    from .components import bundled_soffice
+
+    ok = True
+    for name, args, check in (("ffmpeg", ["-hide_banner", "-version"], "ffmpeg version"), ("7z", ["i"], "Rar")):
+        exe = core.find_exe(name)
+        inside = bool(exe) and Path(exe).resolve().is_relative_to(res.resolve())
+        try:
+            out = subprocess.run([exe, *args], capture_output=True, text=True, errors="replace", timeout=60,
+                                 **core._popen_kwargs()).stdout if exe else ""
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        good = inside and check in out
+        ok &= good
+        lines.append(f"{'✔' if good else '✖'} {name} intégré exécuté ({exe or 'introuvable'})")
+    missing = [k for k in BUNDLED if not model(k).bundled]
+    ok &= not missing
+    lines.append(f"{'✔' if not missing else '✖'} modèles intégrés trouvés" + (f" (manquent : {missing})" if missing
+                                                                            else ""))
+    soffice = bundled_soffice()
+    good = bool(soffice) and Path(soffice).resolve().is_relative_to(res.resolve())
+    if good:  # vraie conversion par le LibreOffice intégré (Microsoft Office écarté pour ce test)
+        os.environ["OPENTOOLBOX_NO_MSOFFICE"] = "1"
+        from .tools.documents import soffice_convert
+
+        with tempfile.TemporaryDirectory(prefix="otb-selftest-") as tmp:
+            src = Path(tmp) / "essai.txt"
+            src.write_text("Essai de conversion : été, Noël, cœur.\n", encoding="utf-8")
+            try:
+                pdf = soffice_convert(core.Job(lambda j: None), src, "pdf", Path(tmp))
+                good = pdf.is_file() and pdf.stat().st_size > 1000
+            except Exception as e:  # noqa: BLE001
+                lines.append(f"  LibreOffice : {e}")
+                good = False
+    ok &= good
+    lines.append(f"{'✔' if good else '✖'} LibreOffice intégré : conversion en PDF")
+    return ok
+
+
 def selftest() -> int:
     """Charge les outils et les moteurs d'IA, sans fenêtre ; écrit le rapport dans le fichier donné après l'option."""
     import traceback
@@ -1110,6 +1156,9 @@ def selftest() -> int:
         from . import updater
 
         lines.append(f"mise à jour : {updater.ASSET}, {updater.can_self_update() or 'possible'}")
+        res = core.resources_dir()
+        if getattr(sys, "frozen", False) and (res / "libreoffice").is_dir():
+            ok &= _selftest_bundled(lines, res)
     except Exception:  # noqa: BLE001
         ok = False
         lines.append(traceback.format_exc())

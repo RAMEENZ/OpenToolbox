@@ -82,17 +82,26 @@ class SecureDelete(BatchTool):
         if path.is_dir():
             if _protected(path):
                 raise ToolError(f"dossier protégé, effacement refusé : {path}")
-            files = [p for p in path.rglob("*") if p.is_file() or p.is_symlink()]
+            files = []
+            for root, dirs, names in os.walk(path, followlinks=False):
+                r = Path(root)
+                # jonctions Windows et liens : on supprime le lien, jamais ce vers quoi il pointe
+                links = [d for d in dirs if (r / d).is_symlink() or getattr(r / d, "is_junction", lambda: False)()]
+                for d in links:
+                    dirs.remove(d)
+                    files.append(r / d)
+                files += [r / n for n in names]
             total = sum(p.stat().st_size for p in files if p.is_file() and not p.is_symlink()) or 1
             done = 0
             for p in files:
                 job.check()
-                if p.is_symlink():
-                    p.unlink()
+                if p.is_symlink() or getattr(p, "is_junction", lambda: False)():
+                    os.unlink(p) if p.is_symlink() else os.rmdir(p)  # retire la jonction, pas son contenu
                     continue
                 done += shred_file(job, p, o["passes"])
                 job.fraction(done / total)
-            for d in sorted((d for d in path.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
+            for d in sorted((Path(r) / n for r, ds, _ in os.walk(path) for n in ds), key=lambda d: len(d.parts),
+                            reverse=True):
                 d.rmdir()
             path.rmdir()
             job.log(f"✔ Dossier détruit : {path} ({len(files)} fichier(s), {human_size(done)})")
