@@ -228,6 +228,13 @@ class RenamePage(QWidget):
         self.status.setText(f"↺ {len(back)} renommage(s) annulé(s).")
 
 
+def _mtime(p: Path, missing: float) -> float:
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return missing
+
+
 def _same_file(a: Path, b: Path) -> bool:
     try:
         return os.path.samefile(a, b)
@@ -405,10 +412,10 @@ class DuplicatesPage(QWidget):
             paths = [Path(k.data(0, Qt.ItemDataRole.UserRole)) for k in kids]
             if mode == "none":
                 keep = None
-            elif mode == "old":
-                keep = min(range(len(kids)), key=lambda k: paths[k].stat().st_mtime)
+            elif mode == "old":  # un fichier supprimé depuis l'analyse ne peut pas être celui qu'on garde
+                keep = min(range(len(kids)), key=lambda k: _mtime(paths[k], float("inf")))
             elif mode == "new":
-                keep = max(range(len(kids)), key=lambda k: paths[k].stat().st_mtime)
+                keep = max(range(len(kids)), key=lambda k: _mtime(paths[k], float("-inf")))
             else:
                 keep = min(range(len(kids)), key=lambda k: len(str(paths[k])))
             for k, it in enumerate(kids):
@@ -568,8 +575,13 @@ class ExtractArchives(BatchTool):
                     return self._zip(path, dest, o["pw"])
                 raise ToolError("7-Zip n'a pas pu être installé automatiquement : vérifiez la connexion Internet, "
                                 "ou installez-le depuis le menu Aide › Composants…")
-            args = [exe, "x", "-y", f"-o{dest}", f"-p{o['pw']}", str(path)]
-            job.exec_cmd(args)
+            # mot de passe sur l'entrée standard (7-Zip le demande) : jamais visible dans la liste des processus
+            try:
+                job.exec_cmd([exe, "x", "-y", f"-o{dest}", str(path)], stdin_text=o["pw"] + "\n")
+            except ToolError as e:
+                if "password" in str(e).lower():
+                    raise ToolError("archive protégée : mot de passe manquant ou incorrect.")
+                raise
             return dest
         single = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}
         if ext in single and not zipfile.is_zipfile(path):

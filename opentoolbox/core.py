@@ -313,14 +313,22 @@ class Job(QThread):
                 pass
 
     def exec_cmd(self, args: list[str], on_line: Callable[[str], None] | None = None,
-                 cwd: str | None = None, env: dict | None = None) -> str:
-        """Lance une commande ; on_line reçoit la sortie standard ligne par ligne."""
+                 cwd: str | None = None, env: dict | None = None, stdin_text: str | None = None) -> str:
+        """Lance une commande ; on_line reçoit la sortie standard ligne par ligne. stdin_text : envoyé sur l'entrée
+        standard (un mot de passe, par exemple, qui n'apparaît alors pas dans la liste des processus)."""
         self.check()
         with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err:
             self._proc = subprocess.Popen(
-                [str(a) for a in args], stdout=subprocess.PIPE, stderr=err, stdin=subprocess.DEVNULL,
+                [str(a) for a in args], stdout=subprocess.PIPE, stderr=err,
+                stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE,
                 text=True, encoding="utf-8", errors="replace", cwd=cwd, **_popen_kwargs(env),
             )
+            if stdin_text is not None:
+                try:
+                    self._proc.stdin.write(stdin_text)
+                    self._proc.stdin.close()
+                except OSError:
+                    pass
             out_lines = []
             assert self._proc.stdout
             for line in self._proc.stdout:

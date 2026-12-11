@@ -228,6 +228,10 @@ class StripImageMetadata(BatchTool):
     extensions = IMG_EXT
 
     def process(self, job, path, o, out):
+        with Image.open(path) as first:
+            frames_n = getattr(first, "n_frames", 1)
+        if frames_n > 1:
+            return self._multi(job, path, out)
         im = open_image(path)
         exif = im.getexif()
         gps = bool(exif.get_ifd(0x8825)) if exif else False
@@ -239,6 +243,28 @@ class StripImageMetadata(BatchTool):
         if exif:
             job.log(f"{path.name} : {len(exif)} champ(s) EXIF retiré(s)" + (" dont la position GPS" if gps else ""))
         return save_image(clean, out_path(out, path), 95)
+
+    @staticmethod
+    def _multi(job, path, out):
+        """GIF / WebP animés, TIFF de plusieurs pages : chaque image est reconstruite sans métadonnées, avec ses
+        durées et sa boucle (sinon seule la première image serait gardée)."""
+        from PIL import ImageSequence
+
+        with Image.open(path) as im:
+            fmt, loop = im.format, im.info.get("loop", 0)
+            frames, durations = [], []
+            for fr in ImageSequence.Iterator(im):
+                durations.append(fr.info.get("duration", 100))
+                rgba = fr.convert("RGBA")
+                frames.append(Image.frombytes("RGBA", rgba.size, rgba.tobytes()))
+        dest = out_path(out, path)
+        if fmt == "TIFF":
+            frames[0].save(dest, save_all=True, append_images=frames[1:], compression="tiff_deflate")
+        else:
+            kw = {"disposal": 2} if fmt == "GIF" else {"quality": 92} if fmt == "WEBP" else {}
+            frames[0].save(dest, save_all=True, append_images=frames[1:], duration=durations, loop=loop, **kw)
+        job.log(f"{path.name} : métadonnées retirées des {len(frames)} images.")
+        return dest
 
 
 @register
@@ -296,32 +322,32 @@ class ImageInfo(BatchTool):
     def process(self, job, path, o, out):
         from PIL.ExifTags import GPSTAGS, TAGS
 
-        im = Image.open(path)
-        lines = [f"■ {path.name}", f"  Format : {im.format}  •  {im.width}×{im.height} px  •  mode {im.mode}",
-                 f"  Poids : {path.stat().st_size / 1024:.0f} Ko"]
-        if dpi := im.info.get("dpi"):
-            lines.append(f"  Résolution : {round(dpi[0])} ppp")
-        if im.info.get("icc_profile"):
-            lines.append("  Profil ICC : oui")
-        exif = im.getexif()
-        for k, v in exif.items():
-            lines.append(f"  {TAGS.get(k, k)} : {v}")
-        for k, v in exif.get_ifd(0x8769).items():
-            lines.append(f"  {TAGS.get(k, k)} : {v}")
-        gps = exif.get_ifd(0x8825)
-        if gps:
-            g = {GPSTAGS.get(k, k): v for k, v in gps.items()}
+        with Image.open(path) as im:  # fichier refermé même en cas d'erreur de lecture
+            lines = [f"■ {path.name}", f"  Format : {im.format}  •  {im.width}×{im.height} px  •  mode {im.mode}",
+                     f"  Poids : {path.stat().st_size / 1024:.0f} Ko"]
+            if dpi := im.info.get("dpi"):
+                lines.append(f"  Résolution : {round(dpi[0])} ppp")
+            if im.info.get("icc_profile"):
+                lines.append("  Profil ICC : oui")
+            exif = im.getexif()
+            for k, v in exif.items():
+                lines.append(f"  {TAGS.get(k, k)} : {v}")
+            for k, v in exif.get_ifd(0x8769).items():
+                lines.append(f"  {TAGS.get(k, k)} : {v}")
+            gps = exif.get_ifd(0x8825)
+            if gps:
+                g = {GPSTAGS.get(k, k): v for k, v in gps.items()}
 
-            def deg(vals, ref):
-                d = float(vals[0]) + float(vals[1]) / 60 + float(vals[2]) / 3600
-                return -d if ref in ("S", "W") else d
+                def deg(vals, ref):
+                    d = float(vals[0]) + float(vals[1]) / 60 + float(vals[2]) / 3600
+                    return -d if ref in ("S", "W") else d
 
-            try:
-                lat = deg(g["GPSLatitude"], g.get("GPSLatitudeRef", "N"))
-                lon = deg(g["GPSLongitude"], g.get("GPSLongitudeRef", "E"))
-                lines.append(f"  📍 GPS : {lat:.6f}, {lon:.6f}  (https://www.openstreetmap.org/?mlat={lat:.6f}&mlon={lon:.6f})")
-            except (KeyError, ZeroDivisionError, TypeError, IndexError):
-                lines.append(f"  GPS : {g}")
+                try:
+                    lat = deg(g["GPSLatitude"], g.get("GPSLatitudeRef", "N"))
+                    lon = deg(g["GPSLongitude"], g.get("GPSLongitudeRef", "E"))
+                    lines.append(f"  📍 GPS : {lat:.6f}, {lon:.6f}  (https://www.openstreetmap.org/?mlat={lat:.6f}&mlon={lon:.6f})")
+                except (KeyError, ZeroDivisionError, TypeError, IndexError):
+                    lines.append(f"  GPS : {g}")
         job.log("\n".join(lines))
         return None
 

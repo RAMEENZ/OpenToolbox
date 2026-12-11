@@ -29,7 +29,7 @@ if MAC:  # icône macOS fabriquée à partir de l'icône PNG
 
     os.makedirs("build", exist_ok=True)
     icns = "build/icon.icns"
-    Image.open("opentoolbox/assets/icon.png").save(icns)
+    Image.open("opentoolbox/assets/icon-1024.png").save(icns)  # 1024 px : net sur écran Retina
 
 exe = EXE(
     pyz, a.scripts, [],

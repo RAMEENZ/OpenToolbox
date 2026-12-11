@@ -22,12 +22,11 @@ def need_dir(p: Path) -> Path:
 
 
 def walk_files(root: Path, hidden: bool = False):
-    for dirpath, dirnames, filenames in os.walk(root):
-        if not hidden:
-            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-            filenames = [f for f in filenames if not f.startswith(".")]
-        for f in filenames:
-            yield Path(dirpath) / f
+    """Même parcours que les autres outils de fichiers : attributs « caché » de Windows et macOS respectés, liens
+    symboliques ignorés."""
+    from .files import walk_files as walk
+
+    yield from walk(root, hidden)
 
 
 @register
@@ -187,8 +186,21 @@ class FolderTree(BatchTool):
             job.log(f"{root.name} : {n} fichier(s) listé(s)")
             return dest
 
+        sizes: dict[Path, int] = {}
+        if o["sizes"]:  # tailles de tous les dossiers en un seul parcours (au lieu d'un parcours par dossier)
+            for f in walk_files(root, o["hidden"]):
+                job.check()
+                try:
+                    n = f.stat().st_size
+                except OSError:
+                    continue
+                for anc in f.parents:
+                    sizes[anc] = sizes.get(anc, 0) + n
+                    if anc == root:
+                        break
+
         def size_of(d: Path) -> int:
-            return sum(f.stat().st_size for f in walk_files(d, o["hidden"]) if f.is_file())
+            return sizes.get(d, 0)
 
         lines = [f"{root.name}/" + (f"  ({human_size(size_of(root))})" if o["sizes"] else "")]
         counts = [0, 0]
