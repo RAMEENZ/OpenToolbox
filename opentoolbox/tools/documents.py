@@ -19,17 +19,8 @@ OFFICE_EXT = ("doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "
 def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | None = None,
                     _cleaned: bool = False) -> Path:
     """Convertit avec Microsoft Office s'il est installé et sait le faire (rendu le plus fidèle), sinon avec
-    LibreOffice. target : extension, éventuellement suivie du filtre LibreOffice (« txt:Text (encoded):UTF8 »)."""
-    from .office_bridge import can_convert, ms_office_convert
-
-    ext = target.split(":")[0]
-    if can_convert(path, ext):
-        try:
-            return ms_office_convert(job, path, ext, out_path(out, path, "." + ext))
-        except ToolError as e:
-            if "mot de passe" in str(e) or not find_exe("soffice"):
-                raise
-            job.log(f"{path.name} : {e} Nouvel essai avec LibreOffice…")
+    LibreOffice. target : extension, éventuellement suivie du filtre LibreOffice (« txt:Text (encoded):UTF8 »).
+    Hors ligne, les ressources distantes d'un HTML sont retirées AVANT de le confier à Word ou à LibreOffice."""
     from .. import components
 
     if components.OFFLINE and not _cleaned and path.suffix.lower() in (".html", ".htm", ".xhtml"):
@@ -45,6 +36,16 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
             safe.write_text(clean, encoding="utf-8")
             res = soffice_convert(job, safe, target, Path(tmp), infilter, _cleaned=True)
             return Path(shutil.copy2(res, out_path(out, path, res.suffix)))
+    from .office_bridge import can_convert, ms_office_convert
+
+    ext = target.split(":")[0]
+    if can_convert(path, ext):
+        try:
+            return ms_office_convert(job, path, ext, out_path(out, path, "." + ext))
+        except ToolError as e:
+            if "mot de passe" in str(e) or not find_exe("soffice"):
+                raise
+            job.log(f"{path.name} : {e} Nouvel essai avec LibreOffice…")
     exe = require_exe("soffice", LIBREOFFICE_HINT)
     with tempfile.TemporaryDirectory(prefix="otb-lo-") as profile, tempfile.TemporaryDirectory(prefix="otb-out-") as tmp:
         args = [exe, f"-env:UserInstallation={QUrl.fromLocalFile(profile).toString()}", "--headless",

@@ -1329,6 +1329,18 @@ def _as_list(r) -> list[Path]:
     return [Path(r)]
 
 
+def csv_safe(row) -> list:
+    """Neutralise l'injection de formules dans un CSV ouvert par Excel/LibreOffice : une cellule de texte qui commence
+    par = + - @ (ou tabulation / retour chariot) est préfixée d'une apostrophe. Les vrais nombres (-12,50) sont gardés."""
+    out = []
+    for v in row:
+        if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") \
+                and not re.fullmatch(r"[+-]?[\d\s\u00a0\u202f.,]*\d[\d\s\u00a0\u202f.,]*\s*[€%]?", v):
+            v = "'" + v
+        out.append(v)
+    return out
+
+
 def out_path(out: Path, src: Path, suffix: str | None = None, tag: str = "") -> Path:
     """Chemin de sortie unique basé sur le fichier source."""
     ext = suffix if suffix is not None else src.suffix

@@ -59,7 +59,11 @@ class AnimatedGif(BatchTool):
         if o["bounce"] and len(frames) > 2:
             frames += frames[-2:0:-1]
         dest = unique_path(out / f"{safe_name(o['name'] or 'Animation')}.{o['fmt']}")
-        kw = {"save_all": True, "append_images": frames[1:], "duration": o["delay"], "loop": 0 if o["loop"] else 1}
+        kw = {"save_all": True, "append_images": frames[1:], "duration": o["delay"]}
+        if o["loop"]:
+            kw["loop"] = 0  # à l'infini
+        elif o["fmt"] != "gif":
+            kw["loop"] = 1  # WebP : une seule lecture (en GIF, l'absence de boucle suffit ; loop=1 la jouerait 2 fois)
         if o["fmt"] == "gif":
             pal = [f.convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT) for f in frames]
             pal[0].save(dest, **dict(kw, append_images=pal[1:]), optimize=True, disposal=2)

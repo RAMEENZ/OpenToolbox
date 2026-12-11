@@ -291,7 +291,8 @@ class PdfExtractImages(BatchTool):
                 dest.write_bytes(data)
                 count += 1
         if not count:
-            folder.rmdir()
+            if not any(folder.iterdir()):
+                folder.rmdir()
             raise ToolError("aucune image trouvée dans ce PDF.")
         job.log(f"{path.name} : {count} image(s)")
         return folder
@@ -332,6 +333,17 @@ class PdfEditMeta(BatchTool):
         return dest
 
 
+def _device_to_page(page, size, x: int, y: int) -> tuple[float, float]:
+    """Pixel d'un rendu PDFium (taille size, sans rotation supplémentaire) → coordonnées PDF de la page."""
+    import ctypes
+
+    import pypdfium2.raw as pdfium_c
+
+    px, py = ctypes.c_double(), ctypes.c_double()
+    pdfium_c.FPDF_DeviceToPage(page.raw, 0, 0, size[0], size[1], 0, x, y, ctypes.byref(px), ctypes.byref(py))
+    return px.value, py.value
+
+
 @register
 class PdfCrop(BatchTool):
     id = "pdf-crop"
@@ -368,32 +380,34 @@ class PdfCrop(BatchTool):
                 if not bbox:
                     boxes.append(None)
                     continue
-                # pixels (origine en haut à gauche) → points PDF (origine en bas à gauche), dans la mediabox
-                l, t, r, b = (v / scale for v in bbox)
-                boxes.append((l, t, r, b, pg.get_height()))
+                # pixels → coordonnées PDF de la page, par PDFium lui-même : CropBox décalée et /Rotate compris
+                pts = [_device_to_page(pg, im.size, x, y) for x, y in ((bbox[0], bbox[1]), (bbox[2], bbox[3]))]
+                xs, ys = sorted(q[0] for q in pts), sorted(q[1] for q in pts)
+                boxes.append((xs[0], ys[0], xs[1], ys[1]))
             doc.close()
             valid = [b for b in boxes if b]
             if not valid:
                 raise ToolError("pages vides : rien à rogner.")
             if o["same"]:
                 u = (min(b[0] for b in valid), min(b[1] for b in valid), max(b[2] for b in valid), max(b[3] for b in valid))
-                boxes = [(*u, b[4]) if b else None for b in boxes]
+                boxes = [u if b else None for b in boxes]
         k = o["keep"] * MM
         for i, page in enumerate(w.pages):
             job.fraction(0.5 + i / len(w.pages) / 2)
-            if page.get("/Rotate", 0):
-                page.transfer_rotation_to_content()
-            mb = page.mediabox
-            L, B, R, T = float(mb.left), float(mb.bottom), float(mb.right), float(mb.top)
+            if o["mode"] == "fixed" and page.get("/Rotate", 0):
+                page.transfer_rotation_to_content()  # haut/bas/gauche/droite tels qu'affichés
+            mb, cb = page.mediabox, page.cropbox  # zone visible : intersection des deux
+            L, B = max(float(mb.left), float(cb.left)), max(float(mb.bottom), float(cb.bottom))
+            R, T = min(float(mb.right), float(cb.right)), min(float(mb.top), float(cb.top))
             if o["mode"] == "fixed":
                 nl, nb = L + o["left"] * MM, B + o["bottom"] * MM
                 nr, nt = R - o["right"] * MM, T - o["top"] * MM
             else:
                 if not boxes[i]:
                     continue
-                l, t, r, b, h = boxes[i]
-                nl, nr = max(L, L + l - k), min(R, L + r + k)
-                nt, nb = min(T, B + (h - t) + k), max(B, B + (h - b) - k)
+                x0, y0, x1, y1 = boxes[i]  # déjà en coordonnées de la page (non tournée)
+                nl, nr = max(L, x0 - k), min(R, x1 + k)
+                nb, nt = max(B, y0 - k), min(T, y1 + k)
             if nr - nl < 20 or nt - nb < 20:
                 raise ToolError(f"page {i + 1} : rognage trop important.")
             page.mediabox.lower_left = (nl, nb)

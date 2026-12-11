@@ -218,8 +218,12 @@ def render_svg(path: Path, size: int) -> Image.Image:
     if not r.isValid():
         raise ToolError("SVG illisible.")
     vb = r.viewBoxF()
-    k = size / max(vb.width(), vb.height(), 1)
-    w, h = max(1, round(vb.width() * k)), max(1, round(vb.height() * k))
+    vw, vh = vb.width(), vb.height()
+    if vw <= 0 or vh <= 0:  # ni viewBox ni largeur/hauteur exploitables
+        ds = r.defaultSize()
+        vw, vh = (ds.width(), ds.height()) if ds.width() > 0 and ds.height() > 0 else (1, 1)
+    k = size / max(vw, vh)
+    w, h = max(1, round(vw * k)), max(1, round(vh * k))
     q = QImage(w, h, QImage.Format.Format_ARGB32)
     q.fill(0)
     p = QPainter(q)

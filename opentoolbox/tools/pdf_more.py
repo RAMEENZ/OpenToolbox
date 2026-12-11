@@ -16,7 +16,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import NameObject
 
 from ..core import (
-    BatchTool, Opt, Tool, ToolError, error, header, info, make_output_dir, mono_font, out_path, panel, reveal,
+    BatchTool, Opt, Tool, ToolError, csv_safe, error, header, info, make_output_dir, mono_font, out_path, panel, reveal,
     safe_name, unique_path,
 )
 from . import register
@@ -95,6 +95,43 @@ def redaction_patterns(o: dict) -> list[tuple[str, re.Pattern, object]]:
     return pats
 
 
+def _to_device(pdfium_c, page, size, x: float, y: float) -> tuple[int, int]:
+    """Coordonnées PDF → pixels de l'image rendue (rotation de la page comprise)."""
+    import ctypes
+
+    dx, dy = ctypes.c_int(), ctypes.c_int()
+    pdfium_c.FPDF_PageToDevice(page.raw, 0, 0, size[0], size[1], 0, x, y, ctypes.byref(dx), ctypes.byref(dy))
+    return dx.value, dy.value
+
+
+def annotation_hits(page, pats) -> list[tuple[str, list[float] | None]]:
+    """Données sensibles dans les annotations d'une page (valeurs des champs de formulaire, commentaires) : absentes
+    du texte de la page, elles doivent être cherchées à part. Renvoie (type, rectangle du champ ou None)."""
+    found = []
+    for a in page.get("/Annots") or []:
+        try:
+            a = a.get_object()
+            texts = []
+            for key in ("/V", "/Contents", "/RC"):
+                v = a.get(key)
+                if v is None and key == "/V" and "/Parent" in a:
+                    v = a["/Parent"].get_object().get("/V")
+                v = v.get_object() if hasattr(v, "get_object") else v
+                if isinstance(v, (list, tuple)):
+                    texts += [str(x) for x in v]
+                elif isinstance(v, str):
+                    texts.append(str(v))
+            rect = [float(x) for x in a["/Rect"]] if a.get("/Subtype") == "/Widget" and "/Rect" in a else None
+        except Exception:  # noqa: BLE001 — annotation mal formée
+            continue
+        for t in texts:
+            for label, rx, check in pats:
+                for m in rx.finditer(t):
+                    if not check or check(m.group(0)):
+                        found.append((label, rect))
+    return found
+
+
 @register
 class PdfRedact(BatchTool):
     id = "pdf-redact"
@@ -129,8 +166,9 @@ class PdfRedact(BatchTool):
         import pypdfium2.raw as pdfium_c
 
         pats = redaction_patterns(o)
-        open_pdf(path)  # message clair si le PDF est protégé
+        src = open_pdf(path)  # message clair si le PDF est protégé
         doc = pdfium.PdfDocument(str(path))
+        masks: dict[int, list[list[float]]] = {}  # champs de formulaire à noircir sur l'image de la page
         rgb = (0, 0, 0) if o["color"] == "black" else (255, 255, 255)
         hits: dict[int, list[str]] = {}
         chars_total = 0
@@ -158,7 +196,11 @@ class PdfRedact(BatchTool):
             if rects:
                 page.gen_content()
             tp.close()
-        if not chars_total:
+            for label, rect in annotation_hits(src.pages[i], pats):
+                hits.setdefault(i, []).append(label)  # la page devient une image : commentaires et champs supprimés
+                if rect:
+                    masks.setdefault(i, []).append(rect)
+        if not chars_total and not hits:
             doc.close()
             raise ToolError("ce PDF ne contient pas de texte (document scanné ?) : passez-le d'abord dans "
                             "« OCR d'un PDF », puis caviardez le résultat.")
@@ -168,7 +210,6 @@ class PdfRedact(BatchTool):
             return None
         # pages concernées : rendues en image avec les caches (le texte d'origine disparaît vraiment)
         w = PdfWriter()
-        src = open_pdf(path)
         for i in range(len(doc)):
             job.check()
             job.fraction(0.5 + i / len(doc) * 0.5)
@@ -176,6 +217,14 @@ class PdfRedact(BatchTool):
                 w.add_page(src.pages[i])
                 continue
             im = doc[i].render(scale=o["dpi"] / 72, may_draw_forms=True).to_pil().convert("RGB")
+            if masks.get(i):  # les champs de formulaire sont dessinés par-dessus le contenu : on les noircit sur l'image
+                from PIL import ImageDraw
+
+                draw = ImageDraw.Draw(im)
+                for x0, y0, x1, y1 in masks[i]:
+                    pts = [_to_device(pdfium_c, doc[i], im.size, x, y) for x, y in ((x0, y0), (x1, y1))]
+                    xs, ys = sorted(p[0] for p in pts), sorted(p[1] for p in pts)
+                    draw.rectangle((xs[0] - 2, ys[0] - 2, xs[1] + 2, ys[1] + 2), fill=rgb)
             buf = io.BytesIO()
             im.save(buf, "PDF", resolution=o["dpi"])
             pg = w.add_page(PdfReader(buf).pages[0])
@@ -342,7 +391,7 @@ class PdfToExcel(BatchTool):
                 for n, (pg, rows) in enumerate(tables):
                     if n:
                         wr.writerow([])
-                    wr.writerows(rows)
+                    wr.writerows(csv_safe(r) for r in rows)
             return dest
         from openpyxl import Workbook
         from openpyxl.styles import Font
@@ -680,12 +729,13 @@ def form_fields(reader: PdfReader) -> list[dict]:
             d["kind"] = "radio" if flags & RADIO else "check"
             d["states"] = states or ["/Yes"]
         elif ft == "/Ch":
-            opts = []
+            opts = []  # (valeur exportée, libellé affiché) : /Opt peut contenir des paires [export, affichage]
             for x in f.get("/Opt") or []:
-                if isinstance(x, list) or hasattr(x, "__getitem__") and not isinstance(x, str) and len(x) == 2:
-                    opts.append(str(x[1]) if len(x) > 1 else str(x[0]))
+                x = x.get_object() if hasattr(x, "get_object") else x
+                if not isinstance(x, str) and hasattr(x, "__getitem__") and len(x) >= 1:
+                    opts.append((str(x[0]), str(x[1]) if len(x) > 1 else str(x[0])))
                 else:
-                    opts.append(str(x))
+                    opts.append((str(x), str(x)))
             d["kind"] = "choice"
             d["options"] = opts
             d["editable"] = bool(flags & EDIT)
@@ -787,9 +837,12 @@ class FormPage(_PdfPage):
             else:
                 ed = QComboBox()
                 ed.setEditable(f.get("editable", False))
-                ed.addItem("")
-                ed.addItems(f["options"])
-                k = ed.findText(f["value"])
+                ed.addItem("", "")
+                for export, shown in f["options"]:
+                    ed.addItem(shown, export)
+                k = ed.findData(f["value"]) if f["value"] else 0
+                if k < 0:
+                    k = ed.findText(f["value"])
                 if k >= 0:
                     ed.setCurrentIndex(k)
                 elif f["value"] and ed.isEditable():
@@ -806,8 +859,10 @@ class FormPage(_PdfPage):
                 vals[f["name"]] = f["states"][0] if ed.isChecked() else "/Off"
             elif f["kind"] == "radio":
                 vals[f["name"]] = ed.currentData()
-            else:
-                vals[f["name"]] = ed.currentText()
+            else:  # valeur exportée de l'élément choisi ; texte libre si la liste est modifiable et a été saisie
+                i = ed.currentIndex()
+                typed = ed.currentText()
+                vals[f["name"]] = ed.itemData(i) if i >= 0 and typed == ed.itemText(i) else typed
         return vals
 
     def _need(self) -> bool:
@@ -836,10 +891,10 @@ class FormPage(_PdfPage):
         vals = self.values()
         with open(p, "w", encoding="utf-8-sig", newline="") as f:
             wr = csv.writer(f, delimiter=";")
-            wr.writerow([x["name"] for x in self.fields])
-            wr.writerow([("oui" if vals[x["name"]] not in ("/Off", "") else "non") if x["kind"] == "check"
+            wr.writerow(csv_safe([x["name"] for x in self.fields]))
+            wr.writerow(csv_safe([("oui" if vals[x["name"]] not in ("/Off", "") else "non") if x["kind"] == "check"
                          else vals[x["name"]].lstrip("/") if x["kind"] == "radio" else vals[x["name"]]
-                         for x in self.fields])
+                         for x in self.fields]))
         info(self, "Modèle enregistré : une colonne par champ. Remplissez une ligne par document, puis utilisez "
                    "« Remplir en série depuis un CSV ».\n\n" + p)
 
@@ -859,6 +914,11 @@ class FormPage(_PdfPage):
         if len(rows) < 2:
             error(self, "Le CSV doit avoir une ligne d'en-têtes (noms des champs) et au moins une ligne de données.")
             return
+        def unquote(c: str) -> str:  # apostrophe de protection ajoutée à l'export (csv_safe)
+            c = c.strip()
+            return c[1:] if c[:1] == "'" and c[1:2] in ("=", "+", "-", "@", "\t", "\r") else c
+
+        rows = [[unquote(c) for c in r] for r in rows]
         head = [h.strip() for h in rows[0]]
         by_name = {f["name"]: f for f in self.fields}
         unknown = [h for h in head if h and h not in by_name]
@@ -888,6 +948,8 @@ class FormPage(_PdfPage):
                         vals[h] = f["states"][0] if v.lower() in ("1", "oui", "x", "yes", "vrai", "true", "on") else "/Off"
                     elif f["kind"] == "radio":
                         vals[h] = ("/" + v.lstrip("/")) if v else "/Off"
+                    elif f["kind"] == "choice":  # libellé affiché accepté aussi : converti en valeur exportée
+                        vals[h] = next((e for e, shown in f["options"] if v in (e, shown)), v)
                     else:
                         vals[h] = v
                 first = next((c for c in row if c.strip()), str(n))

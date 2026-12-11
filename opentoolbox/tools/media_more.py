@@ -330,6 +330,13 @@ class ScreenRecorderPage(QWidget):
             self.folder_btn.setEnabled(True)
 
     def fail(self, msg: str):
+        rec = self.recorder
+        if rec is not None:  # la capture a échoué (fenêtre fermée…) : arrêter vraiment l'enregistreur
+            try:
+                rec.recorderStateChanged.disconnect(self._state)
+            except (RuntimeError, TypeError):
+                pass
+            rec.stop()
         self.cleanup()
         self.status.setText(f"✖ {msg}")
         error(self, f"L'enregistrement a échoué : {msg}\n\nSous macOS, autorisez OpenToolbox dans Réglages Système › "
@@ -340,6 +347,9 @@ class ScreenRecorderPage(QWidget):
         self.meter.stop()
         if self.capture:
             self.capture.setActive(False)
+        for obj in (self.recorder, self.session, self.capture):
+            if obj is not None:
+                obj.deleteLater()  # sinon les objets restent attachés à la page à chaque enregistrement
         self.recorder = self.session = self.capture = None
         self.rec_btn.setText("⏺  Démarrer")
         self.pause_btn.setEnabled(False)
@@ -472,7 +482,7 @@ class DictaphonePage(QWidget):
         dest = unique_path(recordings_dir() / f"Note {_stamp()}.{ext}")
         self.recorder.setOutputLocation(QUrl.fromLocalFile(str(dest)))
         self.recorder.durationChanged.connect(lambda ms: self.clock.setText(_fmt_ms(ms)))
-        self.recorder.errorOccurred.connect(lambda _e, msg: (self._done(), error(self, f"Enregistrement impossible : {msg}")))
+        self.recorder.errorOccurred.connect(lambda _e, msg: (self._abort(), error(self, f"Enregistrement impossible : {msg}")))
         self.recorder.recorderStateChanged.connect(
             lambda s: s == QMediaRecorder.RecorderState.StoppedState and self._done())
         self.recorder.record()
@@ -492,9 +502,16 @@ class DictaphonePage(QWidget):
             self.recorder.pause()
             self.pause_btn.setText("⏵  Reprendre")
 
+    def _abort(self):
+        if self.recorder is not None and self.recorder.recorderState() != self.recorder.RecorderState.StoppedState:
+            self.recorder.stop()  # le micro est libéré même si l'erreur n'a pas arrêté l'enregistreur
+        self._done()
+
     def _done(self):
         if self.recorder is None:
             return
+        for obj in (self.recorder, self.session):
+            obj.deleteLater()
         self.recorder = self.session = None
         self.meter.stop()
         self.rec_btn.setText("⏺  Enregistrer")

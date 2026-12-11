@@ -442,7 +442,10 @@ class AudioPitch(BatchTool):
         if has_filter("rubberband"):
             flt = f"rubberband=pitch={ratio:.6f}:formant=preserved"
         else:  # repli : rééchantillonnage (hauteur) puis correction du tempo
-            rate = int(streams(probe(path), "audio")[0].get("sample_rate") or 44100)
+            audio = streams(probe(path), "audio")
+            if not audio:
+                raise ToolError("ce fichier n'a pas de piste audio.")
+            rate = int(audio[0].get("sample_rate") or 44100)
             tempo = 1 / ratio
             chain = []
             while tempo < 0.5 or tempo > 2:  # atempo accepte 0,5 à 2 par étage

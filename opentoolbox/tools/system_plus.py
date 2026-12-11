@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ..core import IS_MAC, IS_WINDOWS, RunPanel, Tool, ToolError, _popen_kwargs, error, header, human_size, panel
+from ..core import IS_MAC, IS_WINDOWS, RunPanel, csv_safe, Tool, ToolError, _popen_kwargs, error, header, human_size, panel
 from . import register
 
 CAT_SYS = "Système"
@@ -507,7 +507,7 @@ class AppsPage(QWidget):
             w = csv.writer(f, delimiter=";")
             w.writerow(self.COLS)
             for a in self.apps:
-                w.writerow([a.name, a.version, a.publisher, a.date, a.size // 1024 or "", a.source])
+                w.writerow(csv_safe([a.name, a.version, a.publisher, a.date, a.size // 1024 or "", a.source]))
         self.count.setText(f"Exporté : {Path(p).name}")
 
     def uninstall(self):

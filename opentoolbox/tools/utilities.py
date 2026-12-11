@@ -564,9 +564,10 @@ class NetworkPage(QWidget):
                 try:
                     import urllib.parse
 
-                    host = urllib.parse.urlsplit(url).hostname
+                    parts = urllib.parse.urlsplit(url)
+                    host = parts.hostname
                     ctx = ssl.create_default_context()
-                    with socket.create_connection((host, 443), timeout=6) as s, \
+                    with socket.create_connection((host, parts.port or 443), timeout=6) as s, \
                             ctx.wrap_socket(s, server_hostname=host) as ss:
                         cert = ss.getpeercert()
                     exp = dt.datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")

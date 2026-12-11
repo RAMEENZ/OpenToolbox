@@ -225,7 +225,11 @@ class Base64Tool(TransformTool):
         if not s:
             return ""
         s += "=" * (-len(s) % 4)
-        raw = base64.urlsafe_b64decode(s) if o["url"] or "-" in s or "_" in s else base64.b64decode(s, validate=True)
+        try:
+            raw = (base64.urlsafe_b64decode(s) if o["url"] or "-" in s or "_" in s
+                   else base64.b64decode(s, validate=True))
+        except (ValueError, binascii.Error):  # caractères hors Base64 (accents, ponctuation…)
+            raise ToolError("ce texte n'est pas du Base64 valide.")
         try:
             return raw.decode("utf-8")
         except UnicodeDecodeError:
@@ -525,7 +529,7 @@ class HashText(TransformTool):
     category = CAT
     description = "Calcule MD5, SHA-1, SHA-256, SHA-512, SHA-3 et BLAKE2 d'un texte. Pour des fichiers, voir « Empreintes de fichiers »."
     keywords = "md5 sha256 sha1 checksum hash"
-    options = [Opt("hmac", "Clé HMAC (optionnelle)", "str", "")]
+    options = [Opt("hmac", "Clé HMAC (optionnelle)", "password", "")]
 
     def transform(self, text, o):
         import hmac

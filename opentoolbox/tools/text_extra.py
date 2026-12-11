@@ -410,7 +410,8 @@ class NumberToWords(TransformTool):
                 continue
             if not re.fullmatch(r"-?\d+(\.\d+)?", t):
                 raise ToolError(f"nombre invalide : {line.strip()}")
-            ent, _, dec = t.partition(".")
+            neg = t.startswith("-")
+            ent, _, dec = t.lstrip("-").partition(".")
             n = int(ent)
             if o["mode"] == "eur":
                 cents = int((dec + "00")[:2]) if dec else 0
@@ -428,6 +429,8 @@ class NumberToWords(TransformTool):
                 if dec:
                     s += " virgule " + (" ".join(number_to_words(int(c)) for c in dec) if dec.startswith("0")
                                         else number_to_words(int(dec)))
+            if neg and (n or dec.strip("0")):  # signe gardé aussi entre -1 et 0 (« moins zéro euro et cinquante… »)
+                s = "moins " + s
             out.append(s[:1].upper() + s[1:] if o["cap"] else s)
         return "\n".join(out)
 
@@ -883,9 +886,10 @@ class Validator(TransformTool):
             key = (12 + 3 * (int(siren) % 97)) % 97
             ok = s[2:4].isdigit() and int(s[2:4]) == key
             return f"N° TVA intracommunautaire : {'✔ valide' if ok else '✖ invalide (clé attendue ' + f'{key:02d})'}"
+        dept = s[5:7]  # affiché tel quel (2A/2B pour la Corse)
         if not s.isdigit():
             if re.fullmatch(r"[12]\d{4}(2A|2B)\d{8}", s):
-                s = s.replace("2A", "19").replace("2B", "18")
+                s = s[:5] + ("19" if s[5:7] == "2A" else "18") + s[7:]  # convention de calcul de la clé
             else:
                 return f"{raw.strip()} : format non reconnu"
         n = len(s)
@@ -895,7 +899,7 @@ class Validator(TransformTool):
             sexe = "homme" if s[0] == "1" else "femme"
             return (f"N° de sécurité sociale : {'✔ valide' if ok else f'✖ invalide (clé attendue {key:02d})'} — "
                     f"{sexe}, né(e) en {s[3:5]}/{'19' if int(s[1:3]) > dt.date.today().year % 100 else '20'}{s[1:3]}, "
-                    f"département {s[5:7]}")
+                    f"département {dept}")
         if n == 9:
             return f"SIREN : {'✔ valide' if luhn(s) else '✖ invalide'}"
         if n == 14:
@@ -1047,7 +1051,8 @@ class CronTool(TransformTool):
         if w and w.startswith("de "):
             w = "du " + w[3:].replace(" à ", " au ", 1)
         if w:
-            parts.append(("ou " if d else "") + (w if w.startswith("du ") else f"le(s) {w}"))
+            both = f[2][:1] not in ("*", "?") and f[4][:1] not in ("*", "?")  # sinon cron combine en « et »
+            parts.append(("ou " if d and both else "") + (w if w.startswith("du ") else f"le(s) {w}"))
         mo = self.describe(f[3], mon, 1, 12, "mois", MOIS)
         if mo:
             parts.append(f"en {mo}")
@@ -1055,7 +1060,8 @@ class CronTool(TransformTool):
         # prochaines exécutions
         now = dt.datetime.now().replace(second=0, microsecond=0) + dt.timedelta(minutes=1)
         runs, day = [], now.date()
-        restricted_dom, restricted_dow = f[2] not in ("*", "?"), f[4] not in ("*", "?")
+        # comme Vixie cron : un champ qui commence par « * » (y compris */n) ne compte pas comme restreint
+        restricted_dom, restricted_dow = f[2][:1] not in ("*", "?"), f[4][:1] not in ("*", "?")
         for _ in range(366 * 5):
             if day.month in mon:
                 in_dom, in_dow = day.day in dom, (day.isoweekday() % 7) in dow

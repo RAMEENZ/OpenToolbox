@@ -304,6 +304,8 @@ def _der_length(data: bytes) -> int:
     if len(data) < 2:
         raise ValueError("signature vide")
     first = data[1]
+    if first == 0x80:  # longueur indéfinie (BER) : l'analyseur s'arrête de lui-même à la fin de la structure
+        return len(data)
     if first < 0x80:
         return 2 + first
     n = first & 0x7F
@@ -315,55 +317,97 @@ def _name(cert) -> str:
     return n.get("common_name") or n.get("organization_name") or cert.subject.human_friendly
 
 
-def system_roots() -> list:
-    """Certificats racines de confiance du système (magasin Windows, ou fichier de certificats sous Linux)."""
+def system_roots() -> tuple[list, list]:
+    """Certificats de confiance du système : (racines, autorités intermédiaires).
+
+    Windows : magasins « ROOT » (racines) et « CA » (intermédiaires, qui ne sont PAS des ancres de confiance) ;
+    Linux et macOS : fichier de certificats racines.
+    """
     import ssl
     import warnings
 
     from cryptography import x509
 
     warnings.filterwarnings("ignore", module="cryptography")  # quelques vieilles racines Windows mal encodées
-    roots = []
     if hasattr(ssl, "enum_certificates"):  # Windows
-        for store in ("ROOT", "CA"):
+        found: dict[str, list] = {"ROOT": [], "CA": []}
+        for store, out in found.items():
             try:
                 for der, enc, _trust in ssl.enum_certificates(store):
                     if enc == "x509_asn":
                         try:
-                            roots.append(x509.load_der_x509_certificate(der))
+                            out.append(x509.load_der_x509_certificate(der))
                         except ValueError:
                             pass
             except OSError:
                 pass
-        return roots
+        return found["ROOT"], found["CA"]
     for f in ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem"):
         try:
-            return x509.load_pem_x509_certificates(Path(f).read_bytes())
+            return x509.load_pem_x509_certificates(Path(f).read_bytes()), []
         except (OSError, ValueError):
             continue
-    return roots
+    return [], []
 
 
-def _chain_trusted(signer, certs: list, roots: list) -> bool:
-    """Remonte la chaîne (certificats inclus dans la signature) jusqu'à une racine connue du système."""
-    cur, seen = signer, 0
-    pool = certs + roots
-    while seen < 10:
-        seen += 1
-        for r in roots:
-            if r.subject == cur.issuer:
-                try:
-                    cur.verify_directly_issued_by(r)
-                    return True
-                except (ValueError, TypeError, Exception):  # noqa: BLE001
-                    continue
-        parent = next((c for c in pool if c.subject == cur.issuer and c is not cur), None)
-        if parent is None or parent.subject == cur.subject:
+def _is_ca(cert, anchor: bool = False) -> bool:
+    """Le certificat a-t-il le droit d'émettre d'autres certificats ? (basicConstraints CA et keyUsage keyCertSign)
+    Une racine du magasin système sans extension (vieilles racines v1) est acceptée ; un intermédiaire, jamais."""
+    from cryptography import x509
+
+    try:
+        if not cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
             return False
-        try:
-            cur.verify_directly_issued_by(parent)
-        except Exception:  # noqa: BLE001
+    except x509.ExtensionNotFound:
+        if not anchor:
             return False
+    except Exception:  # noqa: BLE001 — extensions mal encodées
+        return False
+    try:
+        if not cert.extensions.get_extension_for_class(x509.KeyUsage).value.key_cert_sign:
+            return False
+    except x509.ExtensionNotFound:
+        pass
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+def _valid_at(cert, when) -> bool:
+    try:
+        return cert.not_valid_before_utc <= when <= cert.not_valid_after_utc
+    except (AttributeError, TypeError):
+        return False
+
+
+def _issued_by(cert, parent) -> bool:
+    try:
+        cert.verify_directly_issued_by(parent)
+        return True
+    except Exception:  # noqa: BLE001 — signature invalide, algorithme non pris en charge…
+        return False
+
+
+def _chain_trusted(signer, certs: list, roots: list, intermediates: list = (), when=None) -> bool:
+    """Remonte la chaîne jusqu'à une racine de confiance du système.
+
+    Chaque certificat parent doit être une autorité de certification (CA:true, keyCertSign) valide à la date de
+    signature : sinon, n'importe quel certificat final (un certificat de site web, par exemple) pourrait « signer »
+    une fausse identité. Les certificats de la signature et les intermédiaires du système ne sont jamais des ancres.
+    """
+    when = when or dt.datetime.now(dt.timezone.utc)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.timezone.utc)
+    pool = list(certs) + list(intermediates)
+    cur, chain = signer, [signer]
+    for _ in range(10):
+        if any(r.subject == cur.issuer and _is_ca(r, anchor=True) and _issued_by(cur, r) for r in roots):
+            return True
+        parent = next((c for c in pool if c.subject == cur.issuer and all(c != x for x in chain)
+                       and _is_ca(c) and _valid_at(c, when) and _issued_by(cur, c)), None)
+        if parent is None:
+            return False
+        chain.append(parent)
         cur = parent
     return False
 
@@ -431,7 +475,9 @@ def _verify_cms(sig_bytes: bytes, signed_data_bytes: bytes) -> dict:
     except Exception:  # noqa: BLE001
         res["sig_ok"] = False
     others = [x509.load_der_x509_certificate(c.dump()) for c in certs if c is not signer_a]
-    res["trusted"] = _chain_trusted(crt, others, system_roots())
+    roots, intermediates = system_roots()
+    when = res["time"] if isinstance(res["time"], dt.datetime) else None
+    res["trusted"] = _chain_trusted(crt, others, roots, intermediates, when)
     return res
 
 

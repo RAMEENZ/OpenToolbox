@@ -100,12 +100,17 @@ class RegexPage(QWidget):
             return
         self.status.setStyleSheet("")
         text = self.text.toPlainText()
-        matches = list(rx.finditer(text))[:2000]
+        import bisect
+        import itertools
+
+        matches = list(itertools.islice(rx.finditer(text), 2000))
         sels = []
         fmt = QTextCharFormat()
         fmt.setBackground(QColor(255, 200, 0, 140))
+        astral = [i for i, ch in enumerate(text) if ord(ch) > 0xFFFF]  # caractères comptés 2 fois en UTF-16
+
         def u16(i: int) -> int:  # QTextCursor compte en unités UTF-16 (un emoji = 2)
-            return len(text[:i].encode("utf-16-le")) // 2
+            return i + bisect.bisect_left(astral, i)
 
         for m in matches:
             if m.end() == m.start():
@@ -486,13 +491,21 @@ class QrPage(QWidget):
                     + (f"P:{wifi_escape(o['pw'])};" if o["sec"] != "nopass" else "")
                     + ("H:true;" if o["hidden"] else "") + ";")
         if o["kind"] == "vcard":
-            lines = ["BEGIN:VCARD", "VERSION:3.0", f"FN:{o['name']}"]
+            def esc(v: str) -> str:  # RFC 2426 : \\ ; , et retours à la ligne échappés (pas de champ injecté)
+                v = v.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+                return v.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+
+            def one_line(v: str) -> str:
+                return " ".join(v.split())
+
+            lines = ["BEGIN:VCARD", "VERSION:3.0", f"FN:{esc(o['name'].strip())}"]
             parts = o["name"].split()
             if parts:
-                lines.append(f"N:{parts[-1]};{' '.join(parts[:-1])};;;")
+                lines.append(f"N:{esc(parts[-1])};{esc(' '.join(parts[:-1]))};;;")
             for k, tag in (("tel", "TEL"), ("email", "EMAIL"), ("org", "ORG"), ("url", "URL")):
-                if o[k]:
-                    lines.append(f"{tag}:{o[k]}")
+                if o[k].strip():
+                    val = esc(o[k].strip()) if k == "org" else one_line(o[k])
+                    lines.append(f"{tag}:{val}")
             return "\n".join(lines + ["END:VCARD"])
         return o["text"]
 

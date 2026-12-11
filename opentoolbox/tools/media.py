@@ -206,9 +206,9 @@ class TrimMedia(BatchTool):
             is_video = bool(streams(info, "video"))
             ext = path.suffix.lower().lstrip(".")
             if is_video:
-                codec = video_codec_args("webm" if ext == "webm" else "mp4", "high")
                 if ext not in ("mp4", "mov", "mkv", "webm", "m4v"):
-                    dest = out_path(out, path, ".mp4", " (coupé)")
+                    ext, dest = "mp4", out_path(out, path, ".mp4", " (coupé)")
+                codec = video_codec_args(ext, "high")  # -movflags seulement pour MP4/MOV
             else:
                 fmt = {"aac": "m4a", "aif": "wav", "aiff": "wav", "wma": "mp3", "amr": "mp3", "ac3": "m4a",
                        "mka": "ogg", "oga": "ogg", "weba": "opus"}.get(ext, ext)

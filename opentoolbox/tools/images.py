@@ -230,7 +230,8 @@ class StripImageMetadata(BatchTool):
     def process(self, job, path, o, out):
         with Image.open(path) as first:
             frames_n = getattr(first, "n_frames", 1)
-        if frames_n > 1:
+            fmt = first.format
+        if frames_n > 1 and fmt not in ("MPO", "JPEG"):  # MPO : JPEG de téléphone + aperçu/profondeur, on garde la photo
             return self._multi(job, path, out)
         im = open_image(path)
         exif = im.getexif()
@@ -643,22 +644,9 @@ class IconSet(BatchTool):
         from ..core import safe_name
 
         if path.suffix.lower() == ".svg":
-            from PySide6.QtCore import QBuffer, QIODevice
-            from PySide6.QtGui import QImage, QPainter
-            from PySide6.QtSvg import QSvgRenderer
+            from .images_plus import render_svg
 
-            r = QSvgRenderer(str(path))
-            qi = QImage(1024, 1024, QImage.Format.Format_ARGB32)
-            qi.fill(0)
-            p = QPainter(qi)
-            r.render(p)
-            p.end()
-            buf = QBuffer()
-            buf.open(QIODevice.OpenModeFlag.WriteOnly)
-            qi.save(buf, "PNG")
-            import io
-
-            im = Image.open(io.BytesIO(bytes(buf.data()))).convert("RGBA")
+            im = render_svg(path, 1024)  # proportions du dessin conservées (« ajuster » / « recadrer » s'appliquent)
         else:
             im = open_image(path).convert("RGBA")
         S = max(im.size)

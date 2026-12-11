@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -390,6 +391,9 @@ class CompressToSize(BatchTool):
         mb = o["custom"] if o["size"] == 0 else o["size"]
         if path.stat().st_size <= mb * 1_000_000:
             job.log(f"{path.name} : déjà sous {mb:g} Mo, copie telle quelle.")
+            dest = out_path(out, path)
+            shutil.copy2(path, dest)
+            return dest
         has_audio = o["audio"] and bool(streams(info, "audio"))
         budget = mb * 1_000_000 * 8 * 0.96 / total / 1000  # kb/s, 4 % de marge pour le conteneur
         akbps = 0 if not has_audio else (128 if budget > 2000 else 96 if budget > 600 else 64 if budget > 250 else 32)

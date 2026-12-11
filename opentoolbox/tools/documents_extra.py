@@ -305,7 +305,8 @@ class CsvToExcel(BatchTool):
                 for c, v in enumerate(row):
                     ref = f"{col(c)}{r + 1}"
                     t = v.strip()
-                    if o["types"] and r > 0 and re.fullmatch(r"-?\d+([.,]\d+)?", t) and not (len(t) > 1 and t[0] == "0" and t[1].isdigit()):
+                    if o["types"] and r > 0 and re.fullmatch(r"-?\d+([.,]\d+)?", t) and not (len(t) > 1 and t[0] == "0" and t[1].isdigit()) \
+                            and sum(ch.isdigit() for ch in t) <= 15:  # au-delà, Excel perd des chiffres : texte
                         cells.append(f'<c r="{ref}"><v>{t.replace(",", ".")}</v></c>')
                     elif o["types"] and r > 0 and (m := re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", t)):
                         try:

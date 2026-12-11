@@ -9,7 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
-from ..core import BatchTool, Opt, ToolError, human_size, out_path, safe_name, unique_path
+from ..core import BatchTool, Opt, ToolError, csv_safe, human_size, out_path, safe_name, unique_path
 from . import register
 
 CAT = "Fichiers"
@@ -180,8 +180,10 @@ class FolderTree(BatchTool):
                         st = p.stat()
                     except OSError:
                         continue
-                    w.writerow([str(rel), p.name, p.suffix.lower().lstrip("."), st.st_size, human_size(st.st_size),
-                                dt.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"), str(rel.parent)])
+                    w.writerow(csv_safe([str(rel), p.name, p.suffix.lower().lstrip("."), st.st_size,
+                                         human_size(st.st_size),
+                                         dt.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"),
+                                         str(rel.parent)]))
                     n += 1
             job.log(f"{root.name} : {n} fichier(s) listé(s)")
             return dest

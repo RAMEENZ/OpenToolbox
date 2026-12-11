@@ -90,15 +90,17 @@ def household_parts(situation: str, children: int, isolated: bool) -> tuple[floa
 
 
 def compute_income_tax(salary1: float, salary2: float, pensions: float, other: float, situation: str,
-                       children: int, isolated: bool) -> dict:
+                       children: int, isolated: bool, pensions2: float = 0.0) -> dict:
     lo, hi = IR["abattement_10"]
     net_sal = 0.0
     for s in (salary1, salary2 if situation == "couple" else 0.0):
         if s > 0:
             net_sal += s - min(max(s * 0.10, lo), hi, s)
     plo, phi = IR["abattement_pensions"]
-    pen_ab = min(max(pensions * 0.10, plo if pensions else 0), phi, pensions)
-    r = max(net_sal + pensions - pen_ab + other, 0.0)
+    # abattement de 10 % : minimum par pensionné, plafond pour l'ensemble du foyer (CGI art. 158-5-a)
+    pens = [p for p in (pensions, pensions2 if situation == "couple" else 0.0) if p > 0]
+    pen_ab = min(sum(min(max(p * 0.10, plo), p) for p in pens), phi)
+    r = max(net_sal + sum(pens) - pen_ab + other, 0.0)
     parts, base_parts = household_parts(situation, children, isolated)
     gross_full = tax_from_brackets(r, parts)
     gross_base = tax_from_brackets(r, base_parts)
@@ -137,14 +139,17 @@ class IncomeTax(GeneratorTool):
             suffix=" € / an", help="Montant annuel « net imposable » de la fiche de paie de décembre, avant l'abattement de 10 %."),
         Opt("salary2", "Salaires nets imposables (déclarant 2)", "float", 0, maximum=10_000_000, step=500,
             suffix=" € / an", visible_if=("situation", ("couple",))),
-        Opt("pensions", "Retraites et pensions du foyer", "float", 0, maximum=10_000_000, step=500, suffix=" € / an"),
+        Opt("pensions", "Retraites et pensions (déclarant 1)", "float", 0, maximum=10_000_000, step=500,
+            suffix=" € / an"),
+        Opt("pensions2", "Retraites et pensions (déclarant 2)", "float", 0, maximum=10_000_000, step=500,
+            suffix=" € / an", visible_if=("situation", ("couple",))),
         Opt("other", "Autres revenus imposables (déjà nets)", "float", 0, maximum=10_000_000, step=500, suffix=" € / an",
             help="Revenus fonciers nets, BIC/BNC après abattement, etc."),
     ]
 
     def generate(self, o):
         r = compute_income_tax(o["salary1"], o["salary2"], o["pensions"], o["other"], o["situation"],
-                               o["children"], o["isolated"])
+                               o["children"], o["isolated"], o.get("pensions2", 0.0))
         lines = [
             f"Impôt sur le revenu {IR['annee']}",
             "",
