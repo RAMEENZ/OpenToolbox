@@ -194,7 +194,7 @@ class AutoSubtitles(BatchTool):
             job.segment(1, 3)
             job.log("Traduction…")
             texts = translate_sentences(job, [t for _, _, t in segs], o["lang"], dst)
-            segs = [(a, b, t) for (a, b, _), t in zip(segs, texts)]
+            segs = [(a, b, t) for (a, b, _), t in zip(segs, texts, strict=True)]
         items = cues(segs)
         srt = out_path(out, path, f".{dst or o['lang']}.srt")
         srt.write_text("\n".join(f"{i}\n{_ts(a, ',')} --> {_ts(b, ',')}\n{t}\n" for i, (a, b, t) in

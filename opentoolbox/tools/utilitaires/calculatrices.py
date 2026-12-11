@@ -7,7 +7,7 @@ import math
 import operator
 import time
 
-from PySide6.QtCore import QDateTime, QSettings, Qt, QTime, QTimer
+from PySide6.QtCore import QDate, QDateTime, QSettings, Qt, QTime, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QComboBox, QDateTimeEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,
@@ -560,6 +560,8 @@ class WorldClockPage(QWidget):
         row = QHBoxLayout()
         self.when = QDateTimeEdit(QDateTime.currentDateTime())
         self.when.setDisplayFormat("dd/MM/yyyy HH:mm")
+        # bornes des règles de fuseaux horaires connues ; au-delà, la conversion sort des dates représentables
+        self.when.setDateTimeRange(QDateTime(QDate(1900, 1, 1), QTime(0, 0)), QDateTime(QDate(2200, 12, 31), QTime(23, 59)))
         self.when.setCalendarPopup(True)
         self.src = QComboBox()
         for name, tz in CITIES:

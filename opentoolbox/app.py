@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from . import core
 from .core import (
-    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, output_root, reveal, set_output_root,
+    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, fold, output_root, reveal, set_output_root,
 )
 from .theme import CATEGORY_COLORS, apply_theme, prefs, tint
 from .tools import CATEGORIES, icon_for, load_all
@@ -204,8 +204,9 @@ class ComponentsDialog(QDialog):
 
 
 def matches(tool: Tool, query: str) -> bool:
-    hay = f"{tool.name} {tool.description} {tool.keywords} {tool.category}".casefold()
-    return all(w in hay for w in query.casefold().split())
+    """Tous les mots de la recherche figurent dans l'outil, sans tenir compte des accents ni de la casse."""
+    hay = fold(f"{tool.name} {tool.description} {tool.keywords} {tool.category}")
+    return all(w in hay for w in fold(query).split())
 
 
 def compatible_tools(tools: list[Tool], paths: list[Path]) -> list[Tool]:

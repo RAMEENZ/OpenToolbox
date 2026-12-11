@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
 )
 
-from ...core import Opt, OptionsForm, Tool, ToolError, copy_text, header, mono_font, panel
+from ...core import Opt, OptionsForm, Tool, ToolError, copy_text, header, mono_font, panel, utc_from_timestamp
 from .. import register
 
 CAT = "Texte et développement"
@@ -31,7 +31,42 @@ CAT = "Texte et développement"
 # --------------------------------------------------------------------------- bases
 
 
-class TransformTool(Tool):
+def clean_text(s):
+    """Remplace les demi-caractères UTF-16 isolés (« \\ud800 », possibles depuis un client MCP ou un collage
+    abîmé), que ni l'encodage UTF-8 ni la plupart des bibliothèques n'acceptent."""
+    if isinstance(s, str) and any("\ud800" <= c <= "\udfff" for c in s):
+        return s.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return s
+
+
+def _guarded(fn):
+    """Filet de sécurité commun à transform() et generate() : textes nettoyés, imbrication démesurée refusée
+    proprement (sinon RecursionError dans json, yaml, xml…)."""
+    import functools
+
+    @functools.wraps(fn)
+    def run(self, *args):
+        args = tuple({k: clean_text(v) for k, v in a.items()} if isinstance(a, dict) else clean_text(a) for a in args)
+        try:
+            return fn(self, *args)
+        except RecursionError:
+            raise ToolError("texte trop imbriqué ou trop complexe pour être traité.") from None
+    run._guarded = True
+    return run
+
+
+class _Guarded:
+    _method = ""
+
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        fn = cls.__dict__.get(cls._method)
+        if fn is not None and not getattr(fn, "_guarded", False):
+            setattr(cls, cls._method, _guarded(fn))
+
+
+class TransformTool(_Guarded, Tool):
+    _method = "transform"
     options: list[Opt] = []
     input_label = "Entrée"
     output_label = "Résultat"
@@ -132,7 +167,8 @@ class TransformPage(QWidget):
                 f.write(self.out.toPlainText())
 
 
-class GeneratorTool(Tool):
+class GeneratorTool(_Guarded, Tool):
+    _method = "generate"
     options: list[Opt] = []
 
     def generate(self, o: dict) -> str:
@@ -444,7 +480,7 @@ class SortLines(TransformTool):
         elif s == "desc":
             lines.sort(key=key, reverse=True)
         elif s == "natural":
-            lines.sort(key=lambda x: [int(t) if t.isdigit() else t.casefold() for t in re.split(r"(\d+)", x)])
+            lines.sort(key=lambda x: [int(t) if t.isdecimal() else t.casefold() for t in re.split(r"(\d+)", x)])
         elif s == "len":
             lines.sort(key=len)
         elif s == "rev":
@@ -547,8 +583,11 @@ class HashText(TransformTool):
 
 
 def b64url_json(part: str):
-    raw = base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
-    return json.loads(raw)
+    try:
+        raw = base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+        return json.loads(raw)
+    except (ValueError, binascii.Error) as e:  # UnicodeDecodeError et JSONDecodeError sont des ValueError
+        raise ToolError(f"jeton mal formé : {e}") from None
 
 
 @register
@@ -579,14 +618,46 @@ class JwtDecoder(TransformTool):
         lines = ["En-tête :", json.dumps(hdr, indent=2, ensure_ascii=False), "", "Contenu :",
                  json.dumps(payload, indent=2, ensure_ascii=False), ""]
         now = dt.datetime.now(dt.timezone.utc)
+        claims = payload if isinstance(payload, dict) else {}  # le contenu d'un JWT peut être un texte ou une liste
         for k, lab in (("iat", "Émis le"), ("nbf", "Valide à partir du"), ("exp", "Expire le")):
-            if isinstance(payload.get(k), (int, float)):
-                d = dt.datetime.fromtimestamp(payload[k], dt.timezone.utc)
-                lines.append(f"{lab} : {d.astimezone():%d/%m/%Y %H:%M:%S}")
+            if isinstance(claims.get(k), (int, float)) and not isinstance(claims.get(k), bool):
+                try:
+                    d = utc_from_timestamp(claims[k])
+                    shown = _to_local(d)
+                except (OSError, OverflowError, ValueError):
+                    lines.append(f"{lab} : date invalide ({claims[k]})")
+                    continue
+                lines.append(f"{lab} : {shown:%d/%m/%Y %H:%M:%S}")
                 if k == "exp":
-                    lines.append("⚠ Jeton expiré" if d < now else f"✓ Encore valide ({d - now} restant)")
-        lines.append(f"Algorithme : {hdr.get('alg', '?')}  —  signature non vérifiée")
+                    lines.append("⚠ Jeton expiré" if d < now else f"✓ Encore valide ({_duration(d - now)} restant)")
+        alg = hdr.get("alg", "?") if isinstance(hdr, dict) else "?"
+        lines.append(f"Algorithme : {alg}  —  signature non vérifiée")
         return "\n".join(lines)
+
+
+_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+         "novembre", "décembre")  # %A et %B suivraient la langue du système (souvent l'anglais)
+
+
+def _duration(td: dt.timedelta) -> str:
+    """« 2 349 jours, 10 h 28 min » (str(timedelta) s'affiche en anglais, avec des microsecondes)."""
+    s = int(td.total_seconds())
+    d, s = divmod(s, 86400)
+    h, s = divmod(s, 3600)
+    m = s // 60
+    parts = ([f"{d:,} jour{'s' if d > 1 else ''}".replace(",", " ")] if d else []) + ([f"{h} h"] if h else [])
+    return ", ".join(parts + [f"{m} min"]) if (parts or m) else "moins d'une minute"
+
+
+def _to_local(d: dt.datetime) -> dt.datetime:
+    """d en heure locale. d naïf : lu comme une heure locale. Les règles d'heure d'été du système sont appliquées
+    (d.astimezone()) ; seulement si le système refuse la date (Windows : avant 1970), on garde le décalage actuel."""
+    try:
+        return d.astimezone()
+    except (OverflowError, OSError, ValueError):
+        now_tz = dt.datetime.now().astimezone().tzinfo or dt.timezone.utc
+        return d.replace(tzinfo=now_tz) if d.tzinfo is None else d.astimezone(now_tz)
 
 
 @register
@@ -612,7 +683,10 @@ class TimestampConverter(TransformTool):
                 v, unit = v / 1e6, "µs"
             elif abs(v) > 1e11:
                 v, unit = v / 1e3, "ms"
-            d = dt.datetime.fromtimestamp(v, dt.timezone.utc)
+            try:
+                d = utc_from_timestamp(v)
+            except (OverflowError, OSError, ValueError):
+                raise ToolError("horodatage hors des limites représentables (an 1 à 9999).") from None
             s = f"{s} (détecté : {unit})"
         else:
             d = None
@@ -633,8 +707,13 @@ class TimestampConverter(TransformTool):
                     except (TypeError, ValueError):
                         raise ToolError("format de date non reconnu.")
             if d.tzinfo is None:
-                d = d.astimezone()
-        local = d.astimezone()
+                d = _to_local(d)
+        try:
+            local = _to_local(d)
+            utc = d.astimezone(dt.timezone.utc)
+            d.timestamp()
+        except (OverflowError, OSError, ValueError):
+            raise ToolError("date hors des limites représentables (an 1 à 9999).") from None
         delta = d - dt.datetime.now(dt.timezone.utc)
         secs = abs(delta.total_seconds())
         if secs < 60:
@@ -651,10 +730,11 @@ class TimestampConverter(TransformTool):
             "",
             f"Unix (secondes) : {int(d.timestamp())}",
             f"Unix (millisecondes) : {int(d.timestamp() * 1000)}",
-            f"ISO 8601 UTC : {d.astimezone(dt.timezone.utc).isoformat().replace('+00:00', 'Z')}",
+            f"ISO 8601 UTC : {utc.isoformat().replace('+00:00', 'Z')}",
             f"ISO 8601 local : {local.isoformat()}",
-            f"Heure locale : {local:%A %d %B %Y, %H:%M:%S} ({local.tzname()})",
-            f"RFC 2822 : {format_datetime(d.astimezone(dt.timezone.utc), usegmt=True)}",
+            f"Heure locale : {_JOURS[local.weekday()]} {local.day} {_MOIS[local.month - 1]} {local.year}, "
+            f"{local:%H:%M:%S} ({local.tzname()})",
+            f"RFC 2822 : {format_datetime(utc, usegmt=True)}",
             f"Jour de l'année : {local.timetuple().tm_yday}  •  Semaine ISO : {local.isocalendar().week}",
             f"Relatif : {rel}",
         ])

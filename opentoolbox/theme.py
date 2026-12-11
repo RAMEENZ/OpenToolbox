@@ -198,9 +198,10 @@ class Prefs(QObject):
     def tool_options(self, tid: str) -> dict:
         raw = self.s.value(f"options/{tid}", "", type=str)
         try:
-            return json.loads(raw) if raw else {}
+            data = json.loads(raw) if raw else {}
         except ValueError:
             return {}
+        return data if isinstance(data, dict) else {}  # réglage abîmé : valeurs par défaut
 
     def save_tool_options(self, tid: str, values: dict) -> None:
         self.s.setValue(f"options/{tid}", json.dumps(values))

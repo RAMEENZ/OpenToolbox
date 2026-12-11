@@ -110,6 +110,35 @@ def open_file(path: Path | str) -> None:
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
+def utc_from_timestamp(ts: float) -> datetime.datetime:
+    """Date UTC d'un horodatage Unix, de l'an 1 à 9999 sur toutes les plateformes (fromtimestamp refuse les dates
+    avant 1970 sous Windows). Lève OverflowError hors de ces années."""
+    epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+    try:
+        return epoch + datetime.timedelta(seconds=ts)
+    except (OverflowError, ValueError) as e:
+        raise OverflowError(f"horodatage hors des années 1 à 9999 : {ts}") from e
+
+
+def from_timestamp(ts: float) -> datetime.datetime:
+    """Date locale d'un horodatage (date de modification d'un fichier…), sans jamais lever d'erreur : avant 1970
+    sous Windows, la date UTC ; hors des années 1 à 9999, le 1er janvier 1970."""
+    try:
+        return datetime.datetime.fromtimestamp(ts)
+    except (OSError, OverflowError, ValueError):
+        try:
+            return utc_from_timestamp(ts).replace(tzinfo=None)
+        except OverflowError:
+            return datetime.datetime(1970, 1, 1)
+
+
+def fold(s: str) -> str:
+    """Texte comparable pour une recherche : sans casse ni accents (« Vidéo » → « video »)."""
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFD", s.casefold()) if unicodedata.category(c) != "Mn")
+
+
 def human_size(n: float) -> str:
     for unit in ("o", "Ko", "Mo", "Go", "To"):
         if abs(n) < 1024 or unit == "To":

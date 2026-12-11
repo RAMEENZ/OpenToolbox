@@ -29,6 +29,9 @@ class Job(QThread):
         self._proc: subprocess.Popen | None = None
         self._base = 0.0
         self._span = 1.0
+        # traces des exceptions inattendues d'un lot (ni ToolError, ni fichier abîmé) : un bug, pas un refus ;
+        # les tests échouent dessus au lieu de les compter comme des refus
+        self.unexpected: list[str] = []
 
     # API utilisable par les outils
     def log(self, msg: str) -> None:

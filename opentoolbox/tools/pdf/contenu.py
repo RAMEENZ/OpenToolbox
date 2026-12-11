@@ -40,7 +40,7 @@ def page_text(tp) -> tuple[str, int]:
 
 
 def luhn_ok(digits: str) -> bool:
-    d = [int(c) for c in digits if c.isdigit()]
+    d = [int(c) for c in digits if c.isdecimal()]
     if not 13 <= len(d) <= 19:
         return False
     s = 0

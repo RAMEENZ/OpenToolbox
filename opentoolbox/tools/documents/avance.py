@@ -342,6 +342,8 @@ class FacturXPage(QWidget):
                 saved = json.loads(self.s.value(key, "{}", type=str) or "{}")
             except ValueError:
                 saved = {}
+            if not isinstance(saved, dict):
+                saved = {}
         fields = {}
         spec = [("name", "Nom / raison sociale"), ("address", "Adresse"), ("postcode", "Code postal"), ("city", "Ville"),
                 ("country", "Pays (code)"), ("siret", "SIRET"), ("vat", "N° TVA intracom."), ("email", "E-mail")]
@@ -929,7 +931,7 @@ class Summarize(BatchTool):
         text = document_text(job, path)
         if path.suffix.lower() in (".srt", ".vtt"):
             text = "\n".join(ln for ln in text.splitlines()
-                             if ln.strip() and "-->" not in ln and not ln.strip().isdigit() and ln.strip() != "WEBVTT")
+                             if ln.strip() and "-->" not in ln and not ln.strip().isdecimal() and ln.strip() != "WEBVTT")
         text = re.sub(r"[ \t]+", " ", text).strip()
         if len(text.split()) < 40:
             raise ToolError("texte trop court pour être résumé (document scanné ? passez-le d'abord à l'OCR).")

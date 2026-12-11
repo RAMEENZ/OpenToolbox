@@ -266,7 +266,7 @@ class RomanNumerals(TransformTool):
             try:
                 if not t:
                     out.append("")
-                elif t.isdigit():
+                elif t.isdecimal():
                     out.append(to_roman(int(t)))
                 else:
                     out.append(str(from_roman(t)))
@@ -316,7 +316,7 @@ class NumberBases(TransformTool):
             s = s.lstrip("-")
             base = {"dec": 10, "hex": 16, "bin": 2, "oct": 8}.get(m, 0)
             try:
-                n = int(s, base) if base else int(s, 0) if not s.isdigit() or len(s) == 1 else int(s)
+                n = int(s, base) if base else int(s, 0) if not s.isdecimal() or len(s) == 1 else int(s)
             except ValueError:
                 raise ToolError(f"nombre invalide : {line.strip()}")
             n = -n if neg else n
@@ -634,7 +634,7 @@ class Spell(TransformTool):
             if base in table:
                 accent = "" if c.upper() == base else f" ({c})"
                 out.append(f"{c.upper()}{accent} comme {table[base]}" if o["alpha"] == "fr" else f"{table[base]}{accent}")
-            elif c.isdigit():
+            elif c.isdecimal():
                 out.append(f"{c} ({DIGITS_FR[int(c)]})")
             elif c == " ":
                 out.append("— espace —")
@@ -884,10 +884,10 @@ class Validator(TransformTool):
         if re.fullmatch(r"FR[0-9A-Z]{2}\d{9}", s):
             siren = s[4:]
             key = (12 + 3 * (int(siren) % 97)) % 97
-            ok = s[2:4].isdigit() and int(s[2:4]) == key
+            ok = s[2:4].isdecimal() and int(s[2:4]) == key
             return f"N° TVA intracommunautaire : {'✔ valide' if ok else '✖ invalide (clé attendue ' + f'{key:02d})'}"
         dept = s[5:7]  # affiché tel quel (2A/2B pour la Corse)
-        if not s.isdigit():
+        if not s.isdecimal():
             if re.fullmatch(r"[12]\d{4}(2A|2B)\d{8}", s):
                 s = s[:5] + ("19" if s[5:7] == "2A" else "18") + s[7:]  # convention de calcul de la clé
             else:
@@ -1037,7 +1037,7 @@ class CronTool(TransformTool):
         parts = []
         if f[0] == "*" and f[1] == "*":
             parts.append("Toutes les minutes")
-        elif f[0].isdigit() and f[1].isdigit():
+        elif f[0].isdecimal() and f[1].isdecimal():
             parts.append(f"À {int(f[1]):02d}:{int(f[0]):02d}")
         else:
             m = self.describe(f[0], mi, 0, 59, "minutes")
@@ -1301,8 +1301,13 @@ class BarcodePage(QWidget):
             raise ToolError("saisissez le contenu du code-barres.")
         cls = barcode.get_barcode_class(self.kind.currentData())
         writer = ImageWriter() if fmt == "png" else SVGWriter()
+        buf = io.BytesIO()
+        opts = {"write_text": self.text.currentData(), "module_height": 18.0, "font_size": 12, "quiet_zone": 4}
+        if fmt == "png":
+            opts["dpi"] = 300
         try:
             code = cls(data, writer=writer)
+            code.write(buf, options=opts)  # certains formats (Codabar…) ne vérifient le contenu qu'au dessin
         except Exception as e:  # noqa: BLE001 (python-barcode lève des erreurs variées)
             msg = str(e)
             m = re.search(r"must have (\d+) digits", msg)
@@ -1311,11 +1316,6 @@ class BarcodePage(QWidget):
             elif "only contain numbers" in msg or "numeric" in msg.lower():
                 msg = "ce type n'accepte que des chiffres"
             raise ToolError(f"contenu invalide : {msg}" if msg else "contenu invalide pour ce type de code-barres.")
-        buf = io.BytesIO()
-        opts = {"write_text": self.text.currentData(), "module_height": 18.0, "font_size": 12, "quiet_zone": 4}
-        if fmt == "png":
-            opts["dpi"] = 300
-        code.write(buf, options=opts)
         self.full = code.get_fullcode()
         return buf.getvalue()
 

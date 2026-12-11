@@ -1,0 +1,168 @@
+"""Non-régression : comportements corrigés après la revue « zéro bug » (décembre 2026).
+
+    python tests/regress_test.py
+
+Chaque cas reproduit un bug réel corrigé ; le test échoue (code 1) s'il réapparaît.
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import json
+import os
+import random
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+if hasattr(time, "tzset"):  # Linux, macOS : heure de Paris pour les cas de changement d'heure
+    os.environ["TZ"] = "Europe/Paris"
+    time.tzset()
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from opentoolbox.core import headless_qt_env  # noqa: E402
+
+headless_qt_env()
+from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+SETTINGS = tempfile.mkdtemp(prefix="otb-regress-settings-")
+QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, SETTINGS)
+app = QApplication([])
+app.setOrganizationName("OpenToolbox-tests")
+app.setApplicationName("OpenToolbox-tests")
+
+from opentoolbox import mcp_server as m  # noqa: E402
+from opentoolbox.app import matches  # noqa: E402
+from opentoolbox.core import ToolError, from_timestamp, utc_from_timestamp  # noqa: E402
+from opentoolbox.theme import prefs  # noqa: E402
+from opentoolbox.tools import load_all  # noqa: E402
+from opentoolbox.tools.documents.conversion import check_office_input  # noqa: E402
+from opentoolbox.tools.utilitaires.essentiels import business_days, french_holidays  # noqa: E402
+
+failures: list[str] = []
+T = {t.id: t for t in load_all()}
+
+
+def check(label: str, ok: bool, detail: str = "") -> None:
+    if not ok:
+        failures.append(f"{label}{' : ' + detail if detail else ''}")
+
+
+def refused(fn) -> bool:
+    try:
+        fn()
+    except ToolError:
+        return True
+    return False
+
+
+# recherche insensible aux accents
+check("recherche « video »", sum(matches(t, "video") for t in T.values()) == sum(matches(t, "vidéo") for t in T.values()) > 10)
+check("recherche « decouper »", any(matches(t, "decouper") for t in T.values()))
+
+# dates : avant 1970 (Windows), hors limites, changement d'heure
+check("from_timestamp avant 1970", from_timestamp(-86400 * 400).year == 1968)
+check("from_timestamp aberrant", from_timestamp(1e20) == dt.datetime(1970, 1, 1))
+check("utc_from_timestamp an 1", utc_from_timestamp(-62135596800).year == 1)
+for s in ("-1", "-5000000", "31/12/1899", "1700000000"):
+    try:
+        T["timestamp"].transform(s, {})
+    except Exception as e:  # noqa: BLE001
+        failures.append(f"horodatage {s} : {type(e).__name__}: {e}")
+check("horodatage hors limites refusé", refused(lambda: T["timestamp"].transform("99999999999999999999999", {})))
+check("jours en français", "mardi 14 juillet 2026" in T["timestamp"].transform("2026-07-14 12:00", {}))
+if dt.datetime(2026, 1, 15, 12).astimezone().utcoffset() == dt.timedelta(hours=1) and \
+        dt.datetime(2026, 7, 15, 12).astimezone().utcoffset() == dt.timedelta(hours=2):  # heure de Paris
+    out = T["timestamp"].transform("1774747800", {})  # 29/03/2026 01:30 UTC, juste après le passage à l'heure d'été
+    check("changement d'heure (mars)", "2026-03-29T03:30:00+02:00" in out, out.splitlines()[4] if out else "")
+    out = T["timestamp"].transform("2026-10-25T01:30:00Z", {})
+    check("changement d'heure (octobre)", "2026-10-25T02:30:00+01:00" in out)
+
+
+def b64(o) -> str:
+    return base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip("=")
+
+
+for payload in ({"exp": 1e20, "iat": -5000000}, [1, 2], "texte"):
+    try:
+        T["jwt"].transform(f"{b64({'alg': 'HS256'})}.{b64(payload)}.sig", {})
+    except Exception as e:  # noqa: BLE001
+        failures.append(f"JWT contenu {payload!r} : {type(e).__name__}: {e}")
+check("JWT durée en français", "jour" in T["jwt"].transform(f"{b64({'alg': 'x'})}.{b64({'exp': 4000000000})}.s", {}))
+check("JWT mal formé refusé", refused(lambda: T["jwt"].transform("....", {})))
+
+# exposants et chiffres non ASCII
+for tid in ("roman", "spell", "lines", "validate", "cron"):
+    try:
+        T[tid].transform("²", {o.key: m.opt_default(o) for o in T[tid].options})
+    except ToolError:
+        pass
+    except Exception as e:  # noqa: BLE001
+        failures.append(f"{tid} « ² » : {type(e).__name__}: {e}")
+
+# filet commun des outils de texte
+for tid in ("json", "yaml-json", "base64", "hash-text"):
+    o = {x.key: m.opt_default(x) for x in T[tid].options}
+    for s in ("[" * 5000, "a\ud800b"):
+        try:
+            T[tid].transform(s, o)
+        except ToolError:
+            pass
+        except Exception as e:  # noqa: BLE001
+            failures.append(f"{tid} {s[:6]!r} : {type(e).__name__}: {e}")
+
+# jours ouvrés : calcul direct identique au calcul jour par jour, et instantané
+def slow(a, b, h):
+    if b < a:
+        return -slow(b, a, h)
+    n, d = 0, a
+    while d < b:
+        d += dt.timedelta(days=1)
+        n += d.weekday() < 5 and not (h and d in french_holidays(d.year))
+    return n
+
+
+rnd = random.Random(7)
+for _ in range(500):
+    a = dt.date(1900, 1, 1) + dt.timedelta(days=rnd.randrange(60000))
+    b = a + dt.timedelta(days=rnd.randrange(-2000, 2000))
+    h = rnd.random() < 0.5
+    if slow(a, b, h) != business_days(a, b, h):
+        failures.append(f"jours ouvrés {a} → {b} ({h})")
+        break
+t0 = time.perf_counter()
+business_days(dt.date(1752, 9, 14), dt.date(9999, 12, 31), True)
+check("jours ouvrés sur 8 000 ans en moins de 1 s", time.perf_counter() - t0 < 1)
+
+# conversion bureautique : fichiers abîmés refusés, documents protégés et exports texte acceptés
+d = Path(tempfile.mkdtemp(prefix="otb-regress-"))
+for name, data, ok in (("protege.docx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 600, True),
+                       ("export.xlsx", b"<html><table><tr><td>1</td></tr></table></html>", True),
+                       ("vrai.docx", b"PK\x03\x04" + bytes(100), True),
+                       ("abime.docx", random.Random(1).randbytes(800), False),
+                       ("faux.pdf", b"\x00\x01\x02" * 100, False), ("vide.docx", b"", False)):
+    (d / name).write_bytes(data)
+    check(f"contrôle Office {name}", refused(lambda name=name: check_office_input(d / name)) != ok)
+
+# serveur MCP : réglages abîmés → tout fermé ; dossiers inutilisables → tout refusé
+for dis, roots in (('"Système"', "[]"), ("5", "[]"), ("[]", '"C:/Users/moi"'), ("[]", "[1]")):
+    prefs().set("mcp/disabled_categories", dis)
+    prefs().set("mcp/allowed_roots", roots)
+    st = m.mcp_settings()
+    check(f"MCP réglages abîmés {dis} {roots}", st["damaged"] and len(st["disabled"]) >= 8)
+prefs().set("mcp/disabled_categories", "[]")
+prefs().set("mcp/allowed_roots", "[]")
+m.set_allowed_roots(["dossier/relatif"])
+check("MCP dossiers inutilisables", refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
+m.set_allowed_roots([])
+check("MCP sans limite", not refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
+check("MCP entier infini", refused(lambda: m.coerce(T["password"].options[0], 1e309)))
+
+for f in failures:
+    print(f"✖ {f}")
+print("non-régression : " + ("OK" if not failures else f"{len(failures)} ERREUR(S)"))
+sys.exit(1 if failures else 0)

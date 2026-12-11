@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ...core import IS_MAC, IS_WINDOWS, RunPanel, csv_safe, Tool, ToolError, _popen_kwargs, error, header, human_size, panel
+from ...core import IS_MAC, IS_WINDOWS, RunPanel, csv_safe, from_timestamp, Tool, ToolError, _popen_kwargs, error, header, human_size, panel
 from .. import register
 
 CAT_SYS = "Système"
@@ -344,7 +344,7 @@ def linux_apps() -> list[App]:
 
     def run(cmd):
         try:
-            return subprocess.run(cmd, capture_output=True, text=True, timeout=60, **_popen_kwargs()).stdout
+            return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=60, **_popen_kwargs()).stdout
         except (OSError, subprocess.TimeoutExpired):
             return ""
 
@@ -357,7 +357,7 @@ def linux_apps() -> list[App]:
         for ln in run(["rpm", "-qa", "--qf", "%{NAME}\t%{VERSION}\t%{VENDOR}\t%{SIZE}\n"]).splitlines():
             p = ln.split("\t")
             if len(p) == 4:
-                apps.append(App(p[0], p[1], p[2], "", int(p[3] or 0) if p[3].isdigit() else 0, "", "rpm"))
+                apps.append(App(p[0], p[1], p[2], "", int(p[3] or 0) if p[3].isdecimal() else 0, "", "rpm"))
     elif shutil.which("pacman"):
         for ln in run(["pacman", "-Q"]).splitlines():
             p = ln.split()
@@ -378,7 +378,6 @@ def linux_apps() -> list[App]:
 
 def mac_apps() -> list[App]:
     """Applications des dossiers Applications (celles de macOS lui-même, dans /System, ne sont pas listées)."""
-    import datetime as dt
     import plistlib
 
     apps = []
@@ -396,7 +395,7 @@ def mac_apps() -> list[App]:
             bid = str(info.get("CFBundleIdentifier") or "")
             vendor = bid.split(".")[1].capitalize() if bid.count(".") >= 2 else ""
             try:
-                date = dt.datetime.fromtimestamp(app.stat().st_mtime).strftime("%d/%m/%Y")
+                date = from_timestamp(app.stat().st_mtime).strftime("%d/%m/%Y")
             except OSError:
                 date = ""
             apps.append(App(name, str(info.get("CFBundleShortVersionString") or ""), vendor, date, 0, str(app), src))
@@ -819,13 +818,13 @@ def smartctl_health() -> list[str]:
     if not exe:
         return []
     lines = []
-    scan = subprocess.run([exe, "--scan-open", "-j"], capture_output=True, text=True, timeout=30, **_popen_kwargs())
+    scan = subprocess.run([exe, "--scan-open", "-j"], capture_output=True, text=True, errors="replace", timeout=30, **_popen_kwargs())
     try:
         devs = json.loads(scan.stdout).get("devices", [])
     except ValueError:
         return []
     for d in devs:
-        p = subprocess.run([exe, "-a", "-j", d["name"]], capture_output=True, text=True, timeout=60, **_popen_kwargs())
+        p = subprocess.run([exe, "-a", "-j", d["name"]], capture_output=True, text=True, errors="replace", timeout=60, **_popen_kwargs())
         try:
             j = json.loads(p.stdout)
         except ValueError:
@@ -937,7 +936,7 @@ def wifi_profiles() -> list[tuple[str, str, str]]:
         return mac_wifi_networks()
     if not shutil.which("nmcli"):
         raise ToolError("NetworkManager (nmcli) introuvable.")
-    run = lambda *a: subprocess.run(["nmcli", *a], capture_output=True, text=True, timeout=30,  # noqa: E731
+    run = lambda *a: subprocess.run(["nmcli", *a], capture_output=True, text=True, errors="replace", timeout=30,  # noqa: E731
                                     **_popen_kwargs()).stdout
     out = []
     for ln in run("-t", "-f", "NAME,TYPE", "connection", "show").splitlines():
@@ -954,20 +953,20 @@ def wifi_profiles() -> list[tuple[str, str, str]]:
 
 def mac_wifi_networks() -> list[tuple[str, str, str]]:
     """Réseaux enregistrés (mot de passe lu à la demande : macOS demande alors votre accord, réseau par réseau)."""
-    ports = subprocess.run(["/usr/sbin/networksetup", "-listallhardwareports"], capture_output=True, text=True,
+    ports = subprocess.run(["/usr/sbin/networksetup", "-listallhardwareports"], capture_output=True, text=True, errors="replace",
                            timeout=15).stdout
     dev = re.search(r"Hardware Port: (?:Wi-Fi|AirPort)\s*\nDevice: (\S+)", ports)
     if not dev:
         raise ToolError("aucune interface Wi-Fi trouvée.")
     out = subprocess.run(["/usr/sbin/networksetup", "-listpreferredwirelessnetworks", dev.group(1)],
-                         capture_output=True, text=True, timeout=15).stdout
+                         capture_output=True, text=True, errors="replace", timeout=15).stdout
     return [(ln.strip(), "", "") for ln in out.splitlines()[1:] if ln.strip()]
 
 
 def mac_wifi_password(ssid: str) -> str:
     """Mot de passe d'un réseau, depuis le trousseau : macOS affiche sa propre demande d'autorisation."""
     r = subprocess.run(["/usr/bin/security", "find-generic-password", "-D", "AirPort network password", "-a", ssid,
-                        "-w"], capture_output=True, text=True, timeout=120)
+                        "-w"], capture_output=True, text=True, errors="replace", timeout=120)
     return r.stdout.strip()
 
 

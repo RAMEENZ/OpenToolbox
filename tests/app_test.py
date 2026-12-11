@@ -1,0 +1,119 @@
+"""Fenêtre principale : navigation dans tous les outils, recherche, favoris, dépôt de fichiers, dialogues.
+
+    python tests/app_test.py
+
+Préférences isolées dans un dossier temporaire (celles de l'utilisateur ne sont jamais lues ni modifiées) ; aucune
+vérification de mise à jour, aucun clic sur une action. Une exception (y compris levée dans une fonction de
+l'interface) fait échouer le test (code 1).
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from opentoolbox.core import headless_qt_env, headless_qt_fonts  # noqa: E402
+
+headless_qt_env()
+from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+SETTINGS = tempfile.mkdtemp(prefix="otb-app-settings-")
+QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, SETTINGS)
+app = QApplication([])
+app.setOrganizationName("OpenToolbox-tests")
+app.setApplicationName("OpenToolbox-tests")
+headless_qt_fonts()
+
+errors: list[str] = []
+step = [""]
+
+
+def hook(t, v, tb):
+    errors.append(f"{step[0]} : {''.join(traceback.format_exception(t, v, tb))[-1500:]}")
+    print(f"✖ {errors[-1]}", flush=True)
+
+
+sys.excepthook = hook
+
+from opentoolbox import app as appmod  # noqa: E402
+from opentoolbox.core import BatchPage  # noqa: E402
+from opentoolbox.theme import prefs  # noqa: E402
+
+HARDWARE = {"webcam", "mic-test", "speaker-test", "screen-record", "dictaphone", "keyboard-test", "screen-tests"}
+
+
+def run(label, fn):
+    step[0] = label
+    try:
+        fn()
+        app.processEvents()
+    except Exception:  # noqa: BLE001
+        hook(*sys.exc_info())
+
+
+def main() -> int:
+    if not QSettings().fileName().startswith(SETTINGS.replace("\\", "/")) and SETTINGS not in QSettings().fileName():
+        print(f"préférences non isolées ({QSettings().fileName()}) : test annulé")
+        return 1
+    w = appmod.MainWindow()
+    w.show()
+    suggested: list[list[Path]] = []
+    w.suggest = lambda paths: suggested.append(paths)  # la vraie ouvre une boîte de dialogue modale
+
+    # recherche (barre latérale et accueil), avec ouverture du premier résultat
+    for q in ["", "pdf", "video", "Vidéo", "  ", "zzzzz", "é", "(", "\\", "*", "🎉", "x" * 500, "pdf fusionner",
+              "décou", "CLE USB"]:
+        run(f"recherche {q[:20]!r}", lambda q=q: (w.filter(q), w.home.filter(q)))
+    run("premier résultat", lambda: (w.filter("compresser"), w.open_first_match()))
+    run("premier résultat (accueil)", lambda: (w.home.filter("qr"), w.home.open_first()))
+    if appmod.matches(w.tool_by_id("video-convert"), "video") is False:
+        errors.append("recherche : « video » ne trouve pas les outils vidéo (accents)")
+
+    # chaque outil ouvert depuis la fenêtre, puis retour à l'accueil
+    for t in w.tools:
+        if t.id in HARDWARE:
+            continue
+        run(f"ouvrir {t.id}", lambda t=t: w.open_tool(t))
+        if w.current_tool_id() != t.id:
+            errors.append(f"ouvrir {t.id} : la page affichée est {w.current_tool_id()!r}")
+        run(f"favori {t.id}", lambda: (w.toggle_current_favorite(), w.toggle_current_favorite()))
+    run("accueil", w.go_home)
+    if prefs().favorites():
+        errors.append(f"favoris : basculés deux fois mais restants {prefs().favorites()[:5]}")
+
+    # dépôt de fichiers
+    d = Path(tempfile.mkdtemp(prefix="otb-app-drop-"))
+    (d / "a.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+    (d / "b.JPG").write_bytes(b"")
+    (d / "c.inconnu").write_text("x")
+    (d / "sous-dossier").mkdir()
+    (d / "sous-dossier" / "x.txt").write_text("x")
+    for paths in ([d / "a.pdf"], [d / "b.JPG"], [d / "c.inconnu"], [d], [d / "a.pdf", d / "b.JPG"], []):
+        run(f"outils compatibles {[p.name for p in paths]}", lambda paths=paths: appmod.compatible_tools(w.tools, paths))
+        run(f"dialogue de dépôt {[p.name for p in paths]}", lambda paths=paths: appmod.DropDialog(w, w.tools, paths)
+            .deleteLater())
+    run("dépôt sur l'accueil", lambda: (w.go_home(), w._dropped([d / "a.pdf"])))
+    if not suggested:
+        errors.append("dépôt sur l'accueil : aucun outil proposé")
+    run("dépôt sur un outil PDF", lambda: (w.open_tool(w.tool_by_id("pdf-merge")), w._dropped([d / "a.pdf"])))
+    page = w.page_widget("pdf-merge")
+    if isinstance(page, BatchPage) and d / "a.pdf" not in page.files.paths():
+        errors.append("dépôt sur « Fusionner des PDF » : le fichier n'a pas été ajouté")
+    run("dépôt d'un fichier incompatible sur un outil PDF", lambda: w._dropped([d / "c.inconnu"]))
+
+    # dialogues (construits puis fermés, sans action)
+    for name, make in (("préférences", lambda: appmod.PrefsDialog(w)), ("composants", lambda: appmod.ComponentsDialog(w))):
+        run(f"dialogue {name}", lambda make=make: make().reject())
+    run("raccourcis", lambda: None)
+    run("fermeture", w.close)
+    print(f"\nfenêtre principale : {len(w.tools)} outils parcourus, {len(errors)} ERREUR(S)")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

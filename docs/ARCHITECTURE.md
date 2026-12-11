@@ -45,6 +45,9 @@ Un outil est une classe enregistrée par `@register`. Quatre formes :
 | `GeneratorTool` | options → texte (`generate()`) | oui |
 | `Tool` | page entièrement personnalisée (`create_widget()`) | non |
 
+`transform()` et `generate()` sont protégés automatiquement (`_Guarded`) : demi-caractères UTF-16 isolés remplacés,
+imbrication démesurée refusée par un `ToolError` au lieu d'une `RecursionError`.
+
 Les options déclarées par `Opt` servent trois fois : le formulaire de l'interface, le schéma JSON des paramètres
 MCP et les tests automatiques (`tests/options_test.py` essaie chaque valeur de chaque option).
 
@@ -60,7 +63,9 @@ avec des valeurs calculées à la main ; la page ne fait qu'afficher.
 2. écrit chaque résultat dans un dossier temporaire caché, à côté de la destination ;
 3. le déplace ensuite vers la destination sans jamais écraser un fichier existant (`nom (2).pdf`).
 
-Un traitement interrompu ne laisse donc jamais de fichier à moitié écrit. Les programmes externes passent par
+Un traitement interrompu ne laisse donc jamais de fichier à moitié écrit. Une exception inattendue (ni `ToolError`,
+ni fichier abîmé) est journalisée comme un échec du fichier, mais aussi conservée dans `job.unexpected` : les
+tests échouent dessus, au lieu de la compter comme un refus normal. Les programmes externes passent par
 `Job.exec_cmd`, qui gère l'annulation, la progression et `ffmpeg_safe` (FFmpeg ne lit que des fichiers locaux, pas
 les adresses que contiendrait une playlist piégée).
 
@@ -130,6 +135,12 @@ Les actions sont épinglées par empreinte de commit. Tests locaux :
 ```bash
 python tests/smoke_test.py          # chaque outil avec ses réglages par défaut
 python tests/options_test.py        # chaque valeur de chaque option
+python tests/edge_test.py           # fichiers vides, aléatoires, tronqués, noms piégés ; textes hostiles
+python tests/text_fuzz_test.py      # outils de texte et générateurs : corpus d'entrées × chaque option (min et max)
+python tests/pages_test.py          # pages interactives : chaque champ à ses valeurs extrêmes
+python tests/app_test.py            # fenêtre principale : navigation, recherche, favoris, dépôt (préférences isolées)
+python tests/mcp_test.py            # serveur MCP face à des messages malformés ou hostiles
+python tests/regress_test.py        # non-régression : chaque bug corrigé reste corrigé
 python tests/updater_test.py        # mise à jour, signature, mise à jour légère, copie de secours (sans réseau)
 python tests/calculs_test.py        # calculs français et du quotidien, valeurs calculées à la main
 python tests/redact_test.py         # caviardage

@@ -222,13 +222,15 @@ def long_date(d: dt.date) -> str:
 
 
 def business_days(a: dt.date, b: dt.date, holidays: bool) -> int:
+    """Jours du lundi au vendredi dans ]a, b] (moins les fériés français tombant en semaine si holidays).
+
+    Calcul direct (5 jours par semaine complète) : instantané même sur des siècles."""
     if b < a:
         return -business_days(b, a, holidays)
-    n, d = 0, a
-    while d < b:
-        d += dt.timedelta(days=1)
-        if d.weekday() < 5 and not (holidays and d in french_holidays(d.year)):
-            n += 1
+    weeks, extra = divmod((b - a).days, 7)
+    n = weeks * 5 + sum((a.weekday() + k) % 7 < 5 for k in range(1, extra + 1))
+    if holidays:
+        n -= sum(1 for y in range(a.year, b.year + 1) for h in french_holidays(y) if a < h <= b and h.weekday() < 5)
     return n
 
 
@@ -313,6 +315,15 @@ class DatePage(QWidget):
         return dt.date(d.year(), d.month(), d.day())
 
     def update(self):
+        # au bord du calendrier (an 1 à 9999), un ajout de mois ou de jours sort des dates représentables
+        for part in (self._update_gap, self._update_add, self._update_age):
+            try:
+                part()
+            except (OverflowError, ValueError):
+                pass
+
+    def _update_gap(self):
+        self.res1.setText("⚠ date hors du calendrier (an 1 à 9999).")
         a, b = self.py(self.a), self.py(self.b)
         days = (b - a).days
         sign = "" if days >= 0 else "−"
@@ -334,6 +345,9 @@ class DatePage(QWidget):
             f"{ad // 7} semaine(s) et {ad % 7} jour(s) • {ad * 24} heures<br>"
             f"Jours ouvrés (lun.–ven.) : {business_days(a, b, False)} • hors jours fériés français : "
             f"{business_days(a, b, True)}")
+
+    def _update_add(self):
+        self.res2.setText("⚠ résultat hors du calendrier (an 1 à 9999).")
         c, n, u = self.py(self.c), self.n.value(), self.unit.currentData()
         if u == "d":
             r = c + dt.timedelta(days=n)
@@ -350,7 +364,13 @@ class DatePage(QWidget):
                 if r.weekday() < 5 and r not in french_holidays(r.year):
                     left -= 1
         self.res2.setText(f"<b>{long_date(r)}</b>" + (" (hors week-ends et jours fériés français)" if u == "bd" else ""))
+
+    def _update_age(self):
+        self.res3.setText("⚠ date hors du calendrier (an 1 à 9999).")
         bd, today = self.py(self.birth), dt.date.today()
+        if bd > today:
+            self.res3.setText("⚠ la date de naissance est dans le futur.")
+            return
         years = today.year - bd.year - ((today.month, today.day) < (bd.month, bd.day))
         nb = _add_months(bd, 12 * (years + 1))
         self.res3.setText(f"<b>{years} ans</b> • né(e) un {JOURS[bd.weekday()]} • {(today - bd).days} jours de vie<br>"

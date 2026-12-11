@@ -128,8 +128,8 @@ class McpDialog(QDialog):
 
         lay.addWidget(QLabel("<b>Catégories accessibles à l'assistant</b>"))
         try:
-            disabled = set(json.loads(prefs().get("mcp/disabled_categories", "[]") or "[]"))
-        except ValueError:
+            disabled = {str(c) for c in json.loads(prefs().get("mcp/disabled_categories", "[]") or "[]")}
+        except (ValueError, TypeError):
             disabled = set()
         grid = QGridLayout()
         self.cats: dict[str, QCheckBox] = {}
@@ -152,8 +152,8 @@ class McpDialog(QDialog):
                               "dossiers (et leurs sous-dossiers).")
         self.roots.setMaximumHeight(70)
         try:
-            self.roots.setPlainText("\n".join(json.loads(prefs().get("mcp/allowed_roots", "[]") or "[]")))
-        except ValueError:
+            self.roots.setPlainText("\n".join(str(r) for r in json.loads(prefs().get("mcp/allowed_roots", "[]") or "[]")))
+        except (ValueError, TypeError):
             pass
         lay.addWidget(self.roots)
         note = QLabel("Les réglages s'appliquent au prochain démarrage du serveur par votre assistant "

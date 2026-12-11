@@ -51,7 +51,7 @@ def installed_langs() -> tuple[str, ...]:
     if embedded():
         return ()  # toutes les langues sont proposées : elles se téléchargent au premier usage
     try:
-        r = subprocess.run([tesseract(), "--list-langs"], capture_output=True, text=True, timeout=10, **_popen_kwargs())
+        r = subprocess.run([tesseract(), "--list-langs"], capture_output=True, text=True, errors="replace", timeout=10, **_popen_kwargs())
     except (ToolError, OSError, subprocess.TimeoutExpired):
         return ()
     langs = [x.strip() for x in r.stdout.splitlines()[1:] if x.strip() and x.strip() not in ("osd", "equ")]

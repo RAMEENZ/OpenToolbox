@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QFile
 
 from ...core import (
+    from_timestamp,
     IS_WINDOWS, BatchTool, FileList, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, error, find_exe, header,
     final_dir, human_size, out_path, reveal, safe_name, unique_path,
 )
@@ -150,7 +151,7 @@ class RenamePage(QWidget):
                 else:
                     stem = stem.replace(o["find"], o["replace"])
             try:
-                mtime = dt.datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d")
+                mtime = from_timestamp(p.stat().st_mtime).strftime("%Y-%m-%d")
             except OSError:
                 mtime = ""
             name = (o["pattern"] or "{nom}")
@@ -403,7 +404,7 @@ class DuplicatesPage(QWidget):
             for i, p in enumerate(g):
                 st = p.stat()
                 it = QTreeWidgetItem([str(p), human_size(st.st_size),
-                                      dt.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M")])
+                                      from_timestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M")])
                 it.setData(0, Qt.ItemDataRole.UserRole, str(p))
                 it.setCheckState(0, Qt.CheckState.Unchecked if i == 0 else Qt.CheckState.Checked)
                 top.addChild(it)
@@ -711,7 +712,7 @@ class OrganizePage(QWidget):
             if o["older"] and st.st_mtime > limit:
                 continue
             ext = p.suffix.lower().lstrip(".")
-            d = dt.datetime.fromtimestamp(st.st_mtime)
+            d = from_timestamp(st.st_mtime)
             if o["mode"] == "type":
                 sub = next((k for k, v in TYPE_FOLDERS.items() if ext in v), "Autres")
             elif o["mode"] == "month":

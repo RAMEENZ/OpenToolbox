@@ -9,7 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
-from ...core import BatchTool, Opt, ToolError, csv_safe, human_size, out_path, safe_name, unique_path
+from ...core import BatchTool, Opt, ToolError, csv_safe, from_timestamp, human_size, out_path, safe_name, unique_path
 from .. import register
 
 CAT = "Fichiers"
@@ -188,7 +188,7 @@ class FolderTree(BatchTool):
                         continue
                     w.writerow(csv_safe([str(rel), p.name, p.suffix.lower().lstrip("."), st.st_size,
                                          human_size(st.st_size),
-                                         dt.datetime.fromtimestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"),
+                                         from_timestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"),
                                          str(rel.parent)]))
                     n += 1
             job.log(f"{root.name} : {n} fichier(s) listé(s)")
@@ -409,7 +409,7 @@ def taken_at(p: Path) -> tuple[dt.datetime, str]:
             return dt.datetime(*parts[:3], parts[3], parts[4], parts[5]), "nom"
         except ValueError:
             pass
-    return dt.datetime.fromtimestamp(p.stat().st_mtime), "fichier"
+    return from_timestamp(p.stat().st_mtime), "fichier"
 
 
 @register

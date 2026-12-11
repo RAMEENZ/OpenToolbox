@@ -83,7 +83,11 @@ def run_one(t, o, fixtures, base: Path) -> None:
     core._CURRENT.job = job
     out = work / "sortie"
     out.mkdir()
-    run_batch(job, t, inputs, o, out if t.writes_output else None)
+    try:
+        run_batch(job, t, inputs, o, out if t.writes_output else None)
+    finally:
+        if job.unexpected:  # exception inattendue que le lot a transformée en « fichier en échec » : c'est un bug
+            raise AssertionError("exception inattendue dans le lot :\n" + job.unexpected[0])
 
 
 def main() -> int:

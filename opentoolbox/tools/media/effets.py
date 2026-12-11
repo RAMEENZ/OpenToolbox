@@ -462,7 +462,7 @@ def has_filter(name: str) -> bool:
     import subprocess
 
     try:
-        r = subprocess.run([ffmpeg(), "-hide_banner", "-filters"], capture_output=True, text=True, timeout=20,
+        r = subprocess.run([ffmpeg(), "-hide_banner", "-filters"], capture_output=True, text=True, errors="replace", timeout=20,
                            **_popen_kwargs())
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -504,14 +504,24 @@ class Ringtone(BatchTool):
             raise ToolError("ce fichier n'a pas de piste audio.")
         st, ln = parse_time(o["start"]) or 0.0, o["len"]
         d = duration(info)
-        if st >= d:
-            raise ToolError(f"le début ({o['start']}) dépasse la durée du fichier.")
-        ln = min(ln, d - st)
+        if d > 0 and st >= d:  # fichier court (mémo vocal…) : le début par défaut (0:30) n'existe pas
+            job.log(f"{path.name} : le début ({o['start']}) dépasse la durée du fichier : sonnerie prise depuis le début.")
+            st = 0.0
+        if d > 0:  # durée inconnue (0) : on garde la durée demandée
+            ln = min(ln, d - st)
         af = f"afade=t=in:st=0:d=1,afade=t=out:st={max(0, ln - 2):.3f}:d=2,loudnorm=I=-14:TP=-1"
         enc = {"mp3": ["-c:a", "libmp3lame", "-b:a", "192k"], "ogg": ["-c:a", "libvorbis", "-q:a", "6"],
                "m4r": ["-c:a", "aac", "-b:a", "192k", "-f", "ipod"]}[o["fmt"]]
         dest = out_path(out, path, "." + o["fmt"], " (sonnerie)")
         run_ff(job, ["-ss", f"{st:.3f}", "-i", path, "-t", f"{ln:.3f}", "-map", "0:a:0", "-vn", "-af", af, *enc, dest], ln)
+        if d <= 0:  # durée inconnue (WebM de navigateur…) : le début demandé peut dépasser la fin du fichier
+            try:
+                got = duration(probe(dest))
+            except ToolError:
+                got = 0.0
+            if got < 1:
+                dest.unlink(missing_ok=True)
+                raise ToolError(f"sonnerie vide : le début ({o['start']}) dépasse sans doute la durée du fichier.")
         return dest
 
 

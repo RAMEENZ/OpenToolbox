@@ -217,7 +217,7 @@ def mac_user_dir() -> Path:
 def _launchctl(*args: str) -> str:
     import subprocess
 
-    return subprocess.run(["/bin/launchctl", *args], capture_output=True, text=True, timeout=10).stdout
+    return subprocess.run(["/bin/launchctl", *args], capture_output=True, text=True, errors="replace", timeout=10).stdout
 
 
 def mac_entries() -> list[StartupEntry]:

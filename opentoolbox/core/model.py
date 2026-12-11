@@ -4,6 +4,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 import threading
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -89,6 +90,8 @@ _CORRUPT = {"UnidentifiedImageError", "PdfReadError", "EmptyFileError", "PdfStre
 
 
 def corrupt_input(e: BaseException) -> bool:
+    if isinstance(e, OSError) and "truncated" in str(e):  # Pillow : « image file is truncated »
+        return True
     if type(e).__name__ == "PdfiumError":  # PDFium : seulement « format » (un mot de passe n'est pas un fichier abîmé)
         return "format" in str(e).lower()
     return any(c.__name__ in _CORRUPT for c in type(e).__mro__)
@@ -158,6 +161,7 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
                 if corrupt_input(e):
                     job.log(f"✖ {p.name} : fichier vide, incomplet ou abîmé ({e})")
                 else:
+                    job.unexpected.append(f"{p.name} : {traceback.format_exc()}")
                     job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
     for r in results:
         size = f" ({human_size(r.stat().st_size)})" if r.is_file() else ""

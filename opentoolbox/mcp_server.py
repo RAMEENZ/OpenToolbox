@@ -25,7 +25,7 @@ from typing import Any
 
 from .core import (
     APP_NAME, APP_VERSION, IS_WINDOWS, BatchTool, Cancelled, Job, Opt, Tool, ToolError, make_output_dir, run_batch,
-    set_output_root,
+    fold, set_output_root,
 )
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -48,15 +48,21 @@ def mcp_settings() -> dict:
     from .theme import prefs
 
     p = prefs()
-    try:
-        disabled = json.loads(p.get("mcp/disabled_categories", "[]") or "[]")
-    except ValueError:
-        disabled = []
-    try:
-        roots = [str(r) for r in json.loads(p.get("mcp/allowed_roots", "[]") or "[]")]
-    except (ValueError, TypeError):
-        roots = []
-    return {"allow_modify": p.get("mcp/allow_modify", False, bool), "disabled": set(disabled), "roots": roots}
+    def str_list(key: str) -> list[str] | None:
+        try:
+            v = json.loads(p.get(key, "[]") or "[]")
+        except ValueError:
+            return None
+        return v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None
+
+    disabled, roots = str_list("mcp/disabled_categories"), str_list("mcp/allowed_roots")
+    if disabled is None or roots is None:
+        # réglages abîmés (modifiés à la main) : on ferme tout plutôt que de tout ouvrir
+        from .tools import CATEGORIES
+
+        return {"allow_modify": False, "disabled": {c for c, _ in CATEGORIES}, "roots": [], "damaged": True}
+    return {"allow_modify": p.get("mcp/allow_modify", False, bool), "disabled": set(disabled), "roots": roots,
+            "damaged": False}
 
 
 # Dossiers auxquels l'assistant est limité (Aide › Connecter à une IA) ; vide : aucune limite. Chargé par serve().
@@ -66,10 +72,16 @@ ALLOWED_ROOTS: list[Path] = []
 def set_allowed_roots(roots: list[str]) -> None:
     ALLOWED_ROOTS.clear()
     for r in roots:
+        p = Path(r).expanduser()
+        if not p.is_absolute():
+            continue
         try:
-            ALLOWED_ROOTS.append(Path(r).expanduser().resolve())
+            ALLOWED_ROOTS.append(p.resolve())
         except OSError:
             pass
+    if roots and not ALLOWED_ROOTS:
+        # des dossiers étaient demandés mais aucun n'est utilisable : tout refuser (et non « aucune limite »)
+        ALLOWED_ROOTS.append(Path(os.devnull).resolve() / "aucun-dossier-autorise")
 
 
 def launch_command(compact: bool = False) -> list[str]:
@@ -220,8 +232,8 @@ def coerce(o: Opt, value: Any) -> Any:
         if o.kind in ("file", "folder") and value:
             return str(local_path(value, f"« {o.key} »"))
         return "" if value is None else str(value)
-    except (TypeError, ValueError):
-        raise ToolError(f"valeur invalide pour « {o.key} » : {value!r}")
+    except (TypeError, ValueError, OverflowError):  # OverflowError : int(1e309)
+        raise ToolError(f"valeur invalide pour « {o.key} » : {value!r}") from None
 
 
 # --------------------------------------------------------------------------- outils exposés
@@ -417,10 +429,7 @@ COMPACT_TOOLS = [
 ]
 
 
-def _fold(s: str) -> str:
-    import unicodedata
-
-    return "".join(c for c in unicodedata.normalize("NFD", s.casefold()) if unicodedata.category(c) != "Mn")
+_fold = fold
 
 
 def find_tools(tools: dict[str, Exposed], query: str = "", category: str = "") -> str:
@@ -501,21 +510,30 @@ class Server:
 
     # protocole
     def handle(self, msg: Any) -> None:
-        if isinstance(msg, list):  # lot JSON-RPC (anciennes versions du protocole)
+        if isinstance(msg, list):  # lot JSON-RPC (anciennes versions du protocole) : un seul niveau
             for m in msg:
-                self.handle(m)
+                if isinstance(m, list):  # un lot dans un lot est invalide (et la récursion arrêterait le serveur)
+                    self.fail(None, -32600, "Requête invalide : lot imbriqué.")
+                else:
+                    self.handle(m)
             return
         if not isinstance(msg, dict):
             self.fail(None, -32600, "Requête invalide")
             return
         method = msg.get("method")
         rid = msg.get("id")
-        params = msg.get("params") or {}
+        params = msg.get("params")
         if method is None:  # réponse à une requête du serveur : on n'en envoie pas
             return
         is_request = "id" in msg
         if is_request and not (rid is None or isinstance(rid, (str, int))):  # JSON-RPC : identifiant texte ou nombre
             self.fail(None, -32600, "Requête invalide : « id » doit être un texte ou un nombre.")
+            return
+        if params is None:
+            params = {}
+        elif not isinstance(params, dict):
+            if is_request:
+                self.fail(rid, -32602, "Paramètres invalides : « params » doit être un objet.")
             return
         try:
             if method == "initialize":
@@ -535,7 +553,8 @@ class Server:
                 else:
                     self.reply(rid, {"tools": [e.describe() for e in self.get_tools().values()]})
             elif method == "tools/call":
-                self.start_call(rid, params)
+                if is_request:  # une notification n'attend pas de réponse : un appel d'outil n'en est pas une
+                    self.start_call(rid, params)
             elif method == "notifications/cancelled":
                 req = params.get("requestId") if isinstance(params, dict) else None
                 job = self.jobs.get(req) if isinstance(req, (str, int)) else None

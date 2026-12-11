@@ -500,7 +500,7 @@ def battery_info() -> list[str]:
         if b:
             lines.append(f"Charge : {b.percent:.0f} % — {'sur secteur' if b.power_plugged else 'sur batterie'}")
         try:
-            out = subprocess.run(["/usr/sbin/ioreg", "-r", "-c", "AppleSmartBattery"], capture_output=True, text=True,
+            out = subprocess.run(["/usr/sbin/ioreg", "-r", "-c", "AppleSmartBattery"], capture_output=True, text=True, errors="replace",
                                  timeout=10).stdout
         except (OSError, subprocess.TimeoutExpired):
             out = ""
@@ -570,18 +570,18 @@ def system_info() -> list[str]:
         lines[0] = f"Système : macOS {platform.mac_ver()[0]}"
         try:
             cpu = subprocess.run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True,
-                                 text=True, timeout=5).stdout.strip()
+                                 text=True, errors="replace", timeout=5).stdout.strip()
             lines.append(f"Processeur : {cpu or platform.machine()}")
         except (OSError, subprocess.TimeoutExpired):
             pass
     elif sys.platform.startswith("linux"):
         try:
-            osr = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
+            osr = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text(encoding="utf-8", errors="replace").splitlines() if "=" in line)
             lines.append(f"Distribution : {osr.get('PRETTY_NAME', '').strip(chr(34))}")
         except OSError:
             pass
         try:
-            cpu = next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+            cpu = next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines()
                        if line.startswith("model name"))
             lines.append(f"Processeur : {cpu}")
         except (OSError, StopIteration):

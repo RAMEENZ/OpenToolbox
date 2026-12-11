@@ -16,6 +16,38 @@ OFFICE_EXT = ("doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "
               "pages", "numbers", "key", "wpd", "vsd", "pub", "html", "htm", "epub", "md")
 
 
+def _looks_binary(head: bytes) -> bool:
+    """Octets de contrôle (hors tabulations et retours à la ligne) : pas du texte (HTML, CSV…)."""
+    ctrl = sum(b < 32 and b not in (9, 10, 13, 12) for b in head)
+    return b"\x00" in head or ctrl > len(head) // 20
+
+
+ZIP_FORMATS = {"docx", "xlsx", "pptx", "docm", "xlsm", "pptm", "odt", "ods", "odp", "odg"}
+
+
+def check_office_input(path: Path) -> None:
+    """Refuse un fichier vide ou dont le contenu ne correspond pas à l'extension. Sans cela, Microsoft Word ouvre
+    n'importe quoi comme du texte et « convertit » un fichier abîmé en document de charabia, sans erreur.
+    Les anciens formats (.doc, .xls…) ne sont pas vérifiés : ils sont souvent du HTML ou du RTF renommé, que Word
+    et LibreOffice ouvrent correctement."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(1024)
+    except OSError as e:
+        raise ToolError(f"lecture impossible : {e}") from None
+    if not head:
+        raise ToolError("le fichier est vide.")
+    ext = path.suffix.lower().lstrip(".")
+    if ext == "pdf" and b"%PDF-" not in head:
+        raise ToolError("ce fichier n'est pas un PDF valide (contenu abîmé ou autre format).")
+    # Un document protégé par mot de passe ou une étiquette de confidentialité est un conteneur OLE (CFB), pas un
+    # zip ; un export HTML ou CSV nommé .xlsx est du texte : les deux s'ouvrent dans Office. Seul un contenu binaire
+    # qui n'est ni l'un ni l'autre est refusé.
+    if (ext in ZIP_FORMATS and not head.startswith((b"PK\x03\x04", b"\xd0\xcf\x11\xe0"))
+            and _looks_binary(head)):
+        raise ToolError(f"ce fichier n'est pas un document .{ext} valide (contenu abîmé ou autre format renommé).")
+
+
 def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | None = None,
                     _cleaned: bool = False) -> Path:
     """Convertit avec Microsoft Office s'il est installé et sait le faire (rendu le plus fidèle), sinon avec
@@ -23,6 +55,8 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
     Hors ligne, les ressources distantes d'un HTML sont retirées AVANT de le confier à Word ou à LibreOffice."""
     from ... import components
 
+    if not _cleaned:
+        check_office_input(path)
     if components.OFFLINE and not _cleaned and path.suffix.lower() in (".html", ".htm", ".xhtml"):
         import re
 

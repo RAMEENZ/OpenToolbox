@@ -126,7 +126,11 @@ def main() -> int:
                 core._CURRENT.job = job
                 out = work / "sortie"
                 out.mkdir()
-                run_batch(job, t, inputs, o, out if t.writes_output else None)
+                try:
+                    run_batch(job, t, inputs, o, out if t.writes_output else None)
+                finally:
+                    if job.unexpected:  # exception inattendue transformée en « fichier en échec » : un bug
+                        raise AssertionError("exception inattendue dans le lot :\n" + job.unexpected[0])
             else:
                 continue
             counts["ok"] += 1
