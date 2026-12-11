@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QFile
 
 from ...core import (
+    existing_dir,
     from_timestamp,
     IS_WINDOWS, BatchTool, FileList, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, error, find_exe, header,
     final_dir, human_size, out_path, reveal, safe_name, unique_path,
@@ -385,8 +386,8 @@ class DuplicatesPage(QWidget):
         self.panel.run_btn.clicked.connect(self.scan)
 
     def scan(self):
-        root = Path(self.folder.text())
-        if not root.is_dir():
+        root = existing_dir(self.folder.text())
+        if root is None:
             error(self, "Choisissez un dossier existant.")
             return
         o = self.form.values()
@@ -699,8 +700,8 @@ class OrganizePage(QWidget):
         self.folder.editingFinished.connect(self.preview)
 
     def plan(self) -> list[tuple[Path, Path]]:
-        root = Path(self.folder.text())
-        if not root.is_dir():
+        root = existing_dir(self.folder.text())
+        if root is None:
             return []
         o = self.form.values()
         limit = dt.datetime.now().timestamp() - o["older"] * 86400
@@ -858,8 +859,8 @@ class StoragePage(QWidget):
         self.panel.run_btn.clicked.connect(self.scan)
 
     def scan(self):
-        root = Path(self.folder.text())
-        if not root.is_dir():
+        root = existing_dir(self.folder.text())
+        if root is None:
             error(self, "Choisissez un dossier existant.")
             return
         du = shutil.disk_usage(root)

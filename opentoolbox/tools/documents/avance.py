@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...core import (
-    BatchTool, Opt, RunPanel, Tool, ToolError, error, header, make_output_dir, out_path, panel, safe_name,
+    BatchTool, Opt, RunPanel, Tool, ToolError, error, existing_file, header, make_output_dir, out_path, panel, safe_name,
     unique_path,
 )
 from .. import register
@@ -427,8 +427,8 @@ class FacturXPage(QWidget):
         self.s.setValue("facturx/iban", d["iban"])
         self.s.setValue("facturx/bic", d["bic"])
         self.s.setValue("facturx/franchise", self.franchise.isChecked())
-        visual = Path(self.pdf_in.text().strip()) if self.pdf_in.text().strip() else None
-        if visual is not None and not visual.is_file():
+        visual = existing_file(self.pdf_in.text()) if self.pdf_in.text().strip() else None
+        if self.pdf_in.text().strip() and visual is None:
             error(self, "Le PDF choisi est introuvable.")
             return
         out = make_output_dir(self.tool.name)

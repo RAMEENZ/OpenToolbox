@@ -160,6 +160,20 @@ m.set_allowed_roots(["dossier/relatif"])
 check("MCP dossiers inutilisables", refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
 m.set_allowed_roots([])
 check("MCP sans limite", not refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
+m.set_allowed_roots([str(Path.home())])
+check("MCP octet nul (avec dossiers autorisés)", refused(lambda: m.local_path(str(Path.home() / "a\x00b"), "f")))
+m.set_allowed_roots([])
+check("MCP octet nul", refused(lambda: m.local_path(str(Path.home() / "a\x00b"), "f")))
+
+# chemins saisis : nom trop long (Linux, macOS), octet nul → « introuvable », jamais d'exception
+from opentoolbox.core import existing_dir, existing_file  # noqa: E402
+
+for s in ("x" * 5000, "/" + "x" * 300, "a\x00b", "", "   "):
+    try:
+        check(f"chemin saisi {s[:8]!r}", existing_dir(s) is None and existing_file(s) is None)
+    except Exception as e:  # noqa: BLE001
+        failures.append(f"chemin saisi {s[:8]!r} : {type(e).__name__}: {e}")
+check("chemin saisi valide", existing_dir(str(Path.home())) is not None)
 check("MCP entier infini", refused(lambda: m.coerce(T["password"].options[0], 1e309)))
 
 for f in failures:

@@ -120,6 +120,28 @@ def utc_from_timestamp(ts: float) -> datetime.datetime:
         raise OverflowError(f"horodatage hors des années 1 à 9999 : {ts}") from e
 
 
+def existing_dir(text: str) -> Path | None:
+    """Dossier saisi par l'utilisateur, s'il existe. Jamais d'exception : un nom trop long (Linux, macOS),
+    un octet nul ou un lecteur absent donnent simplement None."""
+    return _existing(text, Path.is_dir)
+
+
+def existing_file(text: str) -> Path | None:
+    """Fichier saisi par l'utilisateur, s'il existe (mêmes garanties qu'existing_dir)."""
+    return _existing(text, Path.is_file)
+
+
+def _existing(text: str, test) -> Path | None:
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        p = Path(text).expanduser()
+        return p if test(p) else None
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
 def from_timestamp(ts: float) -> datetime.datetime:
     """Date locale d'un horodatage (date de modification d'un fichier…), sans jamais lever d'erreur : avant 1970
     sous Windows, la date UTC ; hors des années 1 à 9999, le 1er janvier 1970."""

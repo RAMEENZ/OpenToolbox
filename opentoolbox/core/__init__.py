@@ -7,6 +7,8 @@ from __future__ import annotations
 from dataclasses import field  # noqa: F401  (réexporté)
 
 from .base import (  # noqa: F401
+    existing_dir,
+    existing_file,
     fold,
     from_timestamp,
     utc_from_timestamp,

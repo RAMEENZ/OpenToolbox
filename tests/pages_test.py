@@ -35,7 +35,7 @@ from opentoolbox.tools.texte.essentiels import GeneratorTool, TransformTool  # n
 HARDWARE = {"webcam", "mic-test", "speaker-test", "screen-record", "dictaphone", "keyboard-test", "screen-tests",
             "keep-awake", "tts", "clipboard", "processes"}
 TEXTS = ["", " ", "-1", "0", "1e309", "NaN", "abc", "12,5", "99999999999999999999999", "../../etc/passwd",
-         "<b>x</b>", "🎉 é ‮", "x" * 5000, "1/0", "((((((((((", "2026-02-30", "25:61"]
+         "<b>x</b>", "🎉 é ‮", "x" * 5000, "a\x00b", "/" + "x" * 300 + "/" + "y" * 300, "1/0", "((((((((((", "2026-02-30", "25:61"]
 
 errors: list[str] = []
 current = [""]
@@ -113,6 +113,8 @@ def main() -> int:
             page.close()
             page.deleteLater()
             pump()
+        except ImportError as e:  # bibliothèque système absente (CI Linux sans libva) : page de remplacement
+            print(f"(ignoré, bibliothèque absente : {e})", flush=True)
         except Exception:  # noqa: BLE001
             hook(*sys.exc_info())
         print(f"· {t.id}", flush=True)

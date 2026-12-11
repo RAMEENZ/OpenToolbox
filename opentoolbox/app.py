@@ -578,6 +578,27 @@ class PrefsDialog(QDialog):
 # --------------------------------------------------------------------------- fenêtre
 
 
+def unavailable_page(tool: Tool, e: Exception) -> QWidget:
+    """Page de remplacement quand un outil ne peut pas s'afficher (bibliothèque système absente…)."""
+    from .core import header
+
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.addWidget(header(tool))
+    if isinstance(e, ImportError):
+        msg = ("Cet outil a besoin des bibliothèques multimédia du système, introuvables ici"
+               + (" (sous Linux : installez les paquets « libva » et « gstreamer » de votre distribution)"
+                  if sys.platform.startswith("linux") else "") + f".\n\nDétail : {e}")
+    else:
+        msg = f"Cet outil n'a pas pu s'afficher : {type(e).__name__} : {e}"
+    lab = QLabel(msg)
+    lab.setWordWrap(True)
+    lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    lay.addWidget(lab)
+    lay.addStretch()
+    return w
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -779,7 +800,12 @@ class MainWindow(QMainWindow):
 
     def ensure_page(self, tool: Tool):
         if tool.id not in self.pages:
-            page = tool.create_widget()
+            try:
+                page = tool.create_widget()
+            except Exception as e:  # noqa: BLE001 — une page qui ne se construit pas ne doit pas fermer l'application
+                if not isinstance(e, ImportError):
+                    sys.excepthook(type(e), e, e.__traceback__)  # journalisé (et détecté par les tests)
+                page = unavailable_page(tool, e)
             page.setContentsMargins(18, 10, 18, 14)
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)

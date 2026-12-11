@@ -155,6 +155,8 @@ def local_path(raw: Any, what: str) -> Path:
     r"""Chemin local absolu venant de l'IA. Refuse les adresses web (FFmpeg les téléchargerait) et les chemins réseau
     Windows (\\serveur\partage : leur simple consultation envoie l'empreinte NTLM de l'utilisateur au serveur)."""
     s = str(raw).strip()
+    if "\x00" in s:
+        raise ToolError(f"{what} : chemin invalide (caractère nul).")
     unc = s.replace("/", "\\").startswith("\\\\")  # « \srv », « //srv », « /\srv »… : partage réseau
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", s) or unc:
         raise ToolError(f"{what} : seuls les fichiers locaux sont acceptés (pas d'adresse web ni de partage réseau).")
@@ -164,7 +166,7 @@ def local_path(raw: Any, what: str) -> Path:
     if ALLOWED_ROOTS:  # résolu : un lien symbolique ou « .. » ne fait pas sortir des dossiers autorisés
         try:
             r = p.resolve()
-        except OSError:
+        except (OSError, ValueError, RuntimeError):
             raise ToolError(f"{what} : chemin invalide.")
         if not any(r == root or r.is_relative_to(root) for root in ALLOWED_ROOTS):
             raise ToolError(f"{what} : en dehors des dossiers autorisés par l'utilisateur ("
