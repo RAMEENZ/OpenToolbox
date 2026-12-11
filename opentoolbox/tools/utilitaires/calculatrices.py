@@ -165,6 +165,48 @@ class Calculator(TransformTool):
 
 
 # --------------------------------------------------------------------------- calculs du quotidien
+# Fonctions pures (testées dans tests/calculs_test.py) ; les pages ne font qu'afficher leurs résultats.
+
+
+def vat(amount: float, rate_pct: float, from_ttc: bool) -> tuple[float, float, float]:
+    """(HT, TVA, TTC) d'un montant HT ou TTC."""
+    r = rate_pct / 100
+    ht, ttc = (amount / (1 + r), amount) if from_ttc else (amount, amount * (1 + r))
+    return ht, ttc - ht, ttc
+
+
+def percents(a: float, b: float, p: float) -> dict[str, float | None]:
+    """p % de a, a ± p %, évolution de a vers b (%), part de a dans b (%), valeur avant une hausse de p % ayant donné a."""
+    return {"part": a * p / 100, "plus": a * (1 + p / 100), "minus": a * (1 - p / 100),
+            "change": (b - a) / abs(a) * 100 if a else None, "share": a / b * 100 if b else None,
+            "before": a / (1 + p / 100) if p != -100 else None}
+
+
+def split_bill(total: float, people: int, tip_pct: float) -> tuple[float, float]:
+    """(total avec pourboire, part de chacun)."""
+    t = total * (1 + tip_pct / 100)
+    return t, t / people
+
+
+def trip_cost(km: float, l_per_100: float, price_l: float, tolls: float, people: int,
+              round_trip: bool) -> tuple[float, float, float, float]:
+    """(distance parcourue, litres, coût total, coût par personne) ; péages comptés à chaque trajet."""
+    legs = 2 if round_trip else 1
+    d = km * legs
+    fuel = d * l_per_100 / 100
+    cost = fuel * price_l + tolls * legs
+    return d, fuel, cost, cost / people
+
+
+def salary(amount: float, kind: str, charges: float, months: int, tax_pct: float) -> tuple[float, float, float]:
+    """(brut, net avant impôt, net après impôt) annuels ; kind : bm, ba, nm ou na (brut/net, mensuel/annuel)."""
+    if kind not in ("bm", "ba", "nm", "na"):
+        raise ValueError(kind)
+    yearly = amount * months if kind.endswith("m") else amount
+    gross = yearly if kind.startswith("b") else yearly / (1 - charges)
+    net = gross * (1 - charges)
+    return gross, net, net * (1 - tax_pct / 100)
+
 
 
 @register
@@ -219,9 +261,8 @@ class EverydayPage(QWidget):
         f.addRow(res)
 
         def upd():
-            a, r = amount.value(), rate.currentData() / 100
-            ht, ttc = (a, a * (1 + r)) if kind.currentData() == "ht" else (a / (1 + r), a)
-            res.setText(f"HT : <b>{money(ht)}</b><br>TVA : <b>{money(ttc - ht)}</b><br>TTC : <b>{money(ttc)}</b>")
+            ht, tva, ttc = vat(amount.value(), rate.currentData(), kind.currentData() == "ttc")
+            res.setText(f"HT : <b>{money(ht)}</b><br>TVA : <b>{money(tva)}</b><br>TTC : <b>{money(ttc)}</b>")
         self._wire(upd, amount, kind, rate)
         return w
 
@@ -240,16 +281,17 @@ class EverydayPage(QWidget):
         v.addStretch()
 
         def upd():
-            A, B, P = a.value(), b.value(), p.value()
-            lines = [f"{fmt_num(P)} % de A = <b>{fmt_num(A * P / 100)}</b>",
-                     f"A + {fmt_num(P)} % = <b>{fmt_num(A * (1 + P / 100))}</b> &nbsp;•&nbsp; "
-                     f"A − {fmt_num(P)} % (remise) = <b>{fmt_num(A * (1 - P / 100))}</b>"]
-            if A:
-                lines.append(f"Évolution de A vers B : <b>{(B - A) / abs(A) * 100:+.2f} %</b>".replace(".", ","))
-            if B:
-                lines.append(f"A représente <b>{fmt_num(A / B * 100)} %</b> de B")
-            if P != -100:
-                lines.append(f"Valeur avant une hausse de {fmt_num(P)} % ayant donné A : <b>{fmt_num(A / (1 + P / 100))}</b>")
+            P = p.value()
+            r = percents(a.value(), b.value(), P)
+            lines = [f"{fmt_num(P)} % de A = <b>{fmt_num(r['part'])}</b>",
+                     f"A + {fmt_num(P)} % = <b>{fmt_num(r['plus'])}</b> &nbsp;•&nbsp; "
+                     f"A − {fmt_num(P)} % (remise) = <b>{fmt_num(r['minus'])}</b>"]
+            if r["change"] is not None:
+                lines.append(f"Évolution de A vers B : <b>{r['change']:+.2f} %</b>".replace(".", ","))
+            if r["share"] is not None:
+                lines.append(f"A représente <b>{fmt_num(r['share'])} %</b> de B")
+            if r["before"] is not None:
+                lines.append(f"Valeur avant une hausse de {fmt_num(P)} % ayant donné A : <b>{fmt_num(r['before'])}</b>")
             res.setText("<br>".join(lines))
         self._wire(upd, a, b, p)
         return w
@@ -269,8 +311,7 @@ class EverydayPage(QWidget):
         f.addRow(res)
 
         def upd():
-            t = total.value() * (1 + tip.value() / 100)
-            per = t / people.value()
+            t, per = split_bill(total.value(), people.value(), tip.value())
             res.setText(f"Total avec pourboire : <b>{money(t)}</b><br>Par personne : <b>{money(per)}</b>"
                         f"<br><span style='color:gray'>arrondi : {money(math.ceil(per))}</span>")
         self._wire(upd, total, people, tip)
@@ -296,11 +337,10 @@ class EverydayPage(QWidget):
         f.addRow(res)
 
         def upd():
-            d = km.value() * rt.currentData()
-            fuel = d * conso.value() / 100
-            cost = fuel * price.value() + tolls.value() * rt.currentData()
+            d, fuel, cost, per = trip_cost(km.value(), conso.value(), price.value(), tolls.value(), people.value(),
+                                           rt.currentData() == 2)
             res.setText(f"Carburant : <b>{fmt_num(round(fuel, 1))} L</b> pour {fmt_num(d)} km<br>Coût total : "
-                        f"<b>{money(cost)}</b><br>Par personne : <b>{money(cost / people.value())}</b>")
+                        f"<b>{money(cost)}</b><br>Par personne : <b>{money(per)}</b>")
         self._wire(upd, km, conso, price, tolls, people, rt)
         return w
 
@@ -330,12 +370,8 @@ class EverydayPage(QWidget):
         f.addRow(note)
 
         def upd():
-            r, m = status.currentData(), months.currentData()
-            a = amount.value()
-            k = kind.currentData()
-            gross_y = {"bm": a * m, "ba": a, "nm": a * m / (1 - r), "na": a / (1 - r)}[k]
-            net_y = gross_y * (1 - r)
-            after = net_y * (1 - tax.value() / 100)
+            m = months.currentData()
+            gross_y, net_y, after = salary(amount.value(), kind.currentData(), status.currentData(), m, tax.value())
             res.setText(f"Brut : <b>{money(gross_y / m)}</b> / mois • {money(gross_y)} / an<br>"
                         f"Net avant impôt : <b>{money(net_y / m)}</b> / mois • {money(net_y)} / an<br>"
                         f"Net après impôt : <b>{money(after / m)}</b> / mois • {money(after)} / an<br>"
@@ -345,6 +381,46 @@ class EverydayPage(QWidget):
 
 
 # --------------------------------------------------------------------------- prêt et épargne
+
+
+def loan(capital: float, rate_pct: float, years: int, insurance_pct: float) -> dict:
+    """Prêt à mensualités constantes, assurance sur le capital initial.
+
+    Renvoie payment (hors assurance), insurance (par mois), interest et insurance_total (sur la durée), et schedule :
+    une ligne par année (année, intérêts payés, capital remboursé, capital restant).
+    """
+    n = years * 12
+    i = rate_pct / 100 / 12
+    pay = capital / n if i == 0 else capital * i / (1 - (1 + i) ** -n)
+    ins = capital * insurance_pct / 100 / 12
+    schedule, bal = [], capital
+    for y in range(1, years + 1):
+        yi = yp = 0.0
+        for _ in range(12):
+            it = bal * i
+            bal -= pay - it
+            yi += it
+            yp += pay - it
+        schedule.append((y, yi, yp, max(bal, 0.0)))
+    return {"payment": pay, "insurance": ins, "interest": pay * n - capital, "insurance_total": ins * n,
+            "schedule": schedule}
+
+
+def savings(initial: float, monthly: float, rate_pct: float, years: int) -> list[tuple[int, float, float]]:
+    """Épargne à intérêts composés (taux annuel converti en taux mensuel équivalent), versement en fin de mois.
+
+    Une ligne par année : (année, total versé, capital).
+    """
+    bal = paid = initial
+    r = (1 + rate_pct / 100) ** (1 / 12) - 1
+    rows = []
+    for y in range(1, years + 1):
+        for _ in range(12):
+            bal = bal * (1 + r) + monthly
+            paid += monthly
+        rows.append((y, paid, bal))
+    return rows
+
 
 
 @register
@@ -432,37 +508,20 @@ class LoanPage(QWidget):
         table.resizeColumnsToContents()
 
     def update_loan(self):
-        P, n = self.cap.value(), self.years.value() * 12
-        i = self.rate.value() / 100 / 12
-        pay = P / n if i == 0 else P * i / (1 - (1 + i) ** -n)
-        ins = P * self.ins.value() / 100 / 12
-        total_int = pay * n - P
+        r = loan(self.cap.value(), self.rate.value(), self.years.value(), self.ins.value())
+        pay, ins, total_int, n = r["payment"], r["insurance"], r["interest"], self.years.value() * 12
         self.loan_res.setText(
             f"Mensualité : <b>{money(pay + ins)}</b> (dont assurance {money(ins)})<br>"
             f"Coût des intérêts : <b>{money(total_int)}</b> • assurance : {money(ins * n)}<br>"
             f"Coût total du crédit : <b>{money(total_int + ins * n)}</b> • total remboursé : {money(pay * n + ins * n)}<br>"
             f"<span style='color:gray'>Revenus conseillés (endettement ≤ 35 %) : {money((pay + ins) / 0.35)} / mois</span>")
-        rows, bal = [], P
-        for y in range(1, self.years.value() + 1):
-            yi = yp = 0.0
-            for _ in range(12):
-                it = bal * i
-                pr = pay - it
-                bal -= pr
-                yi += it
-                yp += pr
-            rows.append([str(y), money(pay + ins), money(yi), money(yp), money(max(bal, 0))])
-        self._fill(self.table, rows)
+        self._fill(self.table, [[str(y), money(pay + ins), money(yi), money(yp), money(bal)]
+                                for y, yi, yp, bal in r["schedule"]])
 
     def update_savings(self):
-        bal, paid = self.init.value(), self.init.value()
-        r = (1 + self.srate.value() / 100) ** (1 / 12) - 1
-        rows = []
-        for y in range(1, self.syears.value() + 1):
-            for _ in range(12):
-                bal = bal * (1 + r) + self.monthly.value()
-                paid += self.monthly.value()
-            rows.append([str(y), money(paid), money(bal - paid), money(bal)])
+        table = savings(self.init.value(), self.monthly.value(), self.srate.value(), self.syears.value())
+        _, paid, bal = table[-1]
+        rows = [[str(y), money(p), money(b - p), money(b)] for y, p, b in table]
         self.save_res.setText(f"Capital final : <b>{money(bal)}</b><br>Total versé : {money(paid)} • "
                               f"intérêts gagnés : <b>{money(bal - paid)}</b>")
         self._fill(self.stable, rows)

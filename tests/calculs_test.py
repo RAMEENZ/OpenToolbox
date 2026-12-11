@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from opentoolbox.tools.utilitaires import calculatrices as calc  # noqa: E402
 from opentoolbox.tools.utilitaires import calculs_fr as fr  # noqa: E402
 from opentoolbox.tools.utilitaires import calculs_fr_social as plus  # noqa: E402
 
@@ -113,6 +114,55 @@ tool = fr.SeverancePay()
 out = tool.generate({"years": 12, "months": 0, "avg12": 3_000, "avg3": 2_800})
 if "9 500,00 €" not in out:
     failures.append("indemnité de licenciement 12 ans × 3 000 € : 9 500,00 € attendu")
+
+# --------------------------------------------------------------------------- calculs du quotidien
+# TVA : 100 € HT à 20 % → 20 € de TVA, 120 € TTC ; 211 € TTC à 5,5 % → 211 / 1,055 = 200 € HT, 11 € de TVA.
+check("TVA depuis HT", calc.vat(100, 20, False)[2], 120)
+ht, tva, ttc = calc.vat(211, 5.5, True)
+check("TVA depuis TTC : HT", ht, 200)
+check("TVA depuis TTC : TVA", tva, 11)
+# A = 200, B = 250, 15 % : 30 ; 230 ; 170 ; évolution +25 % ; A = 80 % de B ; avant hausse : 200 / 1,15 = 173,913.
+pc = calc.percents(200, 250, 15)
+for k, want in (("part", 30), ("plus", 230), ("minus", 170), ("change", 25), ("share", 80), ("before", 173.913)):
+    check(f"pourcentages : {k}", pc[k], want, 0.001)
+if calc.percents(0, 0, -100)["change"] is not None or calc.percents(0, 0, -100)["before"] is not None:
+    failures.append("pourcentages : division par zéro non évitée")
+# Addition 120 € + 10 % de pourboire = 132 €, à 4 : 33 €.
+check("addition : par personne", calc.split_bill(120, 4, 10)[1], 33)
+# Trajet aller-retour 450 km à 6,5 L/100 et 1,85 €/L, péage 20 € par trajet, 2 personnes :
+# 900 km, 58,5 L, 58,5 × 1,85 = 108,225 € + 2 × 20 € = 148,225 € ; 74,1125 € chacun.
+d, fuel, cost, per = calc.trip_cost(450, 6.5, 1.85, 20, 2, True)
+check("trajet : distance", d, 900)
+check("trajet : litres", fuel, 58.5)
+check("trajet : coût", cost, 148.225, 0.001)
+check("trajet : par personne", per, 74.1125, 0.001)
+# Salaire : 2 500 € brut × 12, 22 % de cotisations → 30 000 € brut, 23 400 € net, 21 060 € après 10 % d'impôt ;
+# dans l'autre sens, 1 950 € net × 12 / 0,78 = 30 000 € brut.
+g, net, after = calc.salary(2_500, "bm", 0.22, 12, 10)
+check("salaire : brut annuel", g, 30_000)
+check("salaire : net annuel", net, 23_400)
+check("salaire : après impôt", after, 21_060)
+check("salaire : net → brut", calc.salary(1_950, "nm", 0.22, 12, 0)[0], 30_000)
+
+# --------------------------------------------------------------------------- prêt et épargne
+# 10 000 € à 12 % sur 1 an : i = 1 %/mois, 10 000 × 0,01 / (1 − 1,01^−12) = 888,49 € ; intérêts 12 × 888,4879 − 10 000.
+lo = calc.loan(10_000, 12, 1, 0)
+check("prêt 12 % 1 an : mensualité", lo["payment"], 888.49)
+check("prêt 12 % 1 an : intérêts", lo["interest"], 661.85)
+check("prêt 12 % 1 an : intérêts de l'échéancier", lo["schedule"][0][1], 661.85)
+check("prêt 12 % 1 an : capital restant", lo["schedule"][-1][3], 0)
+# 200 000 € à 3,5 % sur 20 ans : 1 159,92 €/mois (valeur publiée par tous les simulateurs bancaires) ;
+# assurance 0,30 % du capital : 200 000 × 0,003 / 12 = 50 €/mois, 12 000 € sur 20 ans.
+lo = calc.loan(200_000, 3.5, 20, 0.30)
+check("prêt immobilier : mensualité", lo["payment"], 1_159.92)
+check("prêt immobilier : assurance", lo["insurance"], 50)
+check("prêt immobilier : assurance totale", lo["insurance_total"], 12_000)
+check("prêt immobilier : capital total remboursé", sum(r[2] for r in lo["schedule"]), 200_000)
+check("prêt à taux zéro : mensualité", calc.loan(12_000, 0, 1, 0)["payment"], 1_000)
+# Épargne : 12,682503 %/an = 1 %/mois exactement ; 100 €/mois pendant 1 an : 100 × (1,01^12 − 1) / 0,01 = 1 268,25 €.
+check("épargne : capital", calc.savings(0, 100, 12.682503013197, 1)[-1][2], 1_268.25)
+check("épargne sans intérêt : capital", calc.savings(1_000, 100, 0, 10)[-1][2], 13_000)
+check("épargne sans intérêt : versé", calc.savings(1_000, 100, 0, 10)[-1][1], 13_000)
 
 # --------------------------------------------------------------------------- barèmes périmés
 if fr.stale_note(datetime.date(fr.BAREMES_ANNEE, 12, 31)):
