@@ -15,7 +15,7 @@ dependencies = [
     "pypdfium2>=4.20",
     "Pillow>=10.0",
     "qrcode>=7.4",
-    "yt-dlp>=2024.1.1",
+    "yt-dlp>=2025.1.1",  # versions antérieures : failles corrigées (CVE-2024-38519…)
     "psutil>=5.9",
     "cryptography>=42",
     "pyyaml>=6",
@@ -38,7 +38,7 @@ dependencies = [
 
 [project.optional-dependencies]
 heic = ["pillow-heif>=0.16"]
-build = ["pyinstaller>=6.5"]
+build = ["pyinstaller>=6.5", "setuptools>=68"]  # setuptools : installation sans isolation (verrou)
 
 [project.gui-scripts]
 opentoolbox = "opentoolbox.app:main"

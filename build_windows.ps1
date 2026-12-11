@@ -13,13 +13,18 @@ if (-not (Test-Path .venv)) {
 }
 .\.venv\Scripts\python --version
 .\.venv\Scripts\python -m pip install --upgrade pip
-.\.venv\Scripts\pip install -e ".[build,heic]"
+# versions et empreintes figées (requirements.lock) : même résultat à chaque construction
+.\.venv\Scripts\pip install --require-hashes -r requirements.lock
+if ($LASTEXITCODE -ne 0) { throw "dépendances" }
+.\.venv\Scripts\pip install --no-deps --no-build-isolation -e .
 .\.venv\Scripts\pyinstaller --noconfirm --clean opentoolbox.spec
 if ($WithFFmpeg) {
   # intègre tous les composants (téléchargements vérifiés par empreinte SHA-256)
   .\.venv\Scripts\python packaging\vendor.py dist\OpenToolbox
   if ($LASTEXITCODE -ne 0) { throw "échec de l'intégration des composants" }
 }
+.\.venv\Scripts\python packaging\licenses.py dist\OpenToolbox  # licences des logiciels tiers
+if ($LASTEXITCODE -ne 0) { throw "licences" }
 if ($WithFFmpeg) {
   # archive unique (refusée au-delà de 2 Go, limite de GitHub) ; sans composants, archive légère de développement
   .\.venv\Scripts\python packaging\make_archive.py dist\OpenToolbox dist\OpenToolbox-windows.zip

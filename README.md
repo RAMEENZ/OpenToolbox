@@ -247,9 +247,15 @@ Les contributions sont les bienvenues : ouvrez une *issue* pour proposer un outi
 
 Code d'OpenToolbox : [MIT](LICENSE) © 2026 Arthur Spinazzola.
 
-Les versions téléchargées incluent des logiciels tiers sous leur propre licence :
-[FFmpeg](https://ffmpeg.org) (GPL, compilation [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)),
-[7-Zip](https://www.7-zip.org) (LGPL, restriction unRAR),
-[Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0),
-[Qt / PySide6](https://www.qt.io/qt-for-python) (LGPL),
-[PDFium](https://pdfium.googlesource.com/pdfium/) (BSD) et [pypdf](https://github.com/py-pdf/pypdf) (BSD).
+Les versions téléchargées incluent des logiciels tiers sous leur propre licence, notamment
+[FFmpeg](https://ffmpeg.org) (GPL v3, compilation [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)),
+[LibreOffice](https://www.libreoffice.org) (MPL 2.0), [7-Zip](https://www.7-zip.org) (LGPL, restriction unRAR),
+[Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache 2.0), [Qt / PySide6](https://www.qt.io/qt-for-python)
+(LGPL v3), [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [PDFium](https://pdfium.googlesource.com/pdfium/)
+et [pypdf](https://github.com/py-pdf/pypdf) (BSD), ainsi que des modèles d'IA (Whisper, Qwen2.5, Real-ESRGAN, LaMa,
+DDColor…).
+
+La liste complète (version exacte, licence, adresse des sources de chaque composant, bibliothèque Python et modèle)
+et les textes de licence sont livrés avec l'application, dans le dossier **`THIRD_PARTY_LICENSES`** (sous macOS :
+`OpenToolbox.app/Contents/Resources/THIRD_PARTY_LICENSES`).
+

@@ -888,7 +888,10 @@ class MainWindow(QMainWindow):
             self, APP_NAME,
             f"<h3>{APP_NAME} {APP_VERSION}</h3><p>Boîte à outils multiplateforme (Windows, macOS, Linux) : "
             f"{len(self.tools)} outils, tout est traité localement.</p>"
-            "<p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p>"))
+            "<p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p>"
+            "<p>Code sous licence MIT. Les logiciels et modèles tiers inclus gardent leur propre licence (GPL, LGPL, "
+            "MPL, Apache…) : liste complète, textes et adresses des sources dans le dossier "
+            "<b>THIRD_PARTY_LICENSES</b> de l'application.</p>"))
         h.addAction(a)
 
     # ------------------------------------------------------------------ mises à jour

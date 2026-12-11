@@ -24,10 +24,14 @@ from .core import (
 
 UA = {"User-Agent": f"{APP_NAME}/{APP_VERSION}"}
 SEVEN_ZIP = "26.06"
-FFMPEG_BASE = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+# Compilation figée (celle de fin de mois, que BtbN conserve) : même FFmpeg à chaque construction, empreinte inscrite
+# dans checksums.py. Sources exactes : commit 945159fc5b de FFmpeg (voir packaging/licenses/NOTICE.md).
+FFMPEG_BUILD = "autobuild-2026-11-30-12-45"
+FFMPEG_VERSION = "n8.1.3-1018-g945159fc5b"
+FFMPEG_BASE = f"https://github.com/BtbN/FFmpeg-Builds/releases/download/{FFMPEG_BUILD}/"
 # variante « shared » : ffmpeg et ffprobe partagent les mêmes bibliothèques (deux fois plus léger que « static »)
-FFMPEG_FILE = ("ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip" if IS_WINDOWS
-               else "ffmpeg-n8.1-latest-linux64-gpl-shared-8.1.tar.xz")
+FFMPEG_FILE = (f"ffmpeg-{FFMPEG_VERSION}-win64-gpl-shared-8.1.zip" if IS_WINDOWS
+               else f"ffmpeg-{FFMPEG_VERSION}-linux64-gpl-shared-8.1.tar.xz")
 TESSDATA_URL = f"https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/{TESSDATA_COMMIT}/{{}}.traineddata"
 PDF_TTF_URL = f"https://raw.githubusercontent.com/tesseract-ocr/tesseract/{TESSERACT_COMMIT}/tessdata/pdf.ttf"
 # macOS (Apple Silicon) : FFmpeg statique signé de Martin Riedl, version figée
@@ -74,13 +78,13 @@ def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | No
     """Télécharge url vers dest (fichier .part puis renommage) avec progression et annulation.
 
     Sécurité : le fichier n'est gardé que si son empreinte SHA-256 est celle attendue (table checksums.py, ou
-    sha256 fourni) ; un fichier sans empreinte connue est refusé. sha256="" : liste d'empreintes elle-même
-    (fichier checksums de FFmpeg), protégée par HTTPS."""
+    sha256 fourni, ex. empreinte publiée par GitHub pour une mise à jour) ; un fichier sans empreinte est toujours
+    refusé."""
     import hashlib
 
     check_online(label)
     expected = SHA256.get(url, "") if sha256 is None else sha256
-    if sha256 is None and not expected:
+    if not expected:
         raise ToolError(f"téléchargement refusé ({label}) : aucune empreinte de contrôle connue pour {url}.")
     if not url.startswith("https://"):
         raise ToolError(f"téléchargement refusé ({label}) : adresse non sécurisée.")
@@ -110,7 +114,7 @@ def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | No
         if isinstance(e, OSError):
             raise ToolError(f"téléchargement impossible ({label}) : {e}.\nVérifiez la connexion Internet.")
         raise
-    if expected and digest.hexdigest() != expected.lower():
+    if digest.hexdigest() != expected.lower():
         part.unlink(missing_ok=True)
         raise ToolError(f"fichier téléchargé altéré ou inattendu ({label}) : empreinte incorrecte, fichier supprimé.")
     part.replace(dest)
@@ -148,14 +152,7 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
     wanted = {f"ffmpeg{exe}", f"ffprobe{exe}"}
     found = set()
     with tempfile.TemporaryDirectory(prefix="otb-dl-") as tmp:
-        # FFmpeg « latest » change chaque jour : son empreinte vient de la liste publiée avec la même version
-        sums = download(job, FFMPEG_BASE + "checksums.sha256", Path(tmp) / "checksums.sha256", "FFmpeg (empreintes)",
-                        sha256="")
-        expected = next((ln.split()[0] for ln in sums.read_text(encoding="utf-8").splitlines()
-                         if ln.strip().endswith(FFMPEG_FILE)), "")
-        if not expected:
-            raise ToolError("empreinte de FFmpeg introuvable : installation refusée.")
-        arc = download(job, FFMPEG_BASE + FFMPEG_FILE, Path(tmp) / FFMPEG_FILE, "FFmpeg", sha256=expected)
+        arc = download(job, FFMPEG_BASE + FFMPEG_FILE, Path(tmp) / FFMPEG_FILE, "FFmpeg")  # empreinte : checksums.py
         job.log("Décompression…")
         if arc.suffix == ".zip":  # Windows : exécutables et DLL côte à côte dans bin/
             with zipfile.ZipFile(arc) as z:
