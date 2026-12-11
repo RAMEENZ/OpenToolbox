@@ -171,7 +171,8 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
         stage = staging_path(rel.version)
         shutil.rmtree(stage, ignore_errors=True)
         job.log("Décompression…")
-        tmp = Path(tempfile.mkdtemp(prefix=f".{APP_NAME}-extraction-", dir=bundle_root().parent))
+        # nom court : les chemins les plus longs de l'application frôlent la limite Windows de 260 caractères
+        tmp = Path(tempfile.mkdtemp(prefix=".otb-x-", dir=bundle_root().parent))
         try:
             app = _extract(job, archive, tmp)
             app.rename(stage)
@@ -238,9 +239,17 @@ def launch_installer(stage: Path, relaunch: bool = True) -> None:
         # cwd hors du dossier de l'application : sinon PowerShell le garde ouvert et ne peut pas le déplacer
         # (cas habituel : OpenToolbox.exe lancé d'un double-clic a son propre dossier comme dossier courant)
         powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-        subprocess.Popen([str(powershell) if powershell.is_file() else "powershell", "-NoProfile", "-ExecutionPolicy",
-                          "Bypass", "-WindowStyle", "Hidden", "-File", str(script)], close_fds=True,
-                         cwd=updates_dir(), creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS)
+        cmd = [str(powershell) if powershell.is_file() else "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+               "-WindowStyle", "Hidden", "-File", str(script)]
+        # surtout pas DETACHED_PROCESS : sans console, powershell.exe quitte aussitôt (code 0) sans lancer le script,
+        # et la mise à jour n'était jamais installée. CREATE_NO_WINDOW lui donne une console invisible.
+        # BREAKAWAY_FROM_JOB : survivre à l'application si elle tourne dans un « job » Windows (refusé parfois)
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        try:
+            subprocess.Popen(cmd, close_fds=True, cwd=updates_dir(),
+                             creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB)
+        except OSError:
+            subprocess.Popen(cmd, close_fds=True, cwd=updates_dir(), creationflags=flags)
     else:
         script = updates_dir() / "installer.sh"
         script.write_text(LINUX_SCRIPT.format(pid=os.getpid(), app=_sh(str(app)), new=_sh(str(stage)),
@@ -274,7 +283,7 @@ def cleanup_old() -> None:
             shutil.rmtree(p, ignore_errors=True)
     if pending_stage() is None:
         _marker().unlink(missing_ok=True)
-    for p in parent.glob(f".{APP_NAME}-extraction-*"):
+    for p in [*parent.glob(f".{APP_NAME}-extraction-*"), *parent.glob(".otb-x-*")]:
         try:
             if time.time() - p.stat().st_mtime > 3600:
                 shutil.rmtree(p, ignore_errors=True)

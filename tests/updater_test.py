@@ -92,10 +92,44 @@ def main() -> int:
     updater._marker().unlink(missing_ok=True)
     if updater.pending_stage() is not None:
         failures.append("dossier non préparé par l'application accepté")
+    # 4. vrai remplacement par le script (PowerShell / sh) lancé comme le fait l'application, après sa « fermeture »
+    failures += swap_test()
     for f in failures:
         print(f"✖ {f}")
     print("mise à jour : " + ("OK" if not failures else f"{len(failures)} ERREUR(S)"))
     return 1 if failures else 0
+
+
+def swap_test() -> list[str]:
+    import subprocess
+    import time
+
+    root = Path(tempfile.mkdtemp(prefix="otb-swap-"))
+    app, stage = root / "OpenToolbox", root / ".OpenToolbox-mise-a-jour-99.0.0"
+    for d, content in ((app, "ancienne"), (stage, "nouvelle")):
+        (d / "_internal").mkdir(parents=True)
+        (d / "version.txt").write_text(content)
+    holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3)"])  # l'application qui se ferme
+    updater.bundle_root = lambda: app
+    real_getpid = updater.os.getpid
+    updater.os.getpid = lambda: holder.pid
+    try:
+        updater.launch_installer(stage, relaunch=False)
+    finally:
+        updater.os.getpid = real_getpid
+    holder.wait()
+    script = updater.updates_dir() / ("installer.ps1" if updater.IS_WINDOWS else "installer.sh")
+    deadline = time.time() + 90
+    while time.time() < deadline and script.exists():
+        time.sleep(0.5)
+    if script.exists():
+        return ["script de remplacement jamais exécuté"]
+    errors = []
+    if (app / "version.txt").read_text() != "nouvelle":
+        errors.append("dossier de l'application non remplacé")
+    if stage.exists() or Path(str(app) + ".ancienne-version").exists():
+        errors.append("restes après le remplacement")
+    return errors
 
 
 if __name__ == "__main__":
