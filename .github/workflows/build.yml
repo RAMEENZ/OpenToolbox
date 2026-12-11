@@ -112,8 +112,11 @@ jobs:
       - run: python tests/updater_test.py
         env: { PYTHONIOENCODING: utf-8 }
       - run: python tests/calculs_test.py
-        env: { PYTHONIOENCODING: utf-8 }
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/redact_test.py
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+      - name: Liste des outils et nombres du README à jour
+        run: python packaging/tool_list.py --check
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - name: Types (mypy, informatif)
         continue-on-error: true

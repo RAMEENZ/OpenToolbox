@@ -10,7 +10,7 @@
   <a href="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml"><img src="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml/badge.svg" alt="Construction"></a>
 </p>
 
-<h3 align="center">La boîte à outils du quotidien, gratuite, en français et 100 % hors ligne.</h3>
+<h3 align="center">La boîte à outils du quotidien, gratuite, en français, qui traite tout sur votre ordinateur.</h3>
 
 <p align="center">
 Fusionner des PDF, compresser des vidéos, convertir des images, créer une facture, lire le texte d'un scan,<br>
@@ -32,7 +32,7 @@ calculer un prêt… <b>240 outils</b> réunis dans une seule application, sans 
 | | |
 |---|---|
 | 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
-| 📦 **Rien à installer** | FFmpeg, 7-Zip, l'OCR (28 langues), LibreOffice et les modèles d'IA sont inclus : un seul téléchargement, tout fonctionne hors ligne. |
+| 📦 **Rien à installer** | FFmpeg, 7-Zip, l'OCR (28 langues), LibreOffice et les modèles d'IA sont inclus : un seul téléchargement, et tout fonctionne hors ligne, sauf les quelques outils dont c'est le rôle d'aller sur Internet. |
 | 🧰 **240 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
@@ -129,10 +129,19 @@ Microsoft Office pour Mac n'est pas piloté : les conversions passent par LibreO
 Construit sur Ubuntu 22.04 : fonctionne sur la plupart des distributions récentes en 64 bits (x86_64).
 
 ### Mises à jour
-Plus besoin de retourner sur GitHub : **Aide › Mises à jour…** télécharge la nouvelle version, vérifie son
-empreinte SHA-256, puis la met en place en quelques secondes au redémarrage (ou à la fermeture, si vous préférez
-attendre). Réglages, favoris, composants et modèles d'IA sont conservés ; en cas de problème, l'ancienne version
-est remise en place.
+Plus besoin de retourner sur GitHub : **Aide › Mises à jour…** télécharge la nouvelle version, vérifie sa
+**signature** et son empreinte SHA-256, puis la met en place en quelques secondes au redémarrage (ou à la
+fermeture, si vous préférez attendre). Réglages, favoris, composants et modèles d'IA sont conservés ; en cas de
+problème, l'ancienne version est remise en place.
+
+- **Mises à jour légères** (Windows, Linux) : quand FFmpeg, LibreOffice, l'OCR et les modèles n'ont pas changé,
+  seule l'application est téléchargée (moins de 0,5 Go au lieu de 1,8 Go) ; les composants déjà installés sont
+  réutilisés sans copie ni place en plus. Sur Mac, l'application étant signée d'un bloc, l'archive est complète.
+- **Signature** : chaque fichier publié est signé (Ed25519) avec une clé que seul le projet détient. Même si le
+  compte GitHub ou une release était compromis, une version non signée par cette clé serait refusée. Les
+  empreintes (`SHA256SUMS.txt`) et une attestation de provenance GitHub accompagnent chaque version.
+- Depuis la 1.8.6 ou avant, la mise à jour intégrée ne fonctionne pas : téléchargez la nouvelle version une fois
+  à la main ; les suivantes se feront depuis l'application.
 
 Au premier lancement, OpenToolbox vous demande s'il peut vérifier lui-même, une fois par jour, qu'une nouvelle
 version existe : seule la liste des versions publiées sur GitHub est consultée, rien n'est envoyé ni installé sans
@@ -140,7 +149,9 @@ votre accord. Piloté par une IA (MCP), il ne vérifie jamais rien.
 
 ## 🧩 Tout est inclus
 
-Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors ligne** dès le premier lancement.
+Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors ligne** dès le premier lancement,
+à l'exception des outils qui ont besoin d'Internet par nature : test de débit, téléchargement de vidéo, page web
+→ PDF, outils réseau et modèles facultatifs.
 
 | Composant | Sert à | Dans la version téléchargée |
 |---|---|---|
@@ -149,8 +160,9 @@ Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors 
 | Tesseract (OCR) | lire le texte des scans et images | ✅ inclus, 28 langues |
 | LibreOffice | Word, Excel, PowerPoint, OpenDocument ↔ PDF | ✅ inclus |
 | Microsoft Office | les mêmes conversions, au rendu le plus fidèle | 🔎 **détecté automatiquement** sous Windows : s'il est installé, Word, Excel et PowerPoint sont utilisés en priorité (macros désactivées, fichiers ouverts en lecture seule) |
-| Modèles d'IA | transcription (Whisper), détourage, agrandissement, gomme magique, colorisation, séparation voix/musique, résumé (Qwen2.5), traduction français ↔ anglais | ✅ inclus (un modèle par outil) |
+| Modèles d'IA | transcription (Whisper), détourage, agrandissement, gomme magique, colorisation, résumé (Qwen2.5), traduction français ↔ anglais | ✅ inclus (un modèle par outil) |
 | Modèles plus gros | transcription précise, résumé 1,5B, traduction espagnol, allemand, italien, portugais, néerlandais | ➕ facultatifs : **Aide › Composants**, seulement à votre demande |
+| Séparation voix / musique | modèle Kim Vocal 2 (Ultimate Vocal Remover) | ➕ téléchargé à la première utilisation, depuis le dépôt d'Ultimate Vocal Remover : son auteure n'a publié aucune licence, OpenToolbox ne peut donc pas le redistribuer |
 
 ### 🔒 Sécurité et confidentialité
 
@@ -158,10 +170,14 @@ Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors 
 - Les seules connexions sont celles que vous demandez : outils réseau (test de débit, téléchargement de vidéo,
   vérification de site), vérification des mises à jour (avec votre accord) et modèles facultatifs.
 - **Chaque fichier téléchargé est vérifié** par son empreinte SHA-256, à une adresse figée : un fichier modifié
-  ou inattendu est refusé et supprimé. Les mises à jour sans empreinte publiée sont refusées.
-- Documents Office convertis **sans exécuter leurs macros** ; archives extraites sans pouvoir écrire hors du
-  dossier choisi.
+  ou inattendu est refusé et supprimé. Si l'adresse d'origine d'un composant disparaît, une copie de secours
+  hébergée par le projet est utilisée, vérifiée par la même empreinte.
+- Les **mises à jour** doivent porter la signature du projet (voir « Mises à jour ») : sinon, elles sont refusées.
+- Documents Office convertis **sans exécuter leurs macros** et sans charger d'image ou de lien distant ; vidéos
+  lues sans suivre les liens qu'elles contiennent (playlists piégées) ; archives extraites sans pouvoir écrire
+  hors du dossier choisi.
 - Piloté par une IA (MCP), OpenToolbox n'accède **jamais** au réseau : adresses web et partages réseau refusés.
+  Vous pouvez en plus limiter les dossiers auxquels l'IA a accès.
 
 ## 🎯 Ergonomie
 
@@ -204,7 +220,7 @@ serveur joignable depuis Internet, ce qu'OpenToolbox refuse volontairement d'ouv
 - **Vous gardez la main** : choix des catégories accessibles ; les fichiers d'origine ne sont jamais modifiés, sauf
   si vous l'autorisez explicitement.
 
-**Détails** : environ 165 outils exposés (traitement de fichiers, texte, générateurs ; pas les pages interactives).
+**Détails** : 191 outils exposés (traitement de fichiers, texte, générateurs ; pas les pages interactives).
 Le mode compact (`--mcp --compact`) n'expose que 3 outils (`find_tools`, `get_tool_schema`, `run_tool`), pour les
 clients qui chargent toute la liste dans leur contexte.
 
@@ -225,11 +241,13 @@ PyInstaller ne fait pas de compilation croisée : construisez chaque version **s
 - **Linux** : `./build_linux.sh` produit `dist/OpenToolbox/` (avec FFmpeg, 7-Zip et l'OCR) et une archive `.tar.gz`.
   `./install_linux.sh` l'installe dans le menu des applications.
 - **Windows** : `powershell -ExecutionPolicy Bypass -File build_windows.ps1 -WithFFmpeg`.
-- **GitHub Actions** : chaque tag `v*` construit et vérifie les deux versions, puis les publie dans une Release.
+- **GitHub Actions** : chaque envoi lance les tests ; chaque tag `v*` construit et vérifie les trois versions,
+  les signe (secret `OTB_SIGNING_KEY`) et les publie dans une Release. Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Ajouter un outil
 
-Chaque outil est une classe enregistrée avec `@register` dans `opentoolbox/tools/*.py` :
+Chaque outil est une classe enregistrée avec `@register` dans `opentoolbox/tools/<catégorie>/*.py` (liste
+complète : [docs/OUTILS.md](docs/OUTILS.md), générée par `python packaging/tool_list.py`) :
 
 - `BatchTool` : liste de fichiers + options déclaratives (`Opt`) + `process()`. File d'attente, progression,
   annulation et dossier de sortie sont gérés automatiquement.

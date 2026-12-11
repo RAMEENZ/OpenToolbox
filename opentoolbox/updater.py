@@ -3,8 +3,8 @@ Ed25519 du projet + SHA-256) et remplace le dossier de l'application au redémar
 données sont ailleurs).
 
 Mise à jour légère (Windows, Linux) : si les composants de la nouvelle version (FFmpeg, LibreOffice, modèles…) sont
-identiques à ceux déjà installés (inventaire components.json signé), seule l'application est téléchargée (≈ 0,5 Go
-au lieu de 1,9 Go) et les composants déjà présents y sont reliés (liens physiques : ni copie, ni place en plus).
+identiques à ceux déjà installés (inventaire components.json signé), seule l'application est téléchargée (< 0,5 Go
+au lieu de 1,8 Go) et les composants déjà présents y sont reliés (liens physiques : ni copie, ni place en plus).
 
 Seule la version compilée (dossier portable Linux ou Windows) se met à jour ainsi ; depuis les sources : git pull.
 Aucune vérification n'est faite sans l'accord de l'utilisateur, ni jamais quand OpenToolbox est piloté par une IA.
