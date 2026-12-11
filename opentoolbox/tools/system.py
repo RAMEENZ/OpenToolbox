@@ -672,6 +672,10 @@ class ClipboardHistory:
     def _changed(self):
         if not self.enabled or self._ignore:
             return
+        from ..core import clipboard_is_secret
+
+        if clipboard_is_secret(QGuiApplication.clipboard().mimeData()):
+            return  # mot de passe copié depuis un gestionnaire (KeePass, Bitwarden…) : jamais mémorisé
         text = QGuiApplication.clipboard().text()
         if not text.strip():
             return

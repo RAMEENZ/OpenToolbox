@@ -23,7 +23,7 @@ dependencies = [
     "tzdata",
     "tesserocr>=2.7",
     "python-docx>=1.1",
-    "mammoth>=1.6",
+    "mammoth>=1.11",  # 1.11 : images liées ne lisent plus les fichiers locaux
     "openpyxl>=3.1",
     "asn1crypto>=1.5",  # lecture des signatures électroniques des PDF
     "factur-x>=7.10",  # facture électronique (XML EN 16931 + schémas officiels)

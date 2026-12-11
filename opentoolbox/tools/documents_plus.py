@@ -863,6 +863,8 @@ def _llm(key: str):
 def chat(job, key: str, system: str, user: str, max_new: int = 700) -> str:
     """Réponse du modèle (décodage glouton, annulable jeton par jeton)."""
     gen, tok = _llm(key)
+    # un document ne doit pas pouvoir fermer le message et écrire des consignes à la place de l'application
+    user = re.sub(r"<\|(im_start|im_end|endoftext)\|>", "", user)
     prompt = (f"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n"
               "<|im_start|>assistant\n")
     ids = []

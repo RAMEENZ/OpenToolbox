@@ -51,8 +51,12 @@ def source_html(path: Path) -> str:
 
 def clean_tree(body):
     """Nettoie le HTML (notamment celui de Qt) : scripts, styles internes, propriétés « -qt- »."""
-    for bad in body.xpath(".//script|.//style|.//meta|.//link|.//head"):
+    for bad in body.xpath(".//script|.//style|.//meta|.//link|.//head|.//iframe|.//object|.//embed|.//form"
+                          "|.//base"):
         bad.drop_tree()
+    for a in body.xpath(".//*[@href]"):  # liens « javascript: » ou « data: » : retirés
+        if re.match(r"\s*(javascript|vbscript|data):", a.get("href") or "", re.I):
+            del a.attrib["href"]
     for el in body.iter():
         if not isinstance(el.tag, str):
             continue
@@ -114,6 +118,21 @@ def chapters_from(path: Path, split_h1: bool) -> list[tuple[str, list, Path]]:
     return chapters
 
 
+def _is_image(f: Path) -> bool:
+    if f.suffix.lower() not in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"):
+        return False
+    if f.suffix.lower() == ".svg":
+        return b"<svg" in f.read_bytes()[:4096]
+    from PIL import Image
+
+    try:
+        with Image.open(f) as im:
+            im.verify()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @register
 class MakeEpub(BatchTool):
     id = "epub"
@@ -151,25 +170,39 @@ class MakeEpub(BatchTool):
         images: dict[Path, str] = {}  # fichier source → nom dans l'EPUB
         docs = []
         for n, (ctitle, els, base) in enumerate(chapters, 1):
+            dropped: set = set()  # images retirées qui sont elles-mêmes des éléments du chapitre
+
+            def drop(img):
+                dropped.add(id(img))
+                img.drop_tree()
+
             for img in [i for e in els for i in ([e] if e.tag == "img" else e.xpath(".//img"))]:
                 src = (img.get("src") or "").strip()
                 if not src or re.match(r"^[a-z]+:", src) and not src.startswith("file:"):
                     if src.startswith(("http:", "https:")):
-                        img.drop_tree()  # un EPUB ne doit pas dépendre d'Internet
+                        drop(img)  # un EPUB ne doit pas dépendre d'Internet
                     continue
                 raw = src.removeprefix("file://").split("#")[0].split("?")[0]
+                if re.match(r"^/[A-Za-z]:", raw):  # file:///C:/… (Windows)
+                    raw = raw[1:]
                 # les chemins d'images sont des URL : « mes%20photos/plage.jpg » désigne « mes photos/plage.jpg »
                 cands = [base / raw, base / urllib.parse.unquote(raw)]
                 f = next((c.resolve() for c in cands if c.is_file()), None)
                 if f is None:
                     job.log(f"⚠ image introuvable, ignorée : {urllib.parse.unquote(src)}")
-                    img.drop_tree()
+                    drop(img)
+                    continue
+                # un document reçu ne doit pas pouvoir glisser n'importe quel fichier de l'ordinateur dans le livre :
+                # seulement de vraies images, rangées avec le document (son dossier ou le dossier parent)
+                if not f.is_relative_to(base.resolve().parent) or not _is_image(f):
+                    job.log(f"⚠ image ignorée (hors du dossier du document, ou pas une image) : {f.name}")
+                    drop(img)
                     continue
                 if f not in images:
                     images[f] = f"images/img{len(images) + 1}{f.suffix.lower()}"
                 img.set("src", images[f])
                 img.set("alt", (img.get("alt") or "").strip())
-            body = "\n".join(etree.tostring(e, method="xml", encoding="unicode") for e in els)
+            body = "\n".join(etree.tostring(e, method="xml", encoding="unicode") for e in els if id(e) not in dropped)
             xhtml = XHTML.format(lang=lang, title=html.escape(ctitle), body=body)
             try:
                 etree.fromstring(xhtml.encode("utf-8"))

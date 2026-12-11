@@ -879,8 +879,14 @@ class NotesPage(QWidget):
             self.notes = json.loads(raw) or [""]
         except ValueError:
             self.notes = [""]
+        if not isinstance(self.notes, list) or not all(isinstance(n, str) for n in self.notes):
+            self.notes = [""]
         self.save_timer = QTimer(self, singleShot=True, interval=600)
         self.save_timer.timeout.connect(self.save)
+        from PySide6.QtWidgets import QApplication
+
+        # fermeture juste après une frappe : l'enregistrement différé est fait tout de suite
+        QApplication.instance().aboutToQuit.connect(lambda: self.save_timer.isActive() and self.save())
         self.refresh_list()
         self.list.currentRowChanged.connect(self.show_note)
         self.edit.textChanged.connect(self.changed)

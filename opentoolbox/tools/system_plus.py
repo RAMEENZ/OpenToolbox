@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QPixmap
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
@@ -96,6 +96,23 @@ def clean_targets() -> list[CleanTarget]:
     return t
 
 
+def _real_dir(p: Path) -> bool:
+    """Vrai dossier : ni lien symbolique ni jonction Windows (qui mèneraient hors du dossier à nettoyer)."""
+    try:
+        return p.is_dir() and not p.is_symlink() and not p.is_junction()
+    except OSError:
+        return False
+
+
+def _walk_real(top: Path):
+    """Fichiers d'un dossier, sans jamais entrer dans un lien symbolique ou une jonction."""
+    for root, dirs, files in os.walk(top, onerror=lambda e: None):
+        rp = Path(root)
+        dirs[:] = [d for d in dirs if _real_dir(rp / d)]
+        for f in files:
+            yield rp / f
+
+
 def scan_target(t: CleanTarget, job=None) -> None:
     uid = os.getuid() if hasattr(os, "getuid") else None
     now = time.time()
@@ -107,7 +124,7 @@ def scan_target(t: CleanTarget, job=None) -> None:
         tops = d.glob(t.pattern) if t.pattern != "*" else d.iterdir()
         try:
             for top in tops:
-                items = [top] if top.is_file() else top.rglob("*") if top.is_dir() and not top.is_symlink() else []
+                items = [top] if top.is_file() else _walk_real(top) if _real_dir(top) else []
                 for f in items:
                     if job is not None:
                         job.check()
@@ -132,11 +149,17 @@ def scan_target(t: CleanTarget, job=None) -> None:
 def delete_files(job, files: list[Path], roots: list[Path] = ()) -> tuple[int, int, int]:
     """(octets libérés, fichiers supprimés, fichiers ignorés car en cours d'utilisation ou protégés)."""
     freed = done = skipped = 0
+    real_roots = [r.resolve() for r in roots]
     for i, f in enumerate(files):
         job.check()
         if i % 200 == 0:
             job.fraction(i / max(len(files), 1))
         try:
+            # dernier contrôle : le fichier se trouve réellement dans un dossier à nettoyer (un dossier remplacé
+            # par un lien entre l'analyse et le nettoyage ne doit rien faire supprimer ailleurs)
+            if real_roots and not any(f.resolve().is_relative_to(r) for r in real_roots):
+                skipped += 1
+                continue
             n = f.stat().st_size
             f.unlink()
             freed += n
@@ -310,7 +333,8 @@ def windows_apps() -> list[App]:
                     except (TypeError, ValueError):
                         size = 0
                     app = App(name, str(val("DisplayVersion")), str(val("Publisher")), date, size,
-                              str(val("QuietUninstallString") or val("UninstallString")), src)
+                              # désinstalleur interactif : la version « silencieuse » supprimerait sans rien demander
+                              str(val("UninstallString") or val("QuietUninstallString")), src)
                     out.setdefault((name.casefold(), app.version), app)
     return sorted(out.values(), key=lambda a: a.name.casefold())
 
@@ -396,11 +420,12 @@ def launch_uninstaller(cmd: str) -> None:
         raise ToolError(f"sous Linux, utilisez votre gestionnaire de logiciels, ou en terminal : {cmd or '(apt/dnf)'}")
     import ctypes
 
-    m = re.match(r'\s*"([^"]+)"\s*(.*)$', cmd) or re.match(r"\s*(\S+\.exe)\s*(.*)$", cmd, re.I) or \
+    # « "C:\…\unins000.exe" /x », C:\Program Files\…\uninstall.exe /x (sans guillemets), MsiExec.exe /X{…}
+    m = re.match(r'\s*"([^"]+)"\s*(.*)$', cmd) or re.match(r"\s*(.+?\.exe)(?:\s+(.*))?$", cmd, re.I) or \
         re.match(r"\s*(\S+)\s*(.*)$", cmd)
     if not m:
         raise ToolError("commande de désinstallation introuvable.")
-    exe, args = m.group(1), m.group(2)
+    exe, args = m.group(1), m.group(2) or ""
     if exe.lower() in ("msiexec", "msiexec.exe"):
         args = re.sub(r"(?i)^/I", "/X", args)  # certains logiciels déclarent « /I » (réparation) au lieu de « /X »
     r = ctypes.windll.shell32.ShellExecuteW(None, "open", exe, args or None, None, 1)  # type: ignore[attr-defined]
@@ -515,9 +540,10 @@ class AppsPage(QWidget):
         if a is None:
             error(self, "Sélectionnez d'abord un logiciel dans la liste.")
             return
-        if QMessageBox.question(self, self.tool.name, f"Lancer la désinstallation de « {a.name} » ?\n\nC'est le "
-                                "programme de désinstallation du logiciel lui-même qui s'ouvre ; suivez ses "
-                                "instructions.") != QMessageBox.StandardButton.Yes:
+        how = ("L'application sera mise à la corbeille (vous pourrez l'en sortir)." if IS_MAC else
+               "C'est le programme de désinstallation du logiciel lui-même qui s'ouvre ; suivez ses instructions.")
+        if QMessageBox.question(self, self.tool.name, f"Désinstaller « {a.name} » ?\n\n{how}") != \
+                QMessageBox.StandardButton.Yes:
             return
         try:
             launch_uninstaller(a.uninstall)
@@ -920,7 +946,7 @@ def wifi_profiles() -> list[tuple[str, str, str]]:
             continue
         name = name.replace("\\:", ":")
         vals = run("-s", "-g", "802-11-wireless.ssid,802-11-wireless-security.key-mgmt,"
-                         "802-11-wireless-security.psk", "connection", "show", name).splitlines()
+                         "802-11-wireless-security.psk", "connection", "show", "id", name).splitlines()
         vals += ["", "", ""]
         out.append((vals[0] or name, vals[1], vals[2]))
     return out
@@ -1063,4 +1089,6 @@ class WifiPage(QWidget):
     def copy(self):
         it = self.current(ask=True)
         if it and it[2]:
-            QGuiApplication.clipboard().setText(it[2])
+            from ..core import copy_text
+
+            copy_text(it[2], secret=True)

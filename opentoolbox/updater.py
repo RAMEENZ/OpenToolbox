@@ -82,7 +82,10 @@ def latest_release() -> Release:
     if not url.startswith("https://"):
         raise ToolError("adresse de téléchargement non sécurisée : mise à jour refusée.")
     digest = str(asset.get("digest") or "")
-    return Release(version=str(data.get("tag_name", "")).lstrip("v"), notes=str(data.get("body") or ""),
+    version = str(data.get("tag_name", "")).lstrip("v")
+    if not re.fullmatch(r"\d+(\.\d+){0,3}", version):  # sert aussi à nommer un dossier : rien d'autre que 1.2.3
+        raise ToolError(f"numéro de version inattendu ({version[:40]!r}) : mise à jour refusée.")
+    return Release(version=version, notes=str(data.get("body") or ""),
                    page=str(data.get("html_url") or f"https://github.com/{REPO}/releases"), url=url,
                    size=int(asset.get("size") or 0),
                    sha256=digest.split(":", 1)[1].lower() if digest.startswith("sha256:") else "")
@@ -97,13 +100,25 @@ def staging_path(version: str) -> Path:
     return bundle_root().parent / f".{APP_NAME}-mise-a-jour-{version}"
 
 
-def _sha256(path: Path, job: Job) -> str:
+def _sha256(path: Path, job: Job | None = None) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
-            job.check()
+            if job is not None:
+                job.check()
             h.update(block)
     return h.hexdigest()
+
+
+def _marker() -> Path:
+    """Trace (dans le dossier de données de l'utilisateur) de la version préparée par l'application elle-même :
+    un dossier « .OpenToolbox-mise-a-jour-* » simplement déposé à côté de l'application n'est jamais installé."""
+    return updates_dir() / "preparee.json"
+
+
+def _record_stage(stage: Path, version: str) -> None:
+    _marker().write_text(json.dumps({"path": str(stage), "version": version, "exe": _sha256(stage / EXE)}),
+                         encoding="utf-8")
 
 
 def _extract(job: Job, archive: Path, dest: Path) -> Path:
@@ -162,6 +177,7 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
         try:
             app = _extract(job, archive, tmp)
             app.rename(stage)
+            _record_stage(stage, rel.version)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     finally:
@@ -238,16 +254,16 @@ def launch_installer(stage: Path, relaunch: bool = True) -> None:
 
 
 def pending_stage() -> Path | None:
-    """Nouvelle version déjà téléchargée et prête (si l'utilisateur a choisi « plus tard »)."""
+    """Nouvelle version téléchargée et vérifiée par l'application (si l'utilisateur a choisi « plus tard »)."""
     try:
-        cands = sorted(bundle_root().parent.glob(f".{APP_NAME}-mise-a-jour-*"),
-                       key=lambda p: parse_version(p.name.rsplit("-", 1)[-1]))
-    except OSError:
+        info = json.loads(_marker().read_text(encoding="utf-8"))
+        p, version = Path(info["path"]), str(info["version"])
+        if (p != staging_path(version) or parse_version(version) <= parse_version(APP_VERSION)
+                or not (p / EXE).is_file() or _sha256(p / EXE) != info["exe"]):
+            return None
+        return p
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    for p in reversed(cands):
-        if parse_version(p.name.rsplit("-", 1)[-1]) > parse_version(APP_VERSION) and (p / EXE).is_file():
-            return p
-    return None
 
 
 def cleanup_old() -> None:
@@ -258,7 +274,12 @@ def cleanup_old() -> None:
     for p in parent.glob(f".{APP_NAME}-mise-a-jour-*"):
         if parse_version(p.name.rsplit("-", 1)[-1]) <= parse_version(APP_VERSION):
             shutil.rmtree(p, ignore_errors=True)
+    if pending_stage() is None:
+        _marker().unlink(missing_ok=True)
     for p in parent.glob(f".{APP_NAME}-extraction-*"):
-        if time.time() - p.stat().st_mtime > 3600:
-            shutil.rmtree(p, ignore_errors=True)
+        try:
+            if time.time() - p.stat().st_mtime > 3600:
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            pass
     shutil.rmtree(Path(str(bundle_root()) + ".ancienne-version"), ignore_errors=True)

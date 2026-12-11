@@ -118,6 +118,13 @@ class OcrPdf(BatchTool):
         from .pdf import open_pdf
 
         api = open_api(job, o["lang"]) if embedded() else None
+        try:
+            return self._run(job, path, o, out, api, pdfium, PdfReader, PdfWriter, open_pdf)
+        finally:
+            if api:
+                api.End()
+
+    def _run(self, job, path, o, out, api, pdfium, PdfReader, PdfWriter, open_pdf):
         exe = None if api else tesseract()
         check_lang(o["lang"])
         src = open_pdf(path)
@@ -149,8 +156,12 @@ class OcrPdf(BatchTool):
                 else:
                     job.exec_cmd([exe, png, base, "-l", o["lang"], "--dpi", str(o["dpi"]), "pdf"])
                 page = PdfReader(str(base) + ".pdf").pages[0]
-                # remet la page à la taille d'origine (Tesseract la dimensionne selon la résolution)
-                ow, oh = float(src.pages[i].mediabox.width), float(src.pages[i].mediabox.height)
+                # remet la page à la taille d'origine (Tesseract la dimensionne selon la résolution) : zone visible
+                # (CropBox), dans le sens d'affichage (PDFium a rendu la page déjà tournée)
+                box = src.pages[i].cropbox
+                ow, oh = float(box.width), float(box.height)
+                if src.pages[i].rotation % 180 == 90:
+                    ow, oh = oh, ow
                 pw, ph = float(page.mediabox.width), float(page.mediabox.height)
                 page = w.add_page(page)  # transformée une fois dans le document (pypdf 7 l'exige)
                 if pw and ph and (abs(pw - ow) > 1 or abs(ph - oh) > 1):
@@ -159,8 +170,6 @@ class OcrPdf(BatchTool):
             dest = out_path(out, path, tag=" (OCR)")
             w.write(str(dest))
         doc.close()
-        if api:
-            api.End()
         job.log(f"{path.name} : {done} page(s) reconnue(s) sur {n}.")
         return dest
 
@@ -180,9 +189,17 @@ class OcrImages(BatchTool):
     combine = True
 
     def process_all(self, job, paths, o, out):
-        from .images import flatten, open_image
 
         api = open_api(job, o["lang"]) if embedded() else None
+        try:
+            return self._run(job, paths, o, out, api)
+        finally:
+            if api:
+                api.End()
+
+    def _run(self, job, paths, o, out, api):
+        from .images import flatten, open_image
+
         exe = None if api else tesseract()
         check_lang(o["lang"])
         texts = []
@@ -217,6 +234,4 @@ class OcrImages(BatchTool):
             dest = unique_path(out / "Texte reconnu.txt")
             dest.write_text("\n".join(texts), encoding="utf-8")
             results.append(dest)
-        if api:
-            api.End()
         return results

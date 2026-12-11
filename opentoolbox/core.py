@@ -501,6 +501,11 @@ class OptionsForm(QWidget):
 
                 self._save_timer = QTimer(self, singleShot=True, interval=500)
                 self._save_timer.timeout.connect(self._save)
+                from PySide6.QtCore import QCoreApplication
+
+                app = QCoreApplication.instance()
+                if app is not None:  # fermeture dans la demi-seconde : réglage enregistré quand même
+                    app.aboutToQuit.connect(lambda: self._save_timer.isActive() and self._save())
             self._save_timer.start()
         self.changed.emit()
 
@@ -529,6 +534,41 @@ class Tool:
     category: str = ""
     description: str = ""
     keywords: str = ""
+    sensitive: bool = False  # résultat confidentiel (mot de passe) : copié sans entrer dans les historiques
+
+
+# formats posés par les gestionnaires de mots de passe pour que les historiques de presse-papiers les ignorent
+_WIN = 'application/x-qt-windows-mime;value="{}"'
+SECRET_FORMATS = ("ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore",
+                  "x-kde-passwordManagerHint", "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType")
+
+
+def copy_text(text: str, secret: bool = False) -> None:
+    """Copie du texte ; secret=True : marqué comme mot de passe (ni historique de Windows Win+V, ni presse-papiers
+    cloud, ni historique de KDE / macOS, ni celui d'OpenToolbox)."""
+    from PySide6.QtCore import QMimeData
+
+    md = QMimeData()
+    md.setText(text)
+    if secret:
+        md.setData(_WIN.format("ExcludeClipboardContentFromMonitorProcessing"), b"\0\0\0\0")
+        md.setData(_WIN.format("CanIncludeInClipboardHistory"), b"\0\0\0\0")
+        md.setData(_WIN.format("CanUploadToCloudClipboard"), b"\0\0\0\0")
+        md.setData("x-kde-passwordManagerHint", b"secret")
+        md.setData("org.nspasteboard.ConcealedType", b"")
+    QGuiApplication.clipboard().setMimeData(md)
+
+
+def clipboard_is_secret(md) -> bool:
+    """Le contenu du presse-papiers est-il marqué confidentiel (gestionnaire de mots de passe) ?"""
+    if md is None:
+        return False
+    for f in md.formats():
+        if any(k in f for k in SECRET_FORMATS):
+            return True
+        if "CanIncludeInClipboardHistory" in f and bytes(md.data(f))[:4] == b"\0\0\0\0":
+            return True
+    return False
 
     def create_widget(self) -> QWidget:
         raise NotImplementedError

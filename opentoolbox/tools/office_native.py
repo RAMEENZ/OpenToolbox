@@ -93,7 +93,10 @@ def docx_html(path: Path, img_dir: Path) -> str:
         return attrs
 
     with open(path, "rb") as fh:
+        # external_file_access=False : une image « liée » ne peut pas faire lire un fichier de l'ordinateur
+        # (CVE-2025-11849) ; seules les images contenues dans le document sont reprises
         res = mammoth.convert_to_html(fh, convert_image=mammoth.images.img_element(save_image),
+                                      external_file_access=False,
                                       style_map="p[style-name='Title'] => h1.title:fresh\n"
                                                 "p[style-name='Subtitle'] => h2:fresh")
     return res.value

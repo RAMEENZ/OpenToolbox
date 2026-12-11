@@ -102,7 +102,9 @@ class ProcessPage(QWidget):
         import psutil
 
         rows = []
+        alive = set()
         for p in psutil.process_iter(["pid", "name", "username", "memory_info"]):
+            alive.add(p.pid)
             try:
                 if p.pid not in self.procs:
                     self.procs[p.pid] = p
@@ -114,6 +116,8 @@ class ProcessPage(QWidget):
                 rows.append((p.info["name"] or "?", p.pid, cpu, mem, (p.info["username"] or "").split("\\")[-1]))
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
+        for pid in [k for k in self.procs if k not in alive]:  # processus terminés : oubliés
+            del self.procs[pid]
         q = self.filter.text().strip().lower()
         if q:
             rows = [r for r in rows if q in r[0].lower() or q == str(r[1])]
@@ -142,17 +146,26 @@ class ProcessPage(QWidget):
     def kill(self, force: bool):
         import psutil
 
+        import os
+
         pid = self.selected_pid()
         if pid is None:
             return
         name = self.table.item(self.table.currentRow(), 0).text()
+        proc = self.procs.get(pid)  # objet mémorisé : il connaît l'heure de création du processus
+        if pid == os.getpid():
+            error(self, "C'est OpenToolbox lui-même : fermez-le normalement.")
+            return
         if QMessageBox.question(self, "Fermer", f"{'Forcer l’arrêt de' if force else 'Fermer'} « {name} » (PID {pid}) ?\n"
                                 "Les données non enregistrées de ce programme seront perdues.") \
                 != QMessageBox.StandardButton.Yes:
             return
         try:
-            p = psutil.Process(pid)
-            p.kill() if force else p.terminate()
+            # numéro de processus réutilisé pendant que la question était affichée : on ne tue pas un autre programme
+            if proc is None or not proc.is_running():
+                error(self, f"« {name} » s'est déjà arrêté.")
+                return
+            proc.kill() if force else proc.terminate()
         except psutil.AccessDenied:
             error(self, "Accès refusé : ce programme appartient à un autre utilisateur ou au système.")
         except psutil.NoSuchProcess:
@@ -399,6 +412,10 @@ class MicPage(QWidget):
             self.source = None
             self.io = None
         self.level.setValue(0)
+        if self.recording_until:  # enregistrement interrompu (page quittée, micro changé) : bouton rétabli
+            self.recording_until = 0.0
+            self.rec.setEnabled(True)
+            self.rec.setText("⏺ S'enregistrer 5 s")
 
     def toggle(self, on):
         if on:

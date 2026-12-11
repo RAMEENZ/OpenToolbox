@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSplitter, QVBoxLayout, QWidget,
 )
 
-from ..core import Opt, OptionsForm, Tool, ToolError, header, mono_font, panel
+from ..core import Opt, OptionsForm, Tool, ToolError, copy_text, header, mono_font, panel
 from . import register
 
 CAT = "Texte et développement"
@@ -157,7 +157,7 @@ class GeneratorPage(QWidget):
         gen.setDefault(True)
         gen.clicked.connect(self.generate)
         cp = QPushButton("📋  Copier")
-        cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.out.toPlainText()))
+        cp.clicked.connect(lambda: copy_text(self.out.toPlainText(), secret=tool.sensitive))
         row.addWidget(gen)
         row.addWidget(cp)
         row.addStretch()
@@ -665,6 +665,7 @@ class TimestampConverter(TransformTool):
 
 @register
 class PasswordGenerator(GeneratorTool):
+    sensitive = True
     id = "password"
     name = "Générateur de mots de passe"
     category = CAT

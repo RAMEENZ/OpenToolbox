@@ -175,7 +175,10 @@ class ComponentsDialog(QDialog):
     def remove_model(self, m):
         if QMessageBox.question(self, "Composants", f"Supprimer le modèle « {m.name} » ? Il sera de nouveau "
                                 "téléchargé si un outil en a besoin.") == QMessageBox.StandardButton.Yes:
-            m.remove()
+            try:
+                m.remove()
+            except Exception as e:  # noqa: BLE001 — fichier verrouillé, modèle intégré…
+                QMessageBox.warning(self, "Composants", str(e))
             self.refresh()
 
     def add_lang(self):
@@ -206,9 +209,11 @@ def matches(tool: Tool, query: str) -> bool:
 
 
 def compatible_tools(tools: list[Tool], paths: list[Path]) -> list[Tool]:
+    import itertools
+
     files: list[Path] = []
-    for p in paths:
-        files += [x for x in p.rglob("*") if x.is_file()][:500] if p.is_dir() else [p]
+    for p in paths:  # 500 fichiers suffisent pour juger (déposer C:\ ne doit pas tout parcourir)
+        files += list(itertools.islice((x for x in p.rglob("*") if x.is_file()), 500)) if p.is_dir() else [p]
     exts = {f.suffix.lower().lstrip(".") for f in files}
     has_dir = any(p.is_dir() for p in paths)
     res = []
@@ -459,7 +464,9 @@ class DropDialog(QDialog):
         self.resize(720, 520)
         self.chosen: Tool | None = None
         lay = QVBoxLayout(self)
-        names = ", ".join(p.name for p in paths[:3]) + ("…" if len(paths) > 3 else "")
+        import html
+
+        names = html.escape(", ".join(p.name for p in paths[:3]) + ("…" if len(paths) > 3 else ""))
         t = QLabel(f"<b>{len(paths)} élément(s)</b> : {names}")
         t.setWordWrap(True)
         lay.addWidget(t)
@@ -552,8 +559,16 @@ class PrefsDialog(QDialog):
         p.set("close_to_tray", self.to_tray.isChecked())
         root = self.root.text().strip()
         if root:
-            set_output_root(Path(root))
-            p.set("output_root", root)
+            path = Path(root).expanduser()
+            try:
+                if not path.is_absolute():
+                    raise OSError("indiquez un chemin complet (par exemple C:\\Users\\vous\\Documents\\Résultats).")
+                path.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                QMessageBox.warning(self, "Préférences", f"Dossier des résultats inutilisable : {e}")
+                return
+            set_output_root(path)
+            p.set("output_root", str(path))
         if self.theme.currentData() != p.get("theme", "system"):
             p.set("theme", self.theme.currentData())
         self.accept()
@@ -644,7 +659,6 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.focus_search)
         QShortcut(QKeySequence("Alt+Home"), self, activated=self.go_home)
         QShortcut(QKeySequence("Ctrl+D"), self, activated=self.toggle_current_favorite)
-        QShortcut(QKeySequence("Ctrl+,"), self, activated=self.open_prefs)
         prefs().favorites_changed.connect(self.build_tree)
         prefs().theme_changed.connect(lambda: apply_theme(QApplication.instance()))
         QApplication.styleHints().colorSchemeChanged.connect(
@@ -808,6 +822,11 @@ class MainWindow(QMainWindow):
         if not paths:
             return
         e.acceptProposedAction()
+        # traité après la fin du glisser-déposer : une boîte de dialogue ouverte pendant le dépôt bloque
+        # l'Explorateur / le Finder d'où viennent les fichiers jusqu'à sa fermeture
+        QTimer.singleShot(0, lambda: self._dropped(paths))
+
+    def _dropped(self, paths: list[Path]):
         tid = self.current_tool_id()
         page = self.page_widget(tid) if tid else None
         if isinstance(page, BatchPage):
@@ -834,7 +853,7 @@ class MainWindow(QMainWindow):
         a.triggered.connect(self.open_files)
         m.addAction(a)
         a = QAction("Ouvrir le dossier des résultats", self)
-        a.triggered.connect(lambda: (output_root().mkdir(parents=True, exist_ok=True), reveal(output_root() / "x")))
+        a.triggered.connect(self.open_results)
         m.addAction(a)
         m.addSeparator()
         a = QAction("Préférences…", self)
@@ -905,6 +924,14 @@ class MainWindow(QMainWindow):
         from .mcp_dialog import McpDialog
 
         McpDialog(self).exec()
+
+    def open_results(self):
+        try:
+            output_root().mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, f"Dossier des résultats inaccessible : {e}")
+            return
+        reveal(output_root() / "x")
 
     def open_files(self):
         files, _ = QFileDialog.getOpenFileNames(self, "Ouvrir des fichiers")
