@@ -116,16 +116,22 @@ jobs:
       - run: python tests/redact_test.py
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/regress_test.py
+        timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/mcp_test.py
+        timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/text_fuzz_test.py
+        timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/pages_test.py
+        timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/app_test.py
+        timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/edge_test.py
+        timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - name: Liste des outils et nombres du README à jour
         run: python packaging/tool_list.py --check

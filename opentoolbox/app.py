@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (
 
 from . import core
 from .core import (
-    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, fold, output_root, reveal, set_output_root,
+    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, existing_dir, existing_file, fold, output_root, reveal,
+    set_output_root,
 )
 from .theme import CATEGORY_COLORS, apply_theme, prefs, tint
 from .tools import CATEGORIES, icon_for, load_all
@@ -1266,7 +1267,7 @@ def main() -> int:
     w.show()
     QTimer.singleShot(2500, w.startup_updates)
     # fichiers passés en argument (« Ouvrir avec ») : proposer les outils compatibles
-    args = [Path(a) for a in sys.argv[1:] if Path(a).exists()]
+    args = [p for a in sys.argv[1:] if (p := existing_file(a) or existing_dir(a))]  # sans exception
     if args:
         QTimer.singleShot(200, lambda: w.suggest(args))
     return app.exec()

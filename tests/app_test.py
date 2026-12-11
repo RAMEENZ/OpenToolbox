@@ -8,6 +8,7 @@ l'interface) fait échouer le test (code 1).
 """
 from __future__ import annotations
 
+import faulthandler
 import sys
 import tempfile
 import traceback
@@ -18,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from opentoolbox.core import headless_qt_env, headless_qt_fonts  # noqa: E402
 
 headless_qt_env()
-from PySide6.QtCore import QSettings  # noqa: E402
+from PySide6.QtCore import QSettings, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 SETTINGS = tempfile.mkdtemp(prefix="otb-app-settings-")
@@ -40,6 +41,24 @@ def hook(t, v, tb):
 
 sys.excepthook = hook
 
+# blocage (boîte modale inattendue, boucle infinie) : pile de chaque thread affichée et test arrêté
+faulthandler.dump_traceback_later(600, exit=True)
+
+
+def close_modals():
+    """Une boîte modale ouverte par l'interface bloquerait le test (personne pour cliquer) : signalée puis fermée."""
+    m = QApplication.activeModalWidget()
+    if m is not None:
+        txt = getattr(m, "text", lambda: "")() if hasattr(m, "text") else m.windowTitle()
+        errors.append(f"{step[0]} : boîte modale inattendue {type(m).__name__} « {str(txt)[:200]} »")
+        print(f"✖ {errors[-1]}", flush=True)
+        m.close()
+
+
+watchdog = QTimer()
+watchdog.timeout.connect(close_modals)
+watchdog.start(300)
+
 from opentoolbox import app as appmod  # noqa: E402
 from opentoolbox.core import BatchPage  # noqa: E402
 from opentoolbox.theme import prefs  # noqa: E402
@@ -49,6 +68,7 @@ HARDWARE = {"webcam", "mic-test", "speaker-test", "screen-record", "dictaphone",
 
 def run(label, fn):
     step[0] = label
+    print(f"· {label}", flush=True)
     try:
         fn()
         app.processEvents()
