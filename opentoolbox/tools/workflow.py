@@ -203,9 +203,14 @@ class WorkflowPage(QWidget):
         t = self.tool_by_id(tid or self.picker.currentData())
         if not t:
             return
-        if opts is None:
-            opts = OptionsForm(t.options).values() if t.options else {}
-        it = StepItem(t, dict(opts))
+        if t.options:  # valeurs passées par le formulaire : une valeur périmée ou invalide reprend sa valeur par défaut
+            form = OptionsForm(t.options)
+            for k, v in (opts or {}).items():
+                if k in form.rows:
+                    form.set_value(k, v)
+            opts = form.values()
+            form.deleteLater()
+        it = StepItem(t, dict(opts or {}))
         self.steps.addItem(it)
         self.steps.setCurrentItem(it)
 
@@ -279,12 +284,13 @@ class WorkflowPage(QWidget):
         if not name:
             return
         for step in load_chains().get(name, []):
-            t = self.tool_by_id(step.get("tool", ""))
+            if not isinstance(step, dict):
+                continue
+            t = self.tool_by_id(str(step.get("tool", "")))
             if t is None:
                 continue
-            base = OptionsForm(t.options).values() if t.options else {}
-            base.update(step.get("opts") or {})
-            self.add_step(t.id, base)
+            opts = step.get("opts")
+            self.add_step(t.id, opts if isinstance(opts, dict) else {})
         if self.steps.count():
             self.steps.setCurrentRow(0)
 

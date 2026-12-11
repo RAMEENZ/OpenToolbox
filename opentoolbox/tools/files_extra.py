@@ -62,6 +62,12 @@ class CompareFolders(BatchTool):
         if len(paths) != 2:
             raise ToolError("choisissez exactement deux dossiers.")
         a, b = (need_dir(p) for p in paths)
+        ra, rb = a.resolve(), b.resolve()
+        if ra == rb:
+            raise ToolError("c'est deux fois le même dossier.")
+        if ra.is_relative_to(rb) or rb.is_relative_to(ra):
+            # l'un contient l'autre : la comparaison mélangerait les deux et la copie recopierait le dossier en lui-même
+            raise ToolError("un des deux dossiers est à l'intérieur de l'autre : choisissez deux dossiers distincts.")
         job.log(f"Analyse de {a} et {b}…")
         fa = {p.relative_to(a): p for p in walk_files(a, o["hidden"])}
         fb = {p.relative_to(b): p for p in walk_files(b, o["hidden"])}

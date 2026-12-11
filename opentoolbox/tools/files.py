@@ -322,8 +322,15 @@ def find_duplicates(job: Job, roots: list[Path], min_size: int, hidden: bool) ->
                 d = digest(p, None)
                 if d:
                     full[d].append(p)
-            groups += [sorted(fg, key=lambda p: p.stat().st_mtime) for fg in full.values() if len(fg) > 1]
-    groups.sort(key=lambda g: -g[0].stat().st_size * (len(g) - 1))
+            groups += [sorted(fg, key=lambda p: _mtime(p, 0)) for fg in full.values() if len(fg) > 1]
+
+    def wasted(g: list[Path]) -> int:
+        try:
+            return g[0].stat().st_size * (len(g) - 1)
+        except OSError:
+            return 0
+
+    groups.sort(key=lambda g: -wasted(g))
     return groups
 
 

@@ -350,7 +350,7 @@ def upscale_x4(job, im: Image.Image, model_key: str, tile: int = 192, pad: int =
     name = sess.get_inputs()[0].name
     rgb = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
     H, W = rgb.shape[:2]
-    out = np.zeros((H * 4, W * 4, 3), dtype=np.float32)
+    out = np.zeros((H * 4, W * 4, 3), dtype=np.uint8)  # 8 bits par tuile : 4 fois moins de mémoire qu'en float32
     tiles = [(y, x) for y in range(0, H, tile) for x in range(0, W, tile)]
     for k, (y, x) in enumerate(tiles):
         job.check()
@@ -361,8 +361,8 @@ def upscale_x4(job, im: Image.Image, model_key: str, tile: int = 192, pad: int =
         res = sess.run(None, {name: patch})[0][0].transpose(1, 2, 0)
         h, w = min(tile, H - y) * 4, min(tile, W - x) * 4
         iy, ix = (y - y0) * 4, (x - x0) * 4
-        out[y * 4:y * 4 + h, x * 4:x * 4 + w] = res[iy:iy + h, ix:ix + w]
-    return Image.fromarray((np.clip(out, 0, 1) * 255).round().astype("uint8"), "RGB")
+        out[y * 4:y * 4 + h, x * 4:x * 4 + w] = (np.clip(res[iy:iy + h, ix:ix + w], 0, 1) * 255).round().astype("uint8")
+    return Image.fromarray(out, "RGB")
 
 
 @register

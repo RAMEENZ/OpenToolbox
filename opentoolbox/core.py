@@ -331,12 +331,18 @@ class Job(QThread):
                     pass
             out_lines = []
             assert self._proc.stdout
-            for line in self._proc.stdout:
-                out_lines.append(line)
-                if on_line:
-                    on_line(line.rstrip("\n"))
-                if self.cancelled:
-                    self._proc.kill()
+            try:
+                for line in self._proc.stdout:
+                    out_lines.append(line)
+                    if on_line:
+                        on_line(line.rstrip("\n"))
+                    if self.cancelled:
+                        self._proc.kill()
+            except BaseException:  # erreur ou annulation pendant la lecture : le programme ne reste pas lancé
+                self._proc.kill()
+                self._proc.wait()
+                self._proc = None
+                raise
             code = self._proc.wait()
             self._proc = None
             self.check()

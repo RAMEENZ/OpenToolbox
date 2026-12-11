@@ -12,6 +12,23 @@ CAT = "Fichiers"
 CHUNK = 1 << 20
 
 
+def _system_dirs() -> list[Path]:
+    """Dossiers du système et des programmes installés : jamais effacés en bloc."""
+    if os.name == "nt":
+        raw = [os.environ.get(k) for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
+                                           "ProgramData")]
+    else:
+        raw = ["/bin", "/boot", "/etc", "/lib", "/lib64", "/opt", "/sbin", "/usr", "/System", "/Library",
+               "/Applications"]  # pas /var ni /private : les dossiers temporaires y sont (macOS)
+    out = []
+    for d in filter(None, raw):
+        try:
+            out.append(Path(d).resolve())
+        except OSError:
+            pass
+    return out
+
+
 def _protected(p: Path) -> bool:
     """Dossiers qu'on refuse d'effacer en bloc : racines, dossier personnel et ses dossiers standards."""
     try:
@@ -20,6 +37,8 @@ def _protected(p: Path) -> bool:
         return True
     home = Path.home().resolve()
     if r == Path(r.anchor) or r == home or len(r.parts) <= 2:
+        return True
+    if any(r == s or r.is_relative_to(s) for s in _system_dirs()):  # ex. C:\Windows\System32, /usr/lib
         return True
     return r.parent == home and r.name in {"Documents", "Desktop", "Bureau", "Downloads", "Téléchargements", "Pictures",
                                            "Images", "Music", "Musique", "Videos", "Vidéos", ".config", ".local",
