@@ -86,11 +86,16 @@ def clean_tree(body):
                 del el.attrib[a]
 
 
+_XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
 def chapters_from(path: Path, split_h1: bool) -> list[tuple[str, list, Path]]:
     """[(titre, éléments, dossier des images)] pour un fichier source."""
     import lxml.html
 
-    doc = lxml.html.document_fromstring(source_html(path) or "<p></p>")
+    # caractères interdits en XML (contrôle, octet nul, demi-caractères UTF-16) : un EPUB est du XHTML
+    src = _XML_BAD.sub("", source_html(path) or "")
+    doc = lxml.html.document_fromstring(src if src.strip() else "<p></p>")
     body = doc.find("body")
     if body is None:
         body = doc
