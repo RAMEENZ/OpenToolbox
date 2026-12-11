@@ -1,6 +1,18 @@
 """Empreintes SHA-256 de tout ce qu'OpenToolbox peut télécharger, à des adresses figées (révision précise, jamais
 une branche qui bouge). Un fichier dont l'empreinte diffère est refusé et supprimé. Généré, puis relu."""
 
+# Dossiers des composants intégrés à la version compilée (à côté de l'exécutable, ou Contents/Resources sous macOS) :
+# inventoriés par packaging/release_files.py, réutilisés tels quels par une mise à jour légère.
+COMPONENT_DIRS = ("bin", "lib", "libreoffice", "models", "tessdata")
+
+MIRROR = "https://github.com/RAMEENZ/OpenToolbox/releases/download/composants/"
+
+
+def mirror_url(url: str, sha256: str) -> str:
+    """Copie de secours d'un fichier de cette table (release « composants » du dépôt, .github/workflows/mirror.yml)."""
+    return MIRROR + f"{sha256[:16]}-{url.rstrip('/').rsplit('/', 1)[-1]}"
+
+
 TESSDATA_COMMIT = "87416418657359cb625c412a48b6e1d6d41c29bd"
 TESSERACT_COMMIT = "ab058d3919ba69074853afb4479a004bc1fc58cb"
 HF_REVISIONS = {

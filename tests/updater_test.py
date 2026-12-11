@@ -1,5 +1,6 @@
 """Test de la mise à jour intégrée, sans réseau : téléchargement simulé d'une fausse version (zip ou tar.gz selon le
-système), vérification de l'empreinte publiée, décompression et acceptation au redémarrage.
+système), signature du projet (clé de test), empreinte publiée, décompression, mise à jour légère (composants reliés),
+acceptation au redémarrage, vrai remplacement par le script ; copie de secours des composants.
 
     python tests/updater_test.py
 
@@ -59,7 +60,20 @@ class QuietJob(Job):
         pass
 
 
+def test_key():
+    """Clé de test : remplace la clé publique du projet le temps du test."""
+    import base64
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+    k = Ed25519PrivateKey.generate()
+    updater.PUBLIC_KEY = base64.b64encode(k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
+    return lambda name, sha: base64.b64encode(k.sign(updater.signed_message(name, sha))).decode()
+
+
 def main() -> int:
+    sign = test_key()
     root = Path(tempfile.mkdtemp(prefix="otb-upd-"))
     app = root / ("OpenToolbox.app" if updater.IS_MAC else "OpenToolbox")
     app.mkdir()
@@ -70,9 +84,11 @@ def main() -> int:
     good = hashlib.sha256(data).hexdigest()
     failures = []
 
-    def release(sha: str) -> updater.Release:
-        return updater.Release(version="99.0.0", notes="", page="", url=f"https://github.com/x/{updater.ASSET}",
-                               size=len(data), sha256=sha)
+    def release(sha: str, signature: str | None = None, asset: str = updater.ASSET, light: bool = False,
+                size: int = len(data)) -> updater.Release:
+        return updater.Release(version="99.0.0", notes="", page="", url=f"https://github.com/x/{asset}",
+                               size=size, sha256=sha, asset=asset, light=light,
+                               signature=sign(asset, sha) if signature is None else signature)
 
     # 1. empreinte publiée correcte : la version est préparée et acceptée au redémarrage
     try:
@@ -88,16 +104,87 @@ def main() -> int:
             failures.append(f"{label} : mise à jour acceptée")
         except ToolError:
             pass
+    # 2 bis. signature absente, d'une autre clé ou d'un autre fichier : refus, avant tout téléchargement
+    other = test_key()
+    forged = other(updater.ASSET, good)
+    sign = test_key()
+    for label, sig in (("sans signature", ""), ("signature d'une autre clé", forged),
+                       ("signature d'un autre fichier", sign("autre.zip", good)), ("signature illisible", "@@@")):
+        try:
+            updater.download_and_prepare(QuietJob(lambda j: None), release(good, sig))
+            failures.append(f"{label} : mise à jour acceptée")
+        except ToolError:
+            pass
+    # 2 ter. mise à jour légère : application seule + composants de la version installée, reliés
+    if updater.APP_ASSET:
+        failures += light_test(app, release)
     # 3. dossier déposé à côté de l'application sans passer par la mise à jour : jamais installé
     updater._marker().unlink(missing_ok=True)
     if updater.pending_stage() is not None:
         failures.append("dossier non préparé par l'application accepté")
     # 4. vrai remplacement par le script (PowerShell / sh) lancé comme le fait l'application, après sa « fermeture »
     failures += swap_test()
+    # 5. composant dont l'adresse d'origine a disparu : copie de secours, vérifiée par la même empreinte
+    failures += mirror_test()
     for f in failures:
         print(f"✖ {f}")
     print("mise à jour : " + ("OK" if not failures else f"{len(failures)} ERREUR(S)"))
     return 1 if failures else 0
+
+
+def light_test(app: Path, release) -> list[str]:
+    import json
+
+    errors = []
+    models = app / "models"
+    models.mkdir(exist_ok=True)
+    (models / "modele.bin").write_bytes(b"poids du modele")
+    (app / "components.json").write_text(json.dumps({"format": 1, "components": {"models": "abc"}}))
+    real_res = updater.resources_dir
+    updater.resources_dir = lambda: app
+    data = fake_archive()  # application seule : pas de dossier models
+    sha = hashlib.sha256(data).hexdigest()
+    try:
+        stage = updater.download_and_prepare(QuietJob(lambda j: None),
+                                             release(sha, asset=updater.APP_ASSET, light=True))
+        linked = stage / "models" / "modele.bin"
+        if not linked.is_file() or linked.read_bytes() != b"poids du modele":
+            errors.append("mise à jour légère : composants non repris")
+        elif not os.path.samefile(linked, models / "modele.bin"):
+            errors.append("mise à jour légère : composants copiés au lieu d'être reliés")
+        if updater.pending_stage() != stage:
+            errors.append("mise à jour légère : version préparée non reconnue")
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"mise à jour légère refusée : {e}")
+    finally:
+        updater.resources_dir = real_res
+    return errors
+
+
+def mirror_test() -> list[str]:
+    import urllib.error
+
+    payload = b"composant"
+    sha = hashlib.sha256(payload).hexdigest()
+    url = "https://exemple.invalid/disparu/composant.zip"
+    components.SHA256[url] = sha
+    asked = []
+
+    def fake(req, timeout=60):
+        asked.append(req.full_url)
+        if req.full_url == url:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        return _Response(payload)
+
+    components.urllib.request.urlopen = fake
+    dest = Path(tempfile.mkdtemp(prefix="otb-mirror-")) / "composant.zip"
+    try:
+        components.download(None, url, dest, "essai")
+    except ToolError as e:
+        return [f"copie de secours non utilisée : {e}"]
+    if asked[-1] != components.mirror_url(url, sha) or dest.read_bytes() != payload:
+        return ["copie de secours : mauvaise adresse ou mauvais contenu"]
+    return []
 
 
 def swap_test() -> list[str]:

@@ -1,0 +1,24 @@
+name: copies de secours des composants
+# À lancer à la main après chaque changement de version d'un composant (checksums.py) : recopie les fichiers des
+# sites qui peuvent les retirer dans la release « composants » (préversion : jamais proposée comme mise à jour).
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with: { python-version: "3.12" }
+      - run: python packaging/mirror_components.py mirror
+        env: { PYTHONIOENCODING: utf-8, OPENTOOLBOX_DATA_DIR: /tmp/otb }
+      - name: Release « composants »
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view composants >/dev/null 2>&1 || gh release create composants --prerelease --latest=false \
+            --title "Copies de secours des composants" \
+            --notes "Fichiers tiers recopiés à l'identique (empreintes SHA-256 de opentoolbox/checksums.py), utilisés seulement si leur adresse d'origine disparaît. Licences : THIRD_PARTY_LICENSES de chaque version."
+          gh release upload composants mirror/* --clobber

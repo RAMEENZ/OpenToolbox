@@ -1,11 +1,17 @@
-"""Mises à jour intégrées : vérifie la dernière version publiée sur GitHub, la télécharge, la vérifie (SHA-256)
-et remplace le dossier de l'application au redémarrage, sans rien perdre (réglages et données sont ailleurs).
+"""Mises à jour intégrées : vérifie la dernière version publiée sur GitHub, la télécharge, la vérifie (signature
+Ed25519 du projet + SHA-256) et remplace le dossier de l'application au redémarrage, sans rien perdre (réglages et
+données sont ailleurs).
+
+Mise à jour légère (Windows, Linux) : si les composants de la nouvelle version (FFmpeg, LibreOffice, modèles…) sont
+identiques à ceux déjà installés (inventaire components.json signé), seule l'application est téléchargée (≈ 0,5 Go
+au lieu de 1,9 Go) et les composants déjà présents y sont reliés (liens physiques : ni copie, ni place en plus).
 
 Seule la version compilée (dossier portable Linux ou Windows) se met à jour ainsi ; depuis les sources : git pull.
 Aucune vérification n'est faite sans l'accord de l'utilisateur, ni jamais quand OpenToolbox est piloté par une IA.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -21,12 +27,21 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .core import APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, ToolError, _popen_kwargs, bundle_root, data_dir
+from .checksums import COMPONENT_DIRS
+from .core import (
+    APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, ToolError, _popen_kwargs, bundle_root, data_dir, resources_dir,
+)
 
 REPO = "RAMEENZ/OpenToolbox"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
-ASSET = ("OpenToolbox-windows.zip" if IS_WINDOWS else "OpenToolbox-macos-arm64.zip" if IS_MAC
-         else "OpenToolbox-linux-x86_64.tar.gz")
+STEM = "OpenToolbox-windows" if IS_WINDOWS else "OpenToolbox-macos-arm64" if IS_MAC else "OpenToolbox-linux-x86_64"
+EXT = ".tar.gz" if not (IS_WINDOWS or IS_MAC) else ".zip"
+ASSET = STEM + EXT                                   # application complète
+APP_ASSET = None if IS_MAC else f"{STEM}-app{EXT}"   # sans ses composants (macOS : la signature couvre tout)
+MANIFEST_ASSET = f"{STEM}-composants.json"
+# Clé publique du projet : chaque fichier publié est signé (Ed25519) par la clé privée correspondante, gardée hors du
+# dépôt (secret de GitHub Actions). Une version sans signature valide n'est jamais installée.
+PUBLIC_KEY = "xKevDfW9Egi3r9Ot9f0zIFimlz5JJeoGnynYJ5pRs8Y="
 EXE = "OpenToolbox.exe" if IS_WINDOWS else "Contents/MacOS/OpenToolbox" if IS_MAC else "OpenToolbox"
 CHECK_EVERY = 24 * 3600  # vérification automatique : une fois par jour au plus
 
@@ -43,6 +58,9 @@ class Release:
     url: str
     size: int
     sha256: str
+    asset: str = ASSET       # fichier choisi (complet ou application seule)
+    signature: str = ""      # contenu de <asset>.sig
+    light: bool = False      # mise à jour légère : composants déjà installés réutilisés
 
     @property
     def newer(self) -> bool:
@@ -65,30 +83,91 @@ def can_self_update() -> str | None:
     return None
 
 
-def latest_release() -> Release:
-    from .components import UA, check_online
+def _get(url: str, limit: int = 1 << 20) -> bytes:
+    """Petit fichier (signature, inventaire, liste des versions), lu en entier."""
+    from .components import UA
 
-    check_online("La vérification des mises à jour")
-    req = urllib.request.Request(API, headers={**UA, "Accept": "application/vnd.github+json"})
+    req = urllib.request.Request(url, headers={**UA, "Accept": "application/vnd.github+json"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (adresse fixe, https)
-            data = json.load(r)
+        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (adresses https de GitHub)
+            data = r.read(limit + 1)
     except OSError as e:
         raise ToolError(f"impossible de joindre GitHub : {e}. Vérifiez la connexion Internet.")
-    asset = next((a for a in data.get("assets", []) if a.get("name") == ASSET), None)
-    if asset is None:
-        raise ToolError(f"la version {data.get('tag_name', '?')} ne contient pas de fichier pour ce système ({ASSET}).")
-    url = str(asset.get("browser_download_url", ""))
-    if not url.startswith("https://"):
-        raise ToolError("adresse de téléchargement non sécurisée : mise à jour refusée.")
-    digest = str(asset.get("digest") or "")
+    if len(data) > limit:
+        raise ToolError("réponse de GitHub trop volumineuse : mise à jour refusée.")
+    return data
+
+
+def signed_message(name: str, sha256: str) -> bytes:
+    """Ce que signe la clé du projet pour chaque fichier publié : son nom et son empreinte."""
+    return f"{name}\n{sha256.lower()}\n".encode()
+
+
+def signature_valid(name: str, sha256: str, signature: str) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    try:
+        key = Ed25519PublicKey.from_public_bytes(base64.b64decode(PUBLIC_KEY))
+        key.verify(base64.b64decode(signature.strip(), validate=True), signed_message(name, sha256))
+        return True
+    except (InvalidSignature, ValueError, TypeError):
+        return False
+
+
+def local_components() -> dict | None:
+    """Inventaire des composants de la version installée (écrit à la construction), ou None."""
+    try:
+        m = json.loads((resources_dir() / "components.json").read_text(encoding="utf-8"))
+        comps = m["components"]
+        if all((resources_dir() / d).is_dir() for d in comps) and set(comps) <= set(COMPONENT_DIRS):
+            return comps
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def latest_release() -> Release:
+    from .components import check_online
+
+    check_online("La vérification des mises à jour")
+    try:
+        data = json.loads(_get(API, 4 << 20))
+    except ValueError:
+        raise ToolError("réponse de GitHub illisible : réessayez plus tard.")
     version = str(data.get("tag_name", "")).lstrip("v")
     if not re.fullmatch(r"\d+(\.\d+){0,3}", version):  # sert aussi à nommer un dossier : rien d'autre que 1.2.3
         raise ToolError(f"numéro de version inattendu ({version[:40]!r}) : mise à jour refusée.")
-    return Release(version=version, notes=str(data.get("body") or ""),
-                   page=str(data.get("html_url") or f"https://github.com/{REPO}/releases"), url=url,
-                   size=int(asset.get("size") or 0),
-                   sha256=digest.split(":", 1)[1].lower() if digest.startswith("sha256:") else "")
+    assets = {}
+    for a in data.get("assets", []):
+        url, digest = str(a.get("browser_download_url", "")), str(a.get("digest") or "")
+        if url.startswith("https://"):
+            assets[str(a.get("name"))] = (url, int(a.get("size") or 0),
+                                          digest.split(":", 1)[1].lower() if digest.startswith("sha256:") else "")
+    if ASSET not in assets:
+        raise ToolError(f"la version {version} ne contient pas de fichier pour ce système ({ASSET}).")
+    rel = Release(version=version, notes=str(data.get("body") or ""),
+                  page=str(data.get("html_url") or f"https://github.com/{REPO}/releases"), url=assets[ASSET][0],
+                  size=assets[ASSET][1], sha256=assets[ASSET][2])
+    newer = parse_version(version) > parse_version(APP_VERSION)
+    if newer and APP_ASSET in assets and MANIFEST_ASSET in assets and f"{MANIFEST_ASSET}.sig" in assets:
+        # composants identiques à ceux installés ? (inventaire signé) → application seule
+        mine = local_components()
+        _url, _size, msha = assets[MANIFEST_ASSET]
+        if mine is not None and msha:
+            raw = _get(assets[MANIFEST_ASSET][0])
+            msig = _get(assets[f"{MANIFEST_ASSET}.sig"][0], 4096).decode("ascii", "replace")
+            if hashlib.sha256(raw).hexdigest() == msha and signature_valid(MANIFEST_ASSET, msha, msig):
+                try:
+                    theirs = json.loads(raw)["components"]
+                except (ValueError, KeyError, TypeError):
+                    theirs = None
+                if theirs == mine:
+                    rel.asset, rel.light = APP_ASSET, True
+                    rel.url, rel.size, rel.sha256 = assets[APP_ASSET]
+    if newer and f"{rel.asset}.sig" in assets:
+        rel.signature = _get(assets[f"{rel.asset}.sig"][0], 4096).decode("ascii", "replace")
+    return rel
 
 
 def updates_dir() -> Path:
@@ -158,11 +237,15 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
     free = shutil.disk_usage(bundle_root().parent).free
     if rel.size and free < rel.size * 3:  # archive + dossier décompressé
         raise ToolError("pas assez d'espace disque pour la mise à jour.")
-    archive = updates_dir() / ASSET
+    archive = updates_dir() / rel.asset
     archive.unlink(missing_ok=True)
     job.segment(0, 1)
     if not rel.sha256:  # GitHub publie l'empreinte de chaque fichier : sans elle, on ne télécharge rien
         raise ToolError("aucune empreinte publiée pour cette version : mise à jour refusée par sécurité.")
+    # vérifiée AVANT le téléchargement : l'empreinte vient de GitHub, la signature de la clé du projet
+    if not signature_valid(rel.asset, rel.sha256, rel.signature):
+        raise ToolError("cette version n'est pas signée par le projet (ou sa signature est invalide) : mise à jour "
+                        "refusée par sécurité. Téléchargez-la depuis la page GitHub si vous lui faites confiance.")
     try:
         # l'empreinte publiée par GitHub est vérifiée pendant le téléchargement (fichier supprimé si elle diffère)
         download(job, rel.url, archive, f"{APP_NAME} {rel.version}", sha256=rel.sha256)
@@ -175,6 +258,9 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
         tmp = Path(tempfile.mkdtemp(prefix=".otb-x-", dir=bundle_root().parent))
         try:
             app = _extract(job, archive, tmp)
+            if rel.light:
+                job.log("Reprise des composants déjà installés…")
+                _link_components(app)
             app.rename(stage)
             _record_stage(stage, rel.version)
         finally:
@@ -183,6 +269,24 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
         archive.unlink(missing_ok=True)
     job.log(f"✔ Version {rel.version} prête : elle sera installée au redémarrage.")
     return stage
+
+
+def _link_components(app: Path) -> None:
+    """Mise à jour légère : relie les composants de la version installée dans la nouvelle (liens physiques, même
+    disque ; copie si le système de fichiers ne le permet pas). La suppression de l'ancienne version ne touche pas
+    aux fichiers, qui restent référencés par la nouvelle."""
+    def link(src, dst):
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+
+    mine = local_components() or {}
+    for d in mine:
+        src, dst = resources_dir() / d, app / d
+        if dst.exists():
+            raise ToolError(f"archive de mise à jour inattendue (dossier {d} déjà présent).")
+        shutil.copytree(src, dst, symlinks=True, copy_function=link)
 
 
 # --------------------------------------------------------------------------- remplacement au redémarrage

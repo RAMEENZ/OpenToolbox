@@ -51,3 +51,12 @@ packages = ["opentoolbox", "opentoolbox.tools"]
 
 [tool.setuptools.package-data]
 opentoolbox = ["assets/*"]
+
+[tool.mypy]
+# progressif : les modules les plus sensibles d'abord (mise à jour, serveur MCP, cœur), informatif en CI
+files = ["opentoolbox/updater.py", "opentoolbox/mcp_server.py", "opentoolbox/core.py", "opentoolbox/checksums.py"]
+python_version = "3.12"
+ignore_missing_imports = true
+follow_imports = "silent"
+check_untyped_defs = true
+

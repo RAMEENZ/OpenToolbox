@@ -26,8 +26,9 @@ if ($WithFFmpeg) {
 .\.venv\Scripts\python packaging\licenses.py dist\OpenToolbox  # licences des logiciels tiers
 if ($LASTEXITCODE -ne 0) { throw "licences" }
 if ($WithFFmpeg) {
-  # archive unique (refusée au-delà de 2 Go, limite de GitHub) ; sans composants, archive légère de développement
-  .\.venv\Scripts\python packaging\make_archive.py dist\OpenToolbox dist\OpenToolbox-windows.zip
-  if ($LASTEXITCODE -ne 0) { throw "archive" }
+  # archive complète + application seule (mises à jour légères) + inventaire des composants (refusées au-delà de
+  # 2 Go, limite de GitHub) ; sans composants, archive légère de développement
+  .\.venv\Scripts\python packaging\release_files.py dist\OpenToolbox OpenToolbox-windows
+  if ($LASTEXITCODE -ne 0) { throw "archives" }
 } else { Compress-Archive -Path dist\OpenToolbox -DestinationPath dist\OpenToolbox-windows.zip -Force }
 Write-Host "OK : dist\OpenToolbox\OpenToolbox.exe"

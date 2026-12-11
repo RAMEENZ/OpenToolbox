@@ -11,13 +11,14 @@ import shutil
 import stat
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .checksums import SHA256, TESSDATA_COMMIT, TESSERACT_COMMIT
+from .checksums import SHA256, TESSDATA_COMMIT, TESSERACT_COMMIT, mirror_url
 from .core import (
     APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, ToolError, app_dir, data_dir, find_exe, human_size, resources_dir,
 )
@@ -80,14 +81,27 @@ def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | No
     Sécurité : le fichier n'est gardé que si son empreinte SHA-256 est celle attendue (table checksums.py, ou
     sha256 fourni, ex. empreinte publiée par GitHub pour une mise à jour) ; un fichier sans empreinte est toujours
     refusé."""
-    import hashlib
-
     check_online(label)
     expected = SHA256.get(url, "") if sha256 is None else sha256
     if not expected:
         raise ToolError(f"téléchargement refusé ({label}) : aucune empreinte de contrôle connue pour {url}.")
     if not url.startswith("https://"):
         raise ToolError(f"téléchargement refusé ({label}) : adresse non sécurisée.")
+    try:
+        return _fetch(job, url, dest, label, expected)
+    except ToolError as e:
+        # adresse d'origine disparue (ex. LibreOffice retiré de « stable/ ») : copie conservée dans le dépôt, vérifiée
+        # par la même empreinte. Seulement pour les composants de la table (jamais pour une mise à jour).
+        if sha256 is not None or not getattr(e, "missing", False):
+            raise
+        if job:
+            job.log(f"⚠ {label} : adresse d'origine indisponible, copie de secours…")
+        return _fetch(job, mirror_url(url, expected), dest, label, expected)
+
+
+def _fetch(job: Job | None, url: str, dest: Path, label: str, expected: str) -> Path:
+    import hashlib
+
     digest = hashlib.sha256()
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
@@ -112,7 +126,9 @@ def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | No
     except BaseException as e:
         part.unlink(missing_ok=True)
         if isinstance(e, OSError):
-            raise ToolError(f"téléchargement impossible ({label}) : {e}.\nVérifiez la connexion Internet.")
+            err = ToolError(f"téléchargement impossible ({label}) : {e}.\nVérifiez la connexion Internet.")
+            err.missing = isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410)  # type: ignore[attr-defined]
+            raise err
         raise
     if digest.hexdigest() != expected.lower():
         part.unlink(missing_ok=True)

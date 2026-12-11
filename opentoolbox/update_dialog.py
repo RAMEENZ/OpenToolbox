@@ -91,7 +91,8 @@ class UpdateDialog(QDialog):
                                f"(dernière publiée : {r.version}).")
             btn.setText("Rechercher à nouveau")
         else:
-            size = f" ({r.size / 1e6:.0f} Mo)" if r.size else ""
+            size = (f" ({r.size / 1e6:.0f} Mo" + (", composants déjà installés réutilisés" if r.light else "") + ")"
+                    if r.size else "")
             extra = f"<br><br>⚠️ Mise à jour intégrée impossible : {reason}" if reason else ""
             self.title.setText(f"<h3>⬆️ Nouvelle version : {r.version}</h3>Vous utilisez la version {APP_VERSION}. "
                                f"Le téléchargement{size} est vérifié avant l'installation ; vos réglages et vos "

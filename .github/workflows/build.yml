@@ -1,10 +1,15 @@
 name: build
+# Tests à chaque envoi sur main et à chaque pull request ; construction complète et publication sur un tag v*.
+# Actions épinglées par empreinte de commit (une étiquette « v7 » peut être déplacée par son auteur).
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 jobs:
   build:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -12,8 +17,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90  # un job bloqué est arrêté (sinon 6 h)
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with: { python-version: "3.12" }
       - name: Build (Linux)
         if: runner.os == 'Linux'
@@ -25,8 +30,9 @@ jobs:
           .venv/bin/python packaging/licenses.py dist/OpenToolbox
           .venv/bin/python packaging/selftest.py dist/OpenToolbox
           .venv/bin/python packaging/launch_test.py dist/OpenToolbox/OpenToolbox
+          QT_QPA_PLATFORM=offscreen .venv/bin/python tests/office_links_test.py dist/OpenToolbox
           install -m 755 packaging/install.sh dist/OpenToolbox/install.sh
-          .venv/bin/python packaging/make_archive.py dist/OpenToolbox dist/OpenToolbox-linux-x86_64.tar.gz
+          .venv/bin/python packaging/release_files.py dist/OpenToolbox OpenToolbox-linux-x86_64
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -37,6 +43,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "selftest" }
           .\.venv\Scripts\python packaging\launch_test.py dist\OpenToolbox\OpenToolbox.exe
           if ($LASTEXITCODE -ne 0) { throw "lancement" }
+          .\.venv\Scripts\python tests\office_links_test.py dist\OpenToolbox
+          if ($LASTEXITCODE -ne 0) { throw "liens des documents" }
       - name: Build (macOS, Apple Silicon)
         if: runner.os == 'macOS'
         env: { PYTHONIOENCODING: utf-8 }
@@ -45,19 +53,23 @@ jobs:
           .venv/bin/pyinstaller --noconfirm opentoolbox.spec
           .venv/bin/python packaging/vendor.py dist/OpenToolbox.app
           .venv/bin/python packaging/licenses.py dist/OpenToolbox.app
+          .venv/bin/python packaging/release_files.py dist/OpenToolbox.app OpenToolbox-macos-arm64 --manifest-only
           sh packaging/sign_mac.sh dist/OpenToolbox.app
           .venv/bin/python packaging/selftest.py dist/OpenToolbox.app
           .venv/bin/python packaging/launch_test.py dist/OpenToolbox.app/Contents/MacOS/OpenToolbox
+          QT_QPA_PLATFORM=offscreen .venv/bin/python tests/office_links_test.py dist/OpenToolbox.app
           .venv/bin/python packaging/make_archive.py dist/OpenToolbox.app dist/OpenToolbox-macos-arm64.zip
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: OpenToolbox-${{ runner.os }}
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*-composants.json
 
   components:
     # installation automatique de 7-Zip et LibreOffice dans un dossier vierge (informatif, ne bloque pas la Release)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -65,8 +77,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90  # un job bloqué est arrêté (sinon 6 h)
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with: { python-version: "3.12" }
       - if: runner.os == 'Linux'
         run: (sudo apt-get update || true) && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
@@ -83,8 +95,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90  # un job bloqué est arrêté (sinon 6 h)
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with: { python-version: "3.12" }
       - if: runner.os == 'Linux'
         run: (sudo apt-get update || true) && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
@@ -99,6 +111,13 @@ jobs:
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/updater_test.py
         env: { PYTHONIOENCODING: utf-8 }
+      - run: python tests/calculs_test.py
+        env: { PYTHONIOENCODING: utf-8 }
+      - run: python tests/redact_test.py
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+      - name: Types (mypy, informatif)
+        continue-on-error: true
+        run: python -m pip install mypy==1.20.0 && python -m mypy
 
   release:
     # sur un tag v*, publie les trois archives (Windows, macOS, Linux) dans une « Release » GitHub
@@ -108,10 +127,18 @@ jobs:
     timeout-minutes: 90  # un job bloqué est arrêté (sinon 6 h)
     permissions:
       contents: write
+      id-token: write      # attestation de provenance
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
         with: { path: artifacts, merge-multiple: true }
-      - uses: softprops/action-gh-release@v3
+      - name: Signature (clé du projet) et SHA256SUMS
+        env: { OTB_SIGNING_KEY: "${{ secrets.OTB_SIGNING_KEY }}" }
+        run: sh packaging/sign_release.sh artifacts
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a  # v3
+        with: { subject-path: "artifacts/*.zip, artifacts/*.tar.gz" }
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
         with:
           files: artifacts/*
           generate_release_notes: true

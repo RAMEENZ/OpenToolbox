@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import shlex
 import subprocess
+from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
@@ -144,6 +145,17 @@ class McpDialog(QDialog):
                                "dossiers vides à la corbeille.")
         self.modify.setChecked(prefs().get("mcp/allow_modify", False, bool))
         lay.addWidget(self.modify)
+        lay.addWidget(QLabel("<b>Dossiers accessibles</b> (un par ligne ; vide : tous les fichiers de l'ordinateur)"))
+        self.roots = QPlainTextEdit()
+        self.roots.setPlaceholderText("Ex. : " + str(Path.home() / "Documents"))
+        self.roots.setToolTip("Si des dossiers sont indiqués, l'assistant ne peut lire et écrire que dans ces "
+                              "dossiers (et leurs sous-dossiers).")
+        self.roots.setMaximumHeight(70)
+        try:
+            self.roots.setPlainText("\n".join(json.loads(prefs().get("mcp/allowed_roots", "[]") or "[]")))
+        except ValueError:
+            pass
+        lay.addWidget(self.roots)
         note = QLabel("Les réglages s'appliquent au prochain démarrage du serveur par votre assistant "
                       "(redémarrez-le ou rechargez ses serveurs MCP).")
         note.setObjectName("Muted")
@@ -167,4 +179,6 @@ class McpDialog(QDialog):
         p.set("mcp/client", self.client.currentData())
         p.set("mcp/allow_modify", self.modify.isChecked())
         p.set("mcp/disabled_categories", json.dumps([n for n, cb in self.cats.items() if not cb.isChecked()]))
+        roots = [ln.strip() for ln in self.roots.toPlainText().splitlines() if ln.strip()]
+        p.set("mcp/allowed_roots", json.dumps([r for r in roots if Path(r).expanduser().is_absolute()]))
         super().done(r)

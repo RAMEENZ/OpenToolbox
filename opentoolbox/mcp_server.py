@@ -52,7 +52,24 @@ def mcp_settings() -> dict:
         disabled = json.loads(p.get("mcp/disabled_categories", "[]") or "[]")
     except ValueError:
         disabled = []
-    return {"allow_modify": p.get("mcp/allow_modify", False, bool), "disabled": set(disabled)}
+    try:
+        roots = [str(r) for r in json.loads(p.get("mcp/allowed_roots", "[]") or "[]")]
+    except (ValueError, TypeError):
+        roots = []
+    return {"allow_modify": p.get("mcp/allow_modify", False, bool), "disabled": set(disabled), "roots": roots}
+
+
+# Dossiers auxquels l'assistant est limité (Aide › Connecter à une IA) ; vide : aucune limite. Chargé par serve().
+ALLOWED_ROOTS: list[Path] = []
+
+
+def set_allowed_roots(roots: list[str]) -> None:
+    ALLOWED_ROOTS.clear()
+    for r in roots:
+        try:
+            ALLOWED_ROOTS.append(Path(r).expanduser().resolve())
+        except OSError:
+            pass
 
 
 def launch_command(compact: bool = False) -> list[str]:
@@ -132,6 +149,14 @@ def local_path(raw: Any, what: str) -> Path:
     p = Path(s).expanduser()
     if not p.is_absolute():
         raise ToolError(f"{what} : chemin relatif refusé (« {s} ») ; donnez un chemin absolu.")
+    if ALLOWED_ROOTS:  # résolu : un lien symbolique ou « .. » ne fait pas sortir des dossiers autorisés
+        try:
+            r = p.resolve()
+        except OSError:
+            raise ToolError(f"{what} : chemin invalide.")
+        if not any(r == root or r.is_relative_to(root) for root in ALLOWED_ROOTS):
+            raise ToolError(f"{what} : en dehors des dossiers autorisés par l'utilisateur ("
+                            + ", ".join(str(x) for x in ALLOWED_ROOTS) + ").")
     return p
 
 
@@ -720,6 +745,7 @@ def serve() -> int:
     root = prefs().get("output_root", "")
     if root:
         set_output_root(Path(root))
+    set_allowed_roots(mcp_settings()["roots"])
     server = Server(fout, compact="--compact" in sys.argv[1:])
     for raw in iter(fin.readline, b""):
         line = raw.strip()
@@ -727,7 +753,7 @@ def serve() -> int:
             continue
         try:
             msg = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError : imbrication démesurée ([[[[…), sinon arrêt du serveur
             server.fail(None, -32700, "JSON invalide")
             continue
         server.handle(msg)
