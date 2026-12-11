@@ -11,7 +11,10 @@ from pathlib import Path
 
 import numpy as np
 
-from ..core import FFMPEG_HINT, BatchTool, Opt, ToolError, _popen_kwargs, out_path, require_exe
+from ..core import (
+    FFMPEG_HINT, BatchTool, Opt, ToolError, _popen_kwargs, ffmpeg_safe, out_path,
+    require_exe,
+)
 from . import register
 from .media import MEDIA_EXT, VIDEO_EXT, audio_args, duration, ffmpeg, probe, run_ff, streams
 
@@ -29,8 +32,8 @@ def decode_stereo(job, path: Path) -> np.ndarray:
     """Audio en float32 stéréo 44,1 kHz, forme (2, n)."""
     exe = require_exe("ffmpeg", FFMPEG_HINT)
     with tempfile.TemporaryFile() as err:
-        p = subprocess.run([exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn", "-ac", "2",
-                            "-ar", str(RATE), "-f", "f32le", "-"], stdout=subprocess.PIPE, stderr=err,
+        p = subprocess.run(ffmpeg_safe([exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
+                                        "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"]), stdout=subprocess.PIPE, stderr=err,
                            stdin=subprocess.DEVNULL, **_popen_kwargs())
         if p.returncode != 0:
             err.seek(0)
@@ -297,8 +300,8 @@ def loudness(job, path: Path, target: float, tp: float = -1.5, lra: float = 11) 
     """Première passe de loudnorm (mesure) : renvoie les valeurs à donner à la seconde passe."""
     exe = ffmpeg()
     job.check()
-    p = subprocess.run([exe, "-nostdin", "-hide_banner", "-i", str(path), "-vn", "-af",
-                        f"loudnorm=I={target}:TP={tp}:LRA={lra}:print_format=json", "-f", "null", "-"],
+    p = subprocess.run(ffmpeg_safe([exe, "-nostdin", "-hide_banner", "-i", str(path), "-vn", "-af",
+                                    f"loudnorm=I={target}:TP={tp}:LRA={lra}:print_format=json", "-f", "null", "-"]),
                        capture_output=True, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
     m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", p.stderr)
     if p.returncode != 0 or not m:

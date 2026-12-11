@@ -9,7 +9,8 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from ..core import (
-    FFMPEG_HINT, BatchTool, Cancelled, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error, require_exe,
+    FFMPEG_HINT, BatchTool, Cancelled, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error, ffmpeg_safe,
+    require_exe,
     fmt_time, header, make_output_dir, panel, out_path, parse_time, safe_name, unique_path,
 )
 from . import register
@@ -35,7 +36,8 @@ def ffmpeg() -> str:
 
 def probe(path: Path) -> dict:
     exe = require_exe("ffprobe", FFMPEG_HINT)
-    p = subprocess.run([exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
+    p = subprocess.run(ffmpeg_safe([exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams",
+                                    str(path)]),
                        capture_output=True, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
     if p.returncode != 0:
         raise ToolError(f"fichier multimédia illisible : {p.stderr.strip()[-300:]}")

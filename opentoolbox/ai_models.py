@@ -29,7 +29,9 @@ ARGOS_VERSIONS = {("nl", "en"): "1_8", ("en", "nl"): "1_8", ("en", "fr"): "1_9",
 ARGOS_URL = "https://argos-net.com/v1/translate-{}_{}-{}.argosmodel"
 # modèles livrés avec l'application (dossier « models » à côté de l'exécutable) : rien à télécharger
 BUNDLED = ("whisper-base", "rembg-silueta", "esrgan-general", "esrgan-photo", "esrgan-anime", "lama", "ddcolor",
-           "mdx-vocals", "qwen-0.5b", "argos-fr-en", "argos-en-fr")
+           "qwen-0.5b", "argos-fr-en", "argos-en-fr")
+# mdx-vocals (Kim_Vocal_2) n'est PAS livré : son auteure ne publie aucune licence, donc aucun droit de redistribution.
+# Il est téléchargé à la demande depuis le dépôt public d'Ultimate Vocal Remover, comme le fait UVR lui-même.
 DDCOLOR_URL = ("https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/ddcolor/releases/"
                "v0.68.0/ddcolor-onnx-float.zip")
 MDX_URL = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/{}.onnx"

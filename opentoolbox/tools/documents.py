@@ -48,6 +48,7 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
             job.log(f"{path.name} : {e} Nouvel essai avec LibreOffice…")
     exe = require_exe("soffice", LIBREOFFICE_HINT)
     with tempfile.TemporaryDirectory(prefix="otb-lo-") as profile, tempfile.TemporaryDirectory(prefix="otb-out-") as tmp:
+        harden_profile(Path(profile))
         args = [exe, f"-env:UserInstallation={QUrl.fromLocalFile(profile).toString()}", "--headless",
                 "--norestore", "--convert-to", target, "--outdir", tmp]
         if infilter:
@@ -60,6 +61,22 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
         dest = out_path(out, path, src.suffix)
         dest.write_bytes(src.read_bytes())
         return dest
+
+
+LO_HARDENING = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item>
+<item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop></item>
+</oor:items>
+"""
+
+
+def harden_profile(profile: Path) -> None:
+    """Profil LibreOffice jetable : aucune macro, aucun lien suivi depuis un document non fiable. LibreOffice sans
+    fenêtre ne charge déjà aucune ressource liée (vérifié par tests/office_links_test.py) : défense en profondeur."""
+    (profile / "user").mkdir(parents=True, exist_ok=True)
+    (profile / "user" / "registrymodifications.xcu").write_text(LO_HARDENING, encoding="utf-8")
 
 
 @register

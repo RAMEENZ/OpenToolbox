@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (
 
 from ..ai_models import LANGS, MODELS, model, require
 from ..core import (
-    FFMPEG_HINT, BatchTool, Opt, RunPanel, Tool, ToolError, _popen_kwargs, header, out_path, require_exe,
+    FFMPEG_HINT, BatchTool, Opt, RunPanel, Tool, ToolError, _popen_kwargs, ffmpeg_safe, header, out_path,
+    require_exe,
     unique_path,
 )
 from . import register
@@ -60,8 +61,8 @@ def pcm_chunks(job, path: Path, rate: int = 16000, seconds: float = 5.0):
 
     exe = require_exe("ffmpeg", FFMPEG_HINT)
     with tempfile.TemporaryFile() as err:
-        proc = subprocess.Popen([exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn", "-ac",
-                                 "1", "-ar", str(rate), "-f", "f32le", "-"], stdout=subprocess.PIPE, stderr=err,
+        proc = subprocess.Popen(ffmpeg_safe([exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
+                                             "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"]), stdout=subprocess.PIPE, stderr=err,
                                 stdin=subprocess.DEVNULL, **_popen_kwargs())
         job._proc = proc  # l'annulation arrête FFmpeg
         size = int(rate * seconds) * 4

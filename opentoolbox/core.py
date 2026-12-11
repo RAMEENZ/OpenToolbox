@@ -266,6 +266,33 @@ def _popen_kwargs(env: dict | None = None) -> dict:
     return {"env": child_env(env)}
 
 
+_FF_NOT_FILES = {"lavfi", "dshow", "gdigrab", "avfoundation", "x11grab", "pulse", "alsa", "v4l2", "openal"}
+
+
+def ffmpeg_safe(cmd: list) -> list[str]:
+    """FFmpeg / ffprobe sur des fichiers non fiables : chaque entrée ne peut ouvrir que des fichiers locaux.
+    Sans cela, un faux .mp4 qui est en réalité une liste de lecture (HLS, concat…) pourrait faire lire d'autres
+    fichiers ou ouvrir des connexions. Les sources générées (-f lavfi…) et l'entrée standard ne sont pas touchées."""
+    cmd = [str(c) for c in cmd]
+    name = Path(cmd[0]).stem.lower() if cmd else ""
+    if name not in ("ffmpeg", "ffprobe") or "-protocol_whitelist" in cmd:
+        return cmd
+    if name == "ffprobe":  # une seule entrée, en argument final
+        return [cmd[0], "-protocol_whitelist", "file", *cmd[1:]]
+    out: list[str] = []
+    fmt = ""
+    for i, a in enumerate(cmd):
+        if a == "-f" and i + 1 < len(cmd):
+            fmt = cmd[i + 1]
+        if a == "-i" and i + 1 < len(cmd):
+            src = cmd[i + 1]
+            if fmt not in _FF_NOT_FILES and src != "-" and not src.startswith(("pipe:", "fd:")):
+                out += ["-protocol_whitelist", "file"]
+            fmt = ""  # « -f » ne vaut que pour l'entrée qui le suit
+        out.append(a)
+    return out
+
+
 # --------------------------------------------------------------------------- tâches
 
 
@@ -317,9 +344,10 @@ class Job(QThread):
         """Lance une commande ; on_line reçoit la sortie standard ligne par ligne. stdin_text : envoyé sur l'entrée
         standard (un mot de passe, par exemple, qui n'apparaît alors pas dans la liste des processus)."""
         self.check()
+        args = ffmpeg_safe(args)
         with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err:
             self._proc = subprocess.Popen(
-                [str(a) for a in args], stdout=subprocess.PIPE, stderr=err,
+                args, stdout=subprocess.PIPE, stderr=err,
                 stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE,
                 text=True, encoding="utf-8", errors="replace", cwd=cwd, **_popen_kwargs(env),
             )

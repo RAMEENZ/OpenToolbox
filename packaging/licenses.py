@@ -39,12 +39,14 @@ MODEL_LICENSES = {
     "esrgan": ("BSD-3-Clause (Real-ESRGAN)", "https://github.com/xinntao/Real-ESRGAN"),
     "lama": ("Apache-2.0 (LaMa)", "https://github.com/advimman/lama"),
     "ddcolor": ("Apache-2.0 (DDColor, export Qualcomm AI Hub)", "https://huggingface.co/qualcomm/DDColor"),
-    "mdx-vocals": ("non précisée par l'auteur (modèle Kim_Vocal_2, dépôt Ultimate Vocal Remover)",
-                   "https://github.com/TRvlvr/model_repo"),
     "qwen": ("Apache-2.0 (Qwen2.5 Instruct) ; conversion CTranslate2 : Apache-2.0",
              "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct"),
-    "argos": ("non précisée par l'auteur (paquets Argos Translate) ; logiciel Argos Translate : MIT",
-              "https://github.com/argosopentech/argos-translate"),
+    # README.md des paquets .argosmodel : « The original OPUS model from which this packaged model is derived is
+    # licensed CC-BY 4.0 » ; attribution demandée par les auteurs ci-dessous
+    "argos": ("CC-BY-4.0 (CC-BY-4.0.txt) — modèle OPUS-MT de Jörg Tiedemann et Santhosh Thottingal, « OPUS-MT — "
+              "Building open translation services for the World », EAMT 2020 ; empaqueté par Argos Translate (MIT). "
+              "Fichiers du modèle livrés tels quels",
+              "https://github.com/Helsinki-NLP/Opus-MT ; https://github.com/argosopentech/argos-translate"),
 }
 
 
@@ -52,7 +54,9 @@ def model_license(key: str) -> tuple[str, str]:
     for prefix, lic in MODEL_LICENSES.items():
         if key == prefix or key.startswith(prefix + "-") or key.startswith(prefix):
             return lic
-    raise SystemExit(f"licence inconnue pour le modèle livré « {key} » : complétez MODEL_LICENSES.")
+    # un modèle sans licence connue ne doit jamais être redistribué (ex. Kim_Vocal_2 : téléchargé à la demande)
+    raise SystemExit(f"licence inconnue pour le modèle livré « {key} » : sans licence qui autorise la "
+                     "redistribution, retirez-le de ai_models.BUNDLED.")
 
 
 def runtime_distributions() -> list[md.Distribution]:
