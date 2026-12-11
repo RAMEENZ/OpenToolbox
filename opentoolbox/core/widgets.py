@@ -1,418 +1,24 @@
-"""Briques communes : outils, options, tâches en arrière-plan, widgets partagés."""
+"""Widgets partagés (Qt) : formulaire d'options, liste de fichiers, panneau d'exécution, page d'un outil."""
 from __future__ import annotations
 
-import datetime
 import os
-import re
 import shutil
 import subprocess
-import sys
-import tempfile
-import threading
 import time
-import traceback
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from PySide6.QtCore import QSize, QStandardPaths, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
+    QToolButton, QVBoxLayout, QWidget,
 )
 
-APP_NAME = "OpenToolbox"
-from . import __version__  # noqa: E402
-
-APP_VERSION = __version__  # numéro de version : source unique dans opentoolbox/__init__.py
-IS_WINDOWS = os.name == "nt"
-IS_MAC = sys.platform == "darwin"
-
-
-# --------------------------------------------------------------------------- erreurs
-
-
-class ToolError(Exception):
-    """Erreur destinée à l'utilisateur (message lisible, sans trace)."""
-
-
-class Cancelled(Exception):
-    pass
-
-
-# --------------------------------------------------------------------------- chemins
-
-
-def downloads_dir() -> Path:
-    p = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
-    path = Path(p) if p else Path.home() / "Downloads"
-    return path if path.exists() else Path.home()
-
-
-_output_root: Path | None = None
-
-
-def set_output_root(path: Path | None) -> None:
-    global _output_root
-    _output_root = path
-
-
-def output_root() -> Path:
-    return _output_root or downloads_dir() / APP_NAME
-
-
-def safe_name(s: str) -> str:
-    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s).strip(" .")
-    return s or "sans-nom"
-
-
-def make_output_dir(tool_name: str) -> Path:
-    stamp = datetime.date.today().isoformat()
-    d = output_root() / f"{stamp} - {safe_name(tool_name)}"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def final_dir(p: Path) -> Path:
-    """Emplacement définitif d'un chemin situé dans un dossier de travail de run_batch (sinon le chemin lui-même)."""
-    p = Path(p)
-    for anc in (p, *p.parents):
-        if anc.name.startswith(STAGE_PREFIX):
-            return anc.parent / p.relative_to(anc)
-    return p
-
-
-def unique_path(p: Path) -> Path:
-    """Nom libre : ni dans le dossier de travail, ni à l'emplacement définitif où le résultat sera déplacé."""
-    p = Path(p)
-
-    def taken(c: Path) -> bool:
-        return c.exists() or final_dir(c).exists()
-
-    if not taken(p):
-        return p
-    i = 2
-    while True:
-        c = p.with_name(f"{p.stem} ({i}){p.suffix}")
-        if not taken(c):
-            return c
-        i += 1
-
-
-def reveal(path: Path | str) -> None:
-    path = Path(path)
-    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path if path.is_dir() else path.parent)))
-
-
-def open_file(path: Path | str) -> None:
-    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
-
-
-def human_size(n: float) -> str:
-    for unit in ("o", "Ko", "Mo", "Go", "To"):
-        if abs(n) < 1024 or unit == "To":
-            return f"{n:.0f} {unit}" if unit == "o" else f"{n:.1f} {unit}"
-        n /= 1024
-    return f"{n:.1f} To"
-
-
-def app_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-
-
-def resources_dir() -> Path:
-    """Composants livrés avec l'application (bin, tessdata, libreoffice, models) : à côté de l'exécutable, ou dans
-    Contents/Resources de l'application macOS."""
-    if IS_MAC and getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent.parent / "Resources"
-    return app_dir()
-
-
-def bundle_root() -> Path:
-    """Ce que la mise à jour remplace : le dossier de l'application, ou OpenToolbox.app sous macOS."""
-    if IS_MAC and getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent.parent.parent
-    return app_dir()
-
-
-# --------------------------------------------------------------------------- programmes externes
-
-FFMPEG_HINT = (
-    "FFmpeg est introuvable et n'a pas pu être installé automatiquement.\n"
-    "Vérifiez la connexion Internet puis réessayez, ou installez-le depuis le menu Aide › Composants…"
-)
-LIBREOFFICE_HINT = (
-    "Ce format a besoin de LibreOffice, qui n'est pas encore installé.\n"
-    "Installez-le en un clic : menu Aide › Composants… (≈ 300 Mo, sans droits administrateur)."
-)
-
-_WINDOWS_EXTRA = {
-    "soffice": [
-        r"C:\Program Files\LibreOffice\program\soffice.exe",
-        r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
-    ],
-}
-# une application lancée depuis le Finder ne reçoit pas le PATH du terminal (Homebrew, MacPorts)
-_MAC_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin")
-_MAC_EXTRA = {"soffice": ["/Applications/LibreOffice.app/Contents/MacOS/soffice"]}
-
-
-def data_dir() -> Path:
-    """Dossier de données de l'utilisateur (composants téléchargés, langues d'OCR). OPENTOOLBOX_DATA_DIR le remplace
-    (construction et tests dans un dossier isolé)."""
-    if os.environ.get("OPENTOOLBOX_DATA_DIR"):
-        return Path(os.environ["OPENTOOLBOX_DATA_DIR"])
-    if IS_WINDOWS:
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    elif IS_MAC:
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return base / APP_NAME
-
-
-def find_exe(name: str) -> str | None:
-    exe = name + (".exe" if IS_WINDOWS else "")
-    for d in (app_dir(), resources_dir() / "bin", data_dir() / "bin"):
-        if (d / exe).is_file():
-            return str(d / exe)
-    w = shutil.which(name)
-    if w:
-        return w
-    if name == "soffice":
-        from .components import bundled_soffice
-
-        if found := bundled_soffice():
-            return found
-    if IS_MAC:
-        for p in [f"{d}/{name}" for d in _MAC_DIRS] + _MAC_EXTRA.get(name, []):
-            if Path(p).is_file():
-                return p
-    if IS_WINDOWS:
-        for p in _WINDOWS_EXTRA.get(name, []):
-            if Path(p).is_file():
-                return p
-        if name in ("ffmpeg", "ffprobe"):
-            # winget installe FFmpeg dans un dossier versionné
-            base = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
-            for hit in base.glob(f"Gyan.FFmpeg*/**/bin/{exe}"):
-                return str(hit)
-    return None
-
-
-_CURRENT = threading.local()
-
-
-def current_job() -> "Job | None":
-    return getattr(_CURRENT, "job", None)
-
-
-def require_exe(name: str, hint: str) -> str:
-    """Exécutable indispensable : installé automatiquement s'il est léger (FFmpeg, 7-Zip), sinon message clair."""
-    from .components import ensure
-
-    exe = ensure(name, current_job())
-    if not exe:
-        raise ToolError(hint)
-    return exe
-
-
-def child_env(env: dict | None = None) -> dict | None:
-    """Environnement des programmes lancés : dans l'application compilée (Linux), PyInstaller fait pointer
-    LD_LIBRARY_PATH vers ses propres bibliothèques (dont un libavutil de Qt) ; un FFmpeg du système les chargerait
-    à tort (« undefined symbol »). On rend la valeur d'origine."""
-    if IS_WINDOWS or not getattr(sys, "frozen", False):
-        return env
-    env = dict(os.environ if env is None else env)
-    orig = env.pop("LD_LIBRARY_PATH_ORIG", None)
-    if orig:
-        env["LD_LIBRARY_PATH"] = orig
-    else:
-        env.pop("LD_LIBRARY_PATH", None)
-    return env
-
-
-def headless_qt_env() -> None:
-    """À appeler avant QApplication en mode sans fenêtre (serveur MCP, autotest). Sous Windows, la plateforme
-    « offscreen » de Qt ne connaît aucune police : tout texte dessiné (numéros de page, filigranes…) sortirait en
-    carrés vides. On lui donne le dossier des polices de Windows."""
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    if IS_WINDOWS:
-        os.environ.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"))
-
-
-def headless_qt_fonts() -> None:
-    """À appeler après QApplication : équivalences de polices (sans elles, « Helvetica » devient une police
-    décorative au hasard en mode sans fenêtre sous Windows)."""
-    if not IS_WINDOWS:
-        return
-    from PySide6.QtWidgets import QApplication
-
-    for fam, subs in {"Helvetica": ["Arial"], "Arial": ["Segoe UI"], "Sans Serif": ["Segoe UI", "Arial"],
-                      "sans-serif": ["Segoe UI", "Arial"], "Noto Sans": ["Segoe UI"], "DejaVu Sans": ["Segoe UI"],
-                      "monospace": ["Consolas", "Courier New"], "DejaVu Sans Mono": ["Consolas"],
-                      "Courier": ["Courier New"], "serif": ["Times New Roman"], "Times": ["Times New Roman"]}.items():
-        QFont.insertSubstitutions(fam, subs)
-    QApplication.setFont(QFont("Segoe UI", 9))
-
-
-def _popen_kwargs(env: dict | None = None) -> dict:
-    if IS_WINDOWS:
-        return {"creationflags": subprocess.CREATE_NO_WINDOW, "env": env}
-    return {"env": child_env(env)}
-
-
-_FF_NOT_FILES = {"lavfi", "dshow", "gdigrab", "avfoundation", "x11grab", "pulse", "alsa", "v4l2", "openal"}
-
-
-def ffmpeg_safe(cmd: list) -> list[str]:
-    """FFmpeg / ffprobe sur des fichiers non fiables : chaque entrée ne peut ouvrir que des fichiers locaux.
-    Sans cela, un faux .mp4 qui est en réalité une liste de lecture (HLS, concat…) pourrait faire lire d'autres
-    fichiers ou ouvrir des connexions. Les sources générées (-f lavfi…) et l'entrée standard ne sont pas touchées."""
-    cmd = [str(c) for c in cmd]
-    name = Path(cmd[0]).stem.lower() if cmd else ""
-    if name not in ("ffmpeg", "ffprobe") or "-protocol_whitelist" in cmd:
-        return cmd
-    if name == "ffprobe":  # une seule entrée, en argument final
-        return [cmd[0], "-protocol_whitelist", "file", *cmd[1:]]
-    out: list[str] = []
-    fmt = ""
-    for i, a in enumerate(cmd):
-        if a == "-f" and i + 1 < len(cmd):
-            fmt = cmd[i + 1]
-        if a == "-i" and i + 1 < len(cmd):
-            src = cmd[i + 1]
-            if fmt not in _FF_NOT_FILES and src != "-" and not src.startswith(("pipe:", "fd:")):
-                out += ["-protocol_whitelist", "file"]
-            fmt = ""  # « -f » ne vaut que pour l'entrée qui le suit
-        out.append(a)
-    return out
-
-
-# --------------------------------------------------------------------------- tâches
-
-
-class Job(QThread):
-    """Exécute fn(job) dans un thread ; fn peut appeler job.log / job.fraction / job.check."""
-
-    logged = Signal(str)
-    progressed = Signal(int)  # 0..1000
-    succeeded = Signal(object)
-    failed = Signal(str)
-
-    def __init__(self, fn: Callable[["Job"], Any], parent=None):
-        super().__init__(parent)
-        self.fn = fn
-        self.cancelled = False
-        self._proc: subprocess.Popen | None = None
-        self._base = 0.0
-        self._span = 1.0
-
-    # API utilisable par les outils
-    def log(self, msg: str) -> None:
-        self.logged.emit(str(msg))
-
-    def segment(self, index: int, total: int) -> None:
-        """Déclare qu'on travaille sur l'élément index/total (pour la barre globale)."""
-        self._base = index / max(total, 1)
-        self._span = 1 / max(total, 1)
-        self.fraction(0)
-
-    def fraction(self, f: float) -> None:
-        f = min(max(f, 0.0), 1.0)
-        self.progressed.emit(int((self._base + f * self._span) * 1000))
-
-    def check(self) -> None:
-        if self.cancelled:
-            raise Cancelled()
-
-    def cancel(self) -> None:
-        self.cancelled = True
-        proc = self._proc  # lu une seule fois : le fil de travail peut le remettre à None
-        if proc is not None and proc.poll() is None:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-
-    def exec_cmd(self, args: list[str], on_line: Callable[[str], None] | None = None,
-                 cwd: str | None = None, env: dict | None = None, stdin_text: str | None = None) -> str:
-        """Lance une commande ; on_line reçoit la sortie standard ligne par ligne. stdin_text : envoyé sur l'entrée
-        standard (un mot de passe, par exemple, qui n'apparaît alors pas dans la liste des processus)."""
-        self.check()
-        args = ffmpeg_safe(args)
-        with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err:
-            self._proc = subprocess.Popen(
-                args, stdout=subprocess.PIPE, stderr=err,
-                stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE,
-                text=True, encoding="utf-8", errors="replace", cwd=cwd, **_popen_kwargs(env),
-            )
-            if stdin_text is not None:
-                try:
-                    self._proc.stdin.write(stdin_text)
-                    self._proc.stdin.close()
-                except OSError:
-                    pass
-            out_lines = []
-            assert self._proc.stdout
-            try:
-                for line in self._proc.stdout:
-                    out_lines.append(line)
-                    if on_line:
-                        on_line(line.rstrip("\n"))
-                    if self.cancelled:
-                        self._proc.kill()
-            except BaseException:  # erreur ou annulation pendant la lecture : le programme ne reste pas lancé
-                self._proc.kill()
-                self._proc.wait()
-                self._proc = None
-                raise
-            code = self._proc.wait()
-            self._proc = None
-            self.check()
-            if code != 0:
-                err.seek(0)
-                msg = err.read().strip().splitlines()
-                tail = "\n".join(msg[-12:])
-                raise ToolError(f"{Path(args[0]).stem} a échoué (code {code}) :\n{tail}")
-            return "".join(out_lines)
-
-    def run(self) -> None:  # QThread
-        _CURRENT.job = self
-        try:
-            res = self.fn(self)
-            self.progressed.emit(1000)
-            self.succeeded.emit(res)
-        except Cancelled:
-            self.failed.emit("Opération annulée.")
-        except ToolError as e:
-            self.failed.emit(str(e))
-        except Exception:  # noqa: BLE001
-            self.failed.emit(traceback.format_exc())
-
-
-# --------------------------------------------------------------------------- options déclaratives
-
-
-@dataclass
-class Opt:
-    key: str
-    label: str
-    kind: str = "str"  # str, int, float, bool, choice, password, file, folder
-    default: Any = None
-    choices: list | None = None  # valeurs ou (valeur, libellé)
-    minimum: float = 0
-    maximum: float = 1_000_000
-    step: float = 1
-    suffix: str = ""
-    file_filter: str = ""
-    placeholder: str = ""
-    help: str = ""
-    visible_if: tuple[str, tuple] | None = None  # (clé, valeurs pour lesquelles l'option est visible)
+from .base import APP_NAME, IS_MAC, IS_WINDOWS, child_env, human_size, make_output_dir, open_file, output_root, reveal
+from .jobs import Job
+from .model import BatchTool, Opt, Tool, run_batch
 
 
 class OptionsForm(QWidget):
@@ -435,7 +41,7 @@ class OptionsForm(QWidget):
             self.rows[o.key] = w
             self.form.addRow(o.label if o.kind != "bool" else "", w)
         if memory_key:  # restaure les derniers réglages utilisés (jamais les mots de passe)
-            from .theme import prefs
+            from ..theme import prefs
 
             saved = prefs().tool_options(memory_key)
             for o in self.opts:
@@ -544,7 +150,7 @@ class OptionsForm(QWidget):
         self.changed.emit()
 
     def _save(self):
-        from .theme import prefs
+        from ..theme import prefs
 
         prefs().save_tool_options(self.memory_key, {o.key: v for o, v in zip(self.opts, self.values().values())
                                                     if o.kind != "password"})
@@ -559,20 +165,10 @@ class OptionsForm(QWidget):
         return {k: g() for k, g in self.getters.items()}
 
 
-# --------------------------------------------------------------------------- outils
-
-
-class Tool:
-    id: str = ""
-    name: str = ""
-    category: str = ""
-    description: str = ""
-    keywords: str = ""
-    sensitive: bool = False  # résultat confidentiel (mot de passe) : copié sans entrer dans les historiques
-
-
 # formats posés par les gestionnaires de mots de passe pour que les historiques de presse-papiers les ignorent
 _WIN = 'application/x-qt-windows-mime;value="{}"'
+
+
 SECRET_FORMATS = ("ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore",
                   "x-kde-passwordManagerHint", "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType")
 
@@ -610,8 +206,8 @@ def clipboard_is_secret(md) -> bool:
 
 def badge(tool: Tool, size: int = 44) -> QLabel:
     """Pastille colorée avec l'icône de l'outil."""
-    from .theme import CATEGORY_COLORS, tint
-    from .tools import icon_for
+    from ..theme import CATEGORY_COLORS, tint
+    from ..tools import icon_for
 
     lab = QLabel(icon_for(tool))
     lab.setFixedSize(size, size)
@@ -625,7 +221,7 @@ def badge(tool: Tool, size: int = 44) -> QLabel:
 class StarButton(QPushButton):
     def __init__(self, tool: Tool):
         super().__init__()
-        from .theme import prefs
+        from ..theme import prefs
 
         self.tool = tool
         self.setObjectName("StarButton")
@@ -635,7 +231,7 @@ class StarButton(QPushButton):
         self.refresh()
 
     def refresh(self):
-        from .theme import prefs
+        from ..theme import prefs
 
         fav = prefs().is_favorite(self.tool.id)
         self.setText("★" if fav else "☆")
@@ -726,7 +322,7 @@ def notify(title: str, message: str) -> None:
 
 
 def output_mode() -> str:
-    from .theme import prefs
+    from ..theme import prefs
 
     return prefs().get("output/mode", "dated")
 
@@ -920,7 +516,7 @@ class _DropList(QListWidget):
         self.setAcceptDrops(True)
 
     def _set_dragging(self, on: bool):
-        from .theme import repolish
+        from ..theme import repolish
 
         self.setProperty("dragging", on)
         repolish(self)
@@ -1048,7 +644,7 @@ class RunPanel(QWidget):
     def set_status(self, text: str, kind: str = "muted"):
         self.status.setText(text)
         self.status.setObjectName({"ok": "StatusOk", "err": "StatusErr"}.get(kind, "Muted"))
-        from .theme import repolish
+        from ..theme import repolish
 
         repolish(self.status)
 
@@ -1115,7 +711,7 @@ class RunPanel(QWidget):
                 msg = f"✔ Terminé en {elapsed:.1f} s" + (f" — {n} résultat{'s' if n > 1 else ''}" if n else "")
                 self.set_status(msg, "ok")
                 self.log(msg)
-                from .theme import prefs
+                from ..theme import prefs
 
                 if self.out_dir and n and prefs().get("open_when_done", False, bool):
                     reveal(self.out_dir / "x")
@@ -1147,40 +743,6 @@ class RunPanel(QWidget):
     def cancel(self):
         if self.job:
             self.job.cancel()
-
-
-# --------------------------------------------------------------------------- outil « lot de fichiers »
-
-
-class BatchTool(Tool):
-    """Outil qui traite une liste de fichiers avec des options et écrit des résultats."""
-
-    extensions: tuple[str, ...] = ()
-    accept_dirs = False
-    options: list[Opt] = []
-    combine = False  # True : process_all reçoit tous les fichiers d'un coup
-    min_files = 1
-    run_label = "Lancer"
-    writes_output = True
-    drop_text = "Glissez-déposez vos fichiers ici"
-    # options qui modifient ou suppriment les fichiers d'origine (désactivées par défaut via MCP)
-    modifies_inputs: tuple[str, ...] = ()
-
-    def process(self, job: Job, path: Path, opts: dict, out: Path):  # -> Path | list[Path] | None
-        raise NotImplementedError
-
-    def process_all(self, job: Job, paths: list[Path], opts: dict, out: Path):
-        raise NotImplementedError
-
-    def validate(self, opts: dict) -> str | None:
-        return None
-
-    def needs_install(self, paths: list[Path], opts: dict) -> list[str]:
-        """Composants volumineux (clé de components.COMPONENTS) à installer avant de traiter ces fichiers."""
-        return []
-
-    def create_widget(self) -> QWidget:
-        return BatchPage(self)
 
 
 class BatchPage(QWidget):
@@ -1239,7 +801,7 @@ class BatchPage(QWidget):
         if msg:
             error(self, msg)
             return
-        from .components import get_component
+        from ..components import get_component
 
         install = [c for c in map(get_component, self.tool.needs_install(paths, opts)) if not c.installed()]
         if install:
@@ -1264,200 +826,3 @@ class BatchPage(QWidget):
         if out:
             self.panel.log(f"Dossier de résultats : {out}")
         self.panel.start(work, out)
-
-
-# exceptions des bibliothèques qui signifient « fichier vide, tronqué ou abîmé » (pas un défaut de l'outil)
-_CORRUPT = {"UnidentifiedImageError", "PdfReadError", "EmptyFileError", "PdfStreamError", "BadZipFile",
-            "XMLSyntaxError", "DecompressionBombError", "EOFError", "PackageNotFoundError", "InvalidFileException"}
-
-
-def corrupt_input(e: BaseException) -> bool:
-    if type(e).__name__ == "PdfiumError":  # PDFium : seulement « format » (un mot de passe n'est pas un fichier abîmé)
-        return "format" in str(e).lower()
-    return any(c.__name__ in _CORRUPT for c in type(e).__mro__)
-
-
-def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Path | None, beside: bool = False,
-              install: list | None = None) -> list[Path]:
-    """Traite paths avec tool (fichier par fichier ou d'un coup) ; utilisé par l'interface et le serveur MCP."""
-
-    def target(p: Path) -> Path | None:
-        if not tool.writes_output:
-            return None
-        return p.parent if beside else out
-
-    results: list[Path] = []
-    failures = 0
-    for comp in install or []:
-        job.log(f"Installation de {comp.name} ({comp.size}), une seule fois…")
-        comp.installer(job)
-        job.log(f"✔ {comp.name} installé.")
-    job.segment(0, 1)  # la progression repart de zéro pour le traitement
-    # Un outil qui déplace ses fichiers d'entrée (ex. photos classées) : en cas d'échec, ce qui a déjà été déplacé
-    # est gardé, sinon des originaux seraient perdus.
-    keep_partial = any(opts.get(k) for k in tool.modifies_inputs)
-
-    def discard(stage: Path | None, t: Path | None) -> None:
-        if keep_partial:
-            if stage is not None and any(stage.iterdir()):
-                _publish(stage, t, [])
-                job.log("Résultats partiels conservés (des fichiers d'origine y ont été déplacés).")
-            elif stage is not None:
-                shutil.rmtree(stage, ignore_errors=True)
-        else:
-            _discard(stage, job)
-
-    if tool.combine:
-        t = target(paths[0])
-        stage = _stage(t)
-        try:
-            r = tool.process_all(job, paths, opts, stage or t)
-        except BaseException as e:
-            discard(stage, t)
-            if isinstance(e, Exception) and corrupt_input(e):
-                raise ToolError(f"un des fichiers est vide, incomplet ou abîmé ({e}).") from e
-            raise
-        results += _publish(stage, t, _as_list(r))
-    else:
-        for i, p in enumerate(paths):
-            job.check()
-            job.segment(i, len(paths))
-            t = target(p)
-            stage = None
-            try:
-                stage = _stage(t)  # dossier en lecture seule (mode « à côté ») : échec de ce fichier seulement
-                r = tool.process(job, p, opts, stage or t)
-                results += _publish(stage, t, _as_list(r))
-            except (Cancelled, KeyboardInterrupt):
-                discard(stage, t)
-                raise
-            except ToolError as e:
-                discard(stage, t)
-                failures += 1
-                job.log(f"✖ {p.name} : {e}")
-            except Exception as e:  # noqa: BLE001
-                discard(stage, t)
-                failures += 1
-                if corrupt_input(e):
-                    job.log(f"✖ {p.name} : fichier vide, incomplet ou abîmé ({e})")
-                else:
-                    job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
-    for r in results:
-        size = f" ({human_size(r.stat().st_size)})" if r.is_file() else ""
-        job.log(f"→ {r}{size}")
-    if failures:
-        job.log(f"{failures} fichier(s) en échec.")
-        if not results:
-            raise ToolError(f"Aucun fichier traité ({failures} échec{'s' if failures > 1 else ''}) — "
-                            "voir les détails.")
-    return results
-
-
-# Chaque traitement écrit dans son propre dossier caché, à l'intérieur du dossier de sortie (même disque : les
-# déplacements sont instantanés). Réussite : les résultats rejoignent le dossier de sortie. Échec ou annulation :
-# seul ce dossier est supprimé ; un fichier que l'outil n'a pas créé n'est jamais touché, même si plusieurs
-# traitements (ou un navigateur…) écrivent au même endroit en même temps.
-STAGE_PREFIX = ".opentoolbox-en-cours-"
-_PUBLISH_LOCK = threading.Lock()
-
-
-def _stage(d: Path | None) -> Path | None:
-    if d is None:
-        return None
-    d.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix=STAGE_PREFIX, dir=d))
-
-
-def _discard(stage: Path | None, job: Job) -> None:
-    if stage is None:
-        return
-    try:
-        if any(stage.iterdir()):
-            job.log("Fichiers incomplets supprimés.")
-    except OSError:
-        pass
-    shutil.rmtree(stage, ignore_errors=True)
-
-
-def _publish(stage: Path | None, d: Path | None, results: list[Path]) -> list[Path]:
-    """Déplace le contenu de stage dans d (sans rien écraser) et renvoie les chemins finaux des résultats."""
-    if stage is None or d is None:
-        return results
-    moved: dict[Path, Path] = {}
-
-    def merge(src: Path, dst: Path) -> None:
-        for e in sorted(src.iterdir()):
-            t = dst / e.name
-            if e.is_dir() and not e.is_symlink() and t.is_dir() and not t.is_symlink():
-                moved[e] = t
-                merge(e, t)  # ex. Photos/2024/… : on complète les dossiers existants
-            else:
-                t = unique_path(t)
-                e.rename(t)
-                moved[e] = t
-
-    with _PUBLISH_LOCK:
-        merge(stage, d)  # en cas d'erreur, rien n'est supprimé : le dossier de travail garde ce qui n'a pas été publié
-    shutil.rmtree(stage, ignore_errors=True)
-
-    def final(r: Path) -> Path:
-        for anc in (r, *r.parents):
-            if anc in moved:
-                return moved[anc] / r.relative_to(anc)
-            if anc == stage:
-                break
-        return r  # hors du dossier de travail (fichier modifié sur place…)
-
-    return [final(Path(r)) for r in results]
-
-
-def _as_list(r) -> list[Path]:
-    if r is None:
-        return []
-    if isinstance(r, (list, tuple)):
-        return [Path(x) for x in r]
-    return [Path(r)]
-
-
-def csv_safe(row) -> list:
-    """Neutralise l'injection de formules dans un CSV ouvert par Excel/LibreOffice : une cellule de texte qui commence
-    par = + - @ (ou tabulation / retour chariot) est préfixée d'une apostrophe. Les vrais nombres (-12,50) sont gardés."""
-    out = []
-    for v in row:
-        if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") \
-                and not re.fullmatch(r"[+-]?[\d\s\u00a0\u202f.,]*\d[\d\s\u00a0\u202f.,]*\s*[€%]?", v):
-            v = "'" + v
-        out.append(v)
-    return out
-
-
-def out_path(out: Path, src: Path, suffix: str | None = None, tag: str = "") -> Path:
-    """Chemin de sortie unique basé sur le fichier source."""
-    ext = suffix if suffix is not None else src.suffix
-    if ext and not ext.startswith("."):
-        ext = "." + ext
-    return unique_path(out / f"{src.stem}{tag}{ext}")
-
-
-def parse_time(s: str) -> float | None:
-    """« 90 », « 1:30 », « 00:01:30.5 » → secondes."""
-    s = (s or "").strip().replace(",", ".")
-    if not s:
-        return None
-    try:
-        parts = [float(x) for x in s.split(":")]
-    except ValueError:
-        raise ToolError(f"Temps invalide : « {s} » (ex. 1:30 ou 00:01:30.5)")
-    total = 0.0
-    for x in parts:
-        total = total * 60 + x
-    return total
-
-
-def fmt_time(sec: float) -> str:
-    h, rem = divmod(max(sec, 0), 3600)
-    m, s = divmod(rem, 60)
-    return f"{int(h):02d}:{int(m):02d}:{s:06.3f}"
-
-
-__all__ = [n for n in dir() if not n.startswith("_")] + ["field"]
