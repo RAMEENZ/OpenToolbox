@@ -1238,6 +1238,17 @@ class BatchPage(QWidget):
         self.panel.start(work, out)
 
 
+# exceptions des bibliothèques qui signifient « fichier vide, tronqué ou abîmé » (pas un défaut de l'outil)
+_CORRUPT = {"UnidentifiedImageError", "PdfReadError", "EmptyFileError", "PdfStreamError", "BadZipFile",
+            "XMLSyntaxError", "DecompressionBombError", "EOFError", "PackageNotFoundError", "InvalidFileException"}
+
+
+def corrupt_input(e: BaseException) -> bool:
+    if type(e).__name__ == "PdfiumError":  # PDFium : seulement « format » (un mot de passe n'est pas un fichier abîmé)
+        return "format" in str(e).lower()
+    return any(c.__name__ in _CORRUPT for c in type(e).__mro__)
+
+
 def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Path | None, beside: bool = False,
               install: list | None = None) -> list[Path]:
     """Traite paths avec tool (fichier par fichier ou d'un coup) ; utilisé par l'interface et le serveur MCP."""
@@ -1273,8 +1284,10 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         stage = _stage(t)
         try:
             r = tool.process_all(job, paths, opts, stage or t)
-        except BaseException:
+        except BaseException as e:
             discard(stage, t)
+            if isinstance(e, Exception) and corrupt_input(e):
+                raise ToolError(f"un des fichiers est vide, incomplet ou abîmé ({e}).") from e
             raise
         results += _publish(stage, t, _as_list(r))
     else:
@@ -1297,7 +1310,10 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
             except Exception as e:  # noqa: BLE001
                 discard(stage, t)
                 failures += 1
-                job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
+                if corrupt_input(e):
+                    job.log(f"✖ {p.name} : fichier vide, incomplet ou abîmé ({e})")
+                else:
+                    job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
     for r in results:
         size = f" ({human_size(r.stat().st_size)})" if r.is_file() else ""
         job.log(f"→ {r}{size}")

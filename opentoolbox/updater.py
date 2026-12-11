@@ -161,15 +161,13 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
     archive = updates_dir() / ASSET
     archive.unlink(missing_ok=True)
     job.segment(0, 1)
+    if not rel.sha256:  # GitHub publie l'empreinte de chaque fichier : sans elle, on ne télécharge rien
+        raise ToolError("aucune empreinte publiée pour cette version : mise à jour refusée par sécurité.")
     try:
-        download(job, rel.url, archive, f"{APP_NAME} {rel.version}")
+        # l'empreinte publiée par GitHub est vérifiée pendant le téléchargement (fichier supprimé si elle diffère)
+        download(job, rel.url, archive, f"{APP_NAME} {rel.version}", sha256=rel.sha256)
         if rel.size and archive.stat().st_size != rel.size:
             raise ToolError("téléchargement incomplet : réessayez.")
-        job.log("Vérification de l'intégrité…")
-        if not rel.sha256:  # GitHub publie l'empreinte de chaque fichier : sans elle, on n'installe rien
-            raise ToolError("aucune empreinte publiée pour cette version : mise à jour refusée par sécurité.")
-        if _sha256(archive, job) != rel.sha256:
-            raise ToolError("le fichier téléchargé ne correspond pas à l'empreinte publiée : mise à jour refusée.")
         stage = staging_path(rel.version)
         shutil.rmtree(stage, ignore_errors=True)
         job.log("Décompression…")

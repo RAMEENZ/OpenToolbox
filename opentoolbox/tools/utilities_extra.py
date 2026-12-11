@@ -111,6 +111,8 @@ def safe_eval(expr: str, variables: dict) -> float:
         tree = ast.parse(e, mode="eval")
     except SyntaxError:
         raise ToolError("expression incomplète.")
+    except (MemoryError, RecursionError):  # expression démesurée (milliers de termes imbriqués)
+        raise ToolError("expression trop longue ou trop imbriquée.")
     try:
         return ev(tree)
     except ZeroDivisionError:

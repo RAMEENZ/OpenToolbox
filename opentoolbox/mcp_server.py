@@ -454,6 +454,9 @@ class Server:
         if method is None:  # réponse à une requête du serveur : on n'en envoie pas
             return
         is_request = "id" in msg
+        if is_request and not (rid is None or isinstance(rid, (str, int))):  # JSON-RPC : identifiant texte ou nombre
+            self.fail(None, -32600, "Requête invalide : « id » doit être un texte ou un nombre.")
+            return
         try:
             if method == "initialize":
                 asked = params.get("protocolVersion")
@@ -474,7 +477,8 @@ class Server:
             elif method == "tools/call":
                 self.start_call(rid, params)
             elif method == "notifications/cancelled":
-                job = self.jobs.get(params.get("requestId"))
+                req = params.get("requestId") if isinstance(params, dict) else None
+                job = self.jobs.get(req) if isinstance(req, (str, int)) else None
                 if job:
                     job.cancel()
             elif method.startswith("notifications/"):

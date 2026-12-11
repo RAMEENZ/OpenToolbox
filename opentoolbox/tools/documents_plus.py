@@ -598,7 +598,8 @@ def sheet_tables(path: Path, sheets: str) -> list[tuple[str, list[list]]]:
     from .office_native import _trim, csv_rows
 
     if path.suffix.lower() in (".csv", ".tsv"):
-        return [(path.stem, _trim(csv_rows(path)))]
+        rows = _trim(csv_rows(path))
+        return [(path.stem, rows)] if rows else []  # CSV vide : « aucune feuille non vide »
     import openpyxl
 
     wanted = {s.strip().casefold() for s in sheets.split(",") if s.strip()}

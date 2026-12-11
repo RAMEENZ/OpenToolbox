@@ -135,7 +135,11 @@ def csv_rows(path: Path) -> list[list]:
         dialect = csv.Sniffer().sniff(text[:20000], delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
-    return [r for r in csv.reader(io.StringIO(text), dialect)]
+    csv.field_size_limit(2**31 - 1)  # cellules de plus de 128 Ko acceptées
+    try:
+        return [r for r in csv.reader(io.StringIO(text), dialect)]
+    except csv.Error as e:
+        raise ToolError(f"CSV illisible ({path.name}) : {e}")
 
 
 def native_pdf(job, path: Path, dest: Path) -> Path:

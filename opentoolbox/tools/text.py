@@ -797,7 +797,11 @@ def _sniff_rows(text: str, delim: str):
             delim = dialect.delimiter
         except csv.Error:
             delim = ","
-    return list(csv.reader(io.StringIO(text), delimiter="\t" if delim == "\\t" else delim)), delim
+    csv.field_size_limit(2**31 - 1)  # une cellule de plus de 128 Ko (texte collé, image en base64) reste lisible
+    try:
+        return list(csv.reader(io.StringIO(text), delimiter="\t" if delim == "\\t" else delim)), delim
+    except csv.Error as e:
+        raise ToolError(f"CSV illisible : {e}")
 
 
 def _scalar(v: str):
