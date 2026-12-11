@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ...core import IS_MAC, IS_WINDOWS, Tool, ToolError, error, header, panel, reveal, safe_name, unique_path
+from ...core import IS_MAC, IS_WINDOWS, Tool, ToolError, error, header, page_problem, panel, reveal, safe_name, unique_path
 from .. import register
 
 CAT = "Système"
@@ -331,8 +331,9 @@ class StartupPage(QWidget):
     def refresh(self):
         try:
             self.items = entries()
+            page_problem(self)
         except Exception as e:  # noqa: BLE001
-            error(self, f"Lecture impossible : {e}")
+            page_problem(self, f"Lecture impossible : {e}")
             self.items = []
         self.table.setRowCount(len(self.items))
         for i, it in enumerate(self.items):

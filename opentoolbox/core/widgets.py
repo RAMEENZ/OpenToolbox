@@ -288,6 +288,24 @@ def error(parent, text: str) -> None:
     QMessageBox.warning(parent, APP_NAME, text)
 
 
+def page_problem(page: QWidget, text: str = "") -> None:
+    """Problème affiché dans la page, sous l'en-tête (texte vide : masqué). Pour un chargement automatique à
+    l'ouverture : une boîte modale à chaque affichage de la page serait pénible (aucun Wi-Fi, droits…)."""
+    lab = getattr(page, "_problem_label", None)
+    if lab is None:
+        if not text:
+            return
+        lab = QLabel()
+        lab.setWordWrap(True)
+        lab.setObjectName("Warn")
+        lab.setStyleSheet("color: #d9822b; font-weight: 600;")
+        lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        page.layout().insertWidget(1, lab)
+        page._problem_label = lab  # type: ignore[attr-defined]
+    lab.setText(f"⚠ {text}" if text else "")
+    lab.setVisible(bool(text))
+
+
 def notify(title: str, message: str) -> None:
     """Notification du bureau (utilisée quand une longue tâche se termine en arrière-plan)."""
     if IS_MAC:

@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ...core import IS_MAC, IS_WINDOWS, RunPanel, csv_safe, from_timestamp, Tool, ToolError, _popen_kwargs, error, header, human_size, panel
+from ...core import IS_MAC, IS_WINDOWS, RunPanel, csv_safe, from_timestamp, Tool, ToolError, _popen_kwargs, error, header, human_size, page_problem, panel
 from .. import register
 
 CAT_SYS = "Système"
@@ -495,8 +495,9 @@ class AppsPage(QWidget):
         try:
             self.apps = installed_apps()
         except Exception as e:  # noqa: BLE001
-            error(self, f"Lecture impossible : {e}")
+            page_problem(self, f"Lecture impossible : {e}")
             return
+        page_problem(self)
         self.fill()
 
     def fill(self, *_):
@@ -1054,8 +1055,9 @@ class WifiPage(QWidget):
         try:
             self.items = wifi_profiles()
         except (ToolError, OSError, subprocess.SubprocessError) as e:
-            error(self, f"Lecture impossible : {e}")
+            page_problem(self, f"Lecture impossible : {e}")
             return
+        page_problem(self)
         self.fill()
 
     def fill(self, *_):

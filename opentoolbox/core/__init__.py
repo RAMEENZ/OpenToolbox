@@ -72,6 +72,7 @@ from .widgets import (  # noqa: F401
     copy_text,
     describe_extensions,
     error,
+    page_problem,
     header,
     info,
     mono_font,
