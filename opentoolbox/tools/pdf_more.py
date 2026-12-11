@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import NameObject
+from pypdf.generic import ArrayObject, NameObject
 
 from ..core import (
     BatchTool, Opt, Tool, ToolError, csv_safe, error, header, info, make_output_dir, mono_font, out_path, panel, reveal,
@@ -104,11 +104,12 @@ def _to_device(pdfium_c, page, size, x: float, y: float) -> tuple[int, int]:
     return dx.value, dy.value
 
 
-def annotation_hits(page, pats) -> list[tuple[str, list[float] | None]]:
+def annotation_hits(page, pats, unreadable: list | None = None) -> list[tuple[str, list[float] | None]]:
     """Données sensibles dans les annotations d'une page (valeurs des champs de formulaire, commentaires) : absentes
-    du texte de la page, elles doivent être cherchées à part. Renvoie (type, rectangle du champ ou None)."""
+    du texte de la page, elles doivent être cherchées à part. Renvoie (type, rectangle du champ ou None).
+    unreadable : reçoit les annotations impossibles à lire (donc à vérifier : elles ne sont jamais gardées)."""
     found = []
-    for a in page.get("/Annots") or []:
+    for pos, a in enumerate(page.get("/Annots") or []):
         try:
             a = a.get_object()
             texts = []
@@ -122,7 +123,9 @@ def annotation_hits(page, pats) -> list[tuple[str, list[float] | None]]:
                 elif isinstance(v, str):
                     texts.append(str(v))
             rect = [float(x) for x in a["/Rect"]] if a.get("/Subtype") == "/Widget" and "/Rect" in a else None
-        except Exception:  # noqa: BLE001 — annotation mal formée
+        except Exception:  # noqa: BLE001 — annotation mal formée : contenu inconnu, elle sera retirée
+            if unreadable is not None:
+                unreadable.append(pos)  # position dans /Annots (gardée par la copie de la page)
             continue
         for t in texts:
             for label, rx, check in pats:
@@ -169,6 +172,7 @@ class PdfRedact(BatchTool):
         src = open_pdf(path)  # message clair si le PDF est protégé
         doc = pdfium.PdfDocument(str(path))
         masks: dict[int, list[list[float]]] = {}  # champs de formulaire à noircir sur l'image de la page
+        unread: dict[int, list] = {}  # annotations illisibles, par page : jamais recopiées sans vérification
         rgb = (0, 0, 0) if o["color"] == "black" else (255, 255, 255)
         hits: dict[int, list[str]] = {}
         chars_total = 0
@@ -196,15 +200,18 @@ class PdfRedact(BatchTool):
             if rects:
                 page.gen_content()
             tp.close()
-            for label, rect in annotation_hits(src.pages[i], pats):
+            bad: list = []
+            for label, rect in annotation_hits(src.pages[i], pats, bad):
                 hits.setdefault(i, []).append(label)  # la page devient une image : commentaires et champs supprimés
                 if rect:
                     masks.setdefault(i, []).append(rect)
+            if bad:
+                unread[i] = bad
         if not chars_total and not hits:
             doc.close()
             raise ToolError("ce PDF ne contient pas de texte (document scanné ?) : passez-le d'abord dans "
                             "« OCR d'un PDF », puis caviardez le résultat.")
-        if not hits:
+        if not hits and not unread:
             doc.close()
             job.log(f"{path.name} : rien à masquer.")
             return None
@@ -214,7 +221,15 @@ class PdfRedact(BatchTool):
             job.check()
             job.fraction(0.5 + i / len(doc) * 0.5)
             if i not in hits:
-                w.add_page(src.pages[i])
+                pg = w.add_page(src.pages[i])
+                if i in unread:  # contenu impossible à vérifier : retiré plutôt que livré tel quel
+                    keep = [x for k, x in enumerate(pg.get("/Annots") or []) if k not in unread[i]]
+                    if keep:
+                        pg[NameObject("/Annots")] = ArrayObject(keep)
+                    elif "/Annots" in pg:
+                        del pg[NameObject("/Annots")]
+                    job.log(f"⚠ {path.name} p. {i + 1} : {len(unread[i])} annotation(s) illisible(s) retirée(s) "
+                            "(leur contenu n'a pas pu être vérifié).")
                 continue
             im = doc[i].render(scale=o["dpi"] / 72, may_draw_forms=True).to_pil().convert("RGB")
             if masks.get(i):  # les champs de formulaire sont dessinés par-dessus le contenu : on les noircit sur l'image

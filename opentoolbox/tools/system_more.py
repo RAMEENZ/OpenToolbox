@@ -236,7 +236,9 @@ def mac_entries() -> list[StartupEntry]:
             try:
                 with open(f, "rb") as fh:
                     d = plistlib.load(fh)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 — affiché quand même : un élément de démarrage ne doit pas être caché
+                res.append(StartupEntry(f.stem, "(fichier illisible : ouvrez-le pour vérifier ce qu'il lance)", True,
+                                        label, False, False, str(f), kind))
                 continue
             lab = str(d.get("Label") or f.stem)
             args = d.get("ProgramArguments") or [d.get("Program", "")]

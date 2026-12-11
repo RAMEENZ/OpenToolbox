@@ -242,6 +242,7 @@ def pdf_to_docx(job, path: Path, dest: Path) -> Path:
     doc = Document()
     n = len(pdf)
     words = 0
+    lost = 0  # pages dont des images n'ont pas pu être reprises
     for i in range(n):
         job.check()
         job.fraction(i / n)
@@ -261,11 +262,14 @@ def pdf_to_docx(job, path: Path, dest: Path) -> Path:
                 buf.seek(0)
                 doc.add_picture(buf, width=Cm(min(16, im.width / 96 * 2.54)))
         except Exception:  # noqa: BLE001 (une image illisible n'empêche pas la conversion)
-            pass
+            lost += 1
         if i < n - 1:
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
     pdf.close()
     if not words:
         job.log("⚠ aucun texte trouvé : PDF numérisé ? Passez-le d'abord dans « Rendre un PDF consultable (OCR) ».")
+    if lost:
+        job.log(f"⚠ {path.name} : des images n'ont pas pu être reprises sur {lost} page(s) (format non pris en "
+                "charge).")
     doc.save(str(dest))
     return dest
