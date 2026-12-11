@@ -25,8 +25,8 @@ from ..core import (
     unique_path,
 )
 from . import register
-from .images import open_image, save_image
-from .media import MEDIA_EXT
+from .images.essentiels import open_image, save_image
+from .media.essentiels import MEDIA_EXT
 
 THREADS = max(1, min(8, (os.cpu_count() or 2) - 1))
 _LOCK = threading.Lock()  # chargement des modèles (partagés entre les tâches)
@@ -227,7 +227,7 @@ class Transcribe(BatchTool):
         return [f"whisper-{o['model']}"]
 
     def process(self, job, path, o, out):
-        from .media import duration, probe
+        from .media.essentiels import duration, probe
 
         total = duration(probe(path))
         if total:
@@ -503,7 +503,7 @@ class TranslateFiles(BatchTool):
         return route(o["src"], o["dst"])
 
     def process(self, job, path, o, out):
-        from .files_extra import read_text_any
+        from .fichiers.dossiers import read_text_any
 
         text, _ = read_text_any(path)
         ext = path.suffix.lower().lstrip(".")

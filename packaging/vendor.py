@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from opentoolbox import components  # noqa: E402
 from opentoolbox.ai_models import BUNDLED, MODELS  # noqa: E402
 from opentoolbox.core import Job  # noqa: E402
-from opentoolbox.tools.ocr import LANG_NAMES  # noqa: E402
+from opentoolbox.tools.pdf.ocr import LANG_NAMES  # noqa: E402
 
 job = Job(lambda j: None)
 job.logged.connect(lambda m: print(m, flush=True))

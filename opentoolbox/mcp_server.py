@@ -163,7 +163,7 @@ def local_path(raw: Any, what: str) -> Path:
 def _forbidden_outputs() -> list[Path]:
     """Dossiers où une IA ne doit jamais écrire : démarrage automatique (un script déposé là s'exécuterait à chaque
     session) et dossiers du système ou des programmes."""
-    from .tools.files_more import _system_dirs
+    from .tools.fichiers.effacement import _system_dirs
 
     home = Path.home()
     env = os.environ.get
@@ -228,7 +228,7 @@ def coerce(o: Opt, value: Any) -> Any:
 
 
 def _text_tool_classes():
-    from .tools.text import GeneratorTool, TransformTool
+    from .tools.texte.essentiels import GeneratorTool, TransformTool
 
     return TransformTool, GeneratorTool
 

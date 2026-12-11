@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from opentoolbox.tools import utilities_fr as fr  # noqa: E402
-from opentoolbox.tools import utilities_plus as plus  # noqa: E402
+from opentoolbox.tools.utilitaires import calculs_fr as fr  # noqa: E402
+from opentoolbox.tools.utilitaires import calculs_fr_social as plus  # noqa: E402
 
 failures: list[str] = []
 

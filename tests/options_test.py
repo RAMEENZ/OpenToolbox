@@ -23,7 +23,7 @@ from opentoolbox.components import get_component  # noqa: E402
 from opentoolbox.core import BatchTool, Job, ToolError, run_batch  # noqa: E402
 from opentoolbox.mcp_server import opt_default  # noqa: E402
 from opentoolbox.tools import load_all  # noqa: E402
-from opentoolbox.tools.text import GeneratorTool, TransformTool  # noqa: E402
+from opentoolbox.tools.texte.essentiels import GeneratorTool, TransformTool  # noqa: E402
 
 FILL = {"password": "Motdepasse-123", "str": "Test"}
 

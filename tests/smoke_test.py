@@ -31,7 +31,7 @@ from opentoolbox.components import get_component  # noqa: E402
 from opentoolbox.core import BatchTool, Job, ToolError, run_batch  # noqa: E402
 from opentoolbox.mcp_server import opt_default  # noqa: E402
 from opentoolbox.tools import load_all  # noqa: E402
-from opentoolbox.tools.text import GeneratorTool, TransformTool  # noqa: E402
+from opentoolbox.tools.texte.essentiels import GeneratorTool, TransformTool  # noqa: E402
 
 SAMPLE = "Bonjour le monde ! Texte d'essai avec accents : é à ç ; lien https://exemple.fr?utm_source=x.\nLigne 2 : 42."
 

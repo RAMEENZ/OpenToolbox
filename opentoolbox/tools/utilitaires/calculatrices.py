@@ -1,0 +1,1019 @@
+"""Utilitaires du quotidien : calculatrice, TVA et pourcentages, prêt, épargne, fuseaux horaires, minuteur, bloc-notes."""
+from __future__ import annotations
+
+import ast
+import datetime as dt
+import math
+import operator
+import time
+
+from PySide6.QtCore import QDateTime, QSettings, Qt, QTime, QTimer
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
+    QComboBox, QDateTimeEdit, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,
+    QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget,
+)
+
+from ...core import Opt, Tool, ToolError, header, notify, panel
+from .. import register
+from ..texte.essentiels import TransformTool
+from .essentiels import fmt_num
+
+CAT = "Utilitaires"
+
+
+def money(x: float) -> str:
+    return f"{x:,.2f} €".replace(",", " ").replace(".", ",")
+
+
+def spin(lo=0.0, hi=1e12, val=0.0, dec=2, suffix="", step=1.0) -> QDoubleSpinBox:
+    s = QDoubleSpinBox()
+    s.setRange(lo, hi)
+    s.setDecimals(dec)
+    s.setValue(val)
+    s.setSuffix(suffix)
+    s.setSingleStep(step)
+    s.setGroupSeparatorShown(True)
+    s.setMinimumWidth(160)
+    return s
+
+
+def result_label() -> QLabel:
+    lab = QLabel()
+    lab.setWordWrap(True)
+    lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    lab.setStyleSheet("font-size: 15px; padding: 8px 0;")
+    return lab
+
+
+# --------------------------------------------------------------------------- calculatrice
+
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+       ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow, ast.USub: operator.neg,
+       ast.UAdd: operator.pos}
+FUNCS = {"sqrt": math.sqrt, "racine": math.sqrt, "abs": abs, "round": round, "arrondi": round, "sin": math.sin,
+         "cos": math.cos, "tan": math.tan, "asin": math.asin, "acos": math.acos, "atan": math.atan, "log": math.log10,
+         "ln": math.log, "exp": math.exp, "floor": math.floor, "ceil": math.ceil, "fact": math.factorial,
+         "min": min, "max": max, "deg": math.degrees, "rad": math.radians}
+CONSTS = {"pi": math.pi, "π": math.pi, "e": math.e, "tau": math.tau}
+
+
+MAX_DIGITS = 3000
+
+
+def check_size(v):
+    """Refuse les entiers géants (calcul lent, affichage impossible au-delà de 4300 chiffres)."""
+    if isinstance(v, int) and v.bit_length() > MAX_DIGITS * 3.33:
+        raise ToolError("nombre trop grand.")
+    return v
+
+
+def safe_eval(expr: str, variables: dict) -> float:
+    def ev(n):
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
+            return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS:
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, ast.Pow):
+                # estime la taille du résultat avant de calculer (évite de figer l'application)
+                if abs(b) > 10000 or (abs(a) > 1 and abs(b) * math.log10(abs(a)) > MAX_DIGITS):
+                    raise ToolError("nombre trop grand.")
+                if a < 0 and b != int(b):
+                    raise ToolError("puissance non entière d'un nombre négatif : pas de résultat réel.")
+            res = OPS[type(n.op)](a, b)
+            check_size(res)
+            return res
+        if isinstance(n, ast.UnaryOp) and type(n.op) in OPS:
+            return check_size(OPS[type(n.op)](ev(n.operand)))
+        if isinstance(n, ast.Name):
+            if n.id in variables:
+                return variables[n.id]
+            if n.id in CONSTS:
+                return CONSTS[n.id]
+            raise ToolError(f"variable inconnue : {n.id}")
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in FUNCS and not n.keywords:
+            args = [ev(a) for a in n.args]
+            if n.func.id == "fact" and args and args[0] > 1000:
+                raise ToolError("factorielle trop grande.")
+            return check_size(FUNCS[n.func.id](*args))
+        raise ToolError("expression non reconnue.")
+
+    e = expr.replace("×", "*").replace("÷", "/").replace("^", "**").replace("²", "**2").replace("³", "**3")
+    e = e.replace("√", "sqrt")
+    import re
+
+    e = re.sub(r"(\d)\s+(?=\d{3}\b)", r"\1", e)  # 1 000 000 → 1000000
+    e = re.sub(r"(\d),(\d)", r"\1.\2", e)  # virgule décimale
+    e = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"(\1/100)", e)
+    try:
+        tree = ast.parse(e, mode="eval")
+    except SyntaxError:
+        raise ToolError("expression incomplète.")
+    except (MemoryError, RecursionError):  # expression démesurée (milliers de termes imbriqués)
+        raise ToolError("expression trop longue ou trop imbriquée.")
+    try:
+        return ev(tree)
+    except ZeroDivisionError:
+        raise ToolError("division par zéro.")
+    except (OverflowError, ValueError, TypeError, RecursionError) as ex:
+        raise ToolError(f"calcul impossible : {ex}")
+
+
+@register
+class Calculator(TransformTool):
+    id = "calculator"
+    name = "Calculatrice"
+    category = CAT
+    description = ("Une ligne = un calcul. Fonctions (sqrt, sin, log…), pourcentages, variables (« tva = 20 % ») et "
+                   "« ans » pour le résultat précédent.")
+    keywords = "calculatrice calcul calculer opération math scientifique"
+    placeholder = "prix = 49,90\nprix * 3\nans - 10 %\nsqrt(2)^2 + 2×π"
+    input_label = "Calculs"
+    output_label = "Résultats"
+
+    def transform(self, text, o):
+        import re
+
+        variables: dict = {}
+        out = []
+        for line in text.splitlines():
+            t = line.split("#", 1)[0].strip()
+            if not t:
+                out.append("")
+                continue
+            m = re.fullmatch(r"([A-Za-zÀ-ÿ_]\w*)\s*=\s*(.+)", t)
+            try:
+                if m:
+                    v = safe_eval(m.group(2), variables)
+                    variables[m.group(1)] = v
+                else:
+                    # « 100 - 10 % » = 100 moins 10 % de 100
+                    pm = re.fullmatch(r"(.+?)\s*([+-])\s*(\d+(?:[.,]\d+)?)\s*%", t)
+                    if pm:
+                        base = safe_eval(pm.group(1), variables)
+                        pct = float(pm.group(3).replace(",", ".")) / 100
+                        v = base * (1 + pct if pm.group(2) == "+" else 1 - pct)
+                    else:
+                        v = safe_eval(t, variables)
+                variables["ans"] = v
+                out.append("= " + (fmt_num(v) if isinstance(v, float) else f"{v:,}".replace(",", " ")))
+            except ToolError as e:
+                out.append(f"⚠ {e}")
+        return "\n".join(out)
+
+
+# --------------------------------------------------------------------------- calculs du quotidien
+
+
+@register
+class EverydayCalcs(Tool):
+    id = "everyday-calc"
+    name = "Calculs du quotidien"
+    category = CAT
+    description = "TVA (HT ↔ TTC), pourcentages et évolutions, remises, partage d'addition et pourboire, coût d'un trajet, salaire brut ↔ net."
+    keywords = "tva ht ttc pourcentage remise solde réduction évolution addition pourboire trajet essence salaire brut net"
+
+    def create_widget(self):
+        return EverydayPage(self)
+
+
+class EverydayPage(QWidget):
+    def __init__(self, tool):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.addWidget(header(tool))
+        tabs = QTabWidget()
+        lay.addWidget(tabs, 1)
+        self.updaters = []
+        tabs.addTab(self.tab_tva(), "TVA")
+        tabs.addTab(self.tab_pct(), "Pourcentages")
+        tabs.addTab(self.tab_bill(), "Addition")
+        tabs.addTab(self.tab_trip(), "Trajet")
+        tabs.addTab(self.tab_salary(), "Salaire")
+        for u in self.updaters:
+            u()
+
+    def _wire(self, fn, *widgets):
+        for w in widgets:
+            sig = getattr(w, "valueChanged", None) or getattr(w, "currentIndexChanged")
+            sig.connect(fn)
+        self.updaters.append(fn)
+
+    def tab_tva(self):
+        w = QWidget()
+        f = QFormLayout(w)
+        amount = spin(val=100, suffix=" €")
+        kind = QComboBox()
+        kind.addItem("Montant hors taxes (HT)", "ht")
+        kind.addItem("Montant toutes taxes comprises (TTC)", "ttc")
+        rate = QComboBox()
+        for r, lab in ((20, "20 % (taux normal)"), (10, "10 % (restauration, travaux)"), (5.5, "5,5 % (alimentation, énergie)"),
+                       (2.1, "2,1 % (médicaments, presse)"), (8.5, "8,5 % (DOM)"), (0, "0 %")):
+            rate.addItem(lab, r)
+        res = result_label()
+        f.addRow("Montant", amount)
+        f.addRow("Il s'agit du", kind)
+        f.addRow("Taux de TVA", rate)
+        f.addRow(res)
+
+        def upd():
+            a, r = amount.value(), rate.currentData() / 100
+            ht, ttc = (a, a * (1 + r)) if kind.currentData() == "ht" else (a / (1 + r), a)
+            res.setText(f"HT : <b>{money(ht)}</b><br>TVA : <b>{money(ttc - ht)}</b><br>TTC : <b>{money(ttc)}</b>")
+        self._wire(upd, amount, kind, rate)
+        return w
+
+    def tab_pct(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        f = QFormLayout()
+        a, b = spin(-1e12, val=200), spin(-1e12, val=250)
+        p = spin(-1000, 1e6, 15, suffix=" %")
+        f.addRow("Valeur A", a)
+        f.addRow("Valeur B", b)
+        f.addRow("Pourcentage", p)
+        v.addLayout(f)
+        res = result_label()
+        v.addWidget(res)
+        v.addStretch()
+
+        def upd():
+            A, B, P = a.value(), b.value(), p.value()
+            lines = [f"{fmt_num(P)} % de A = <b>{fmt_num(A * P / 100)}</b>",
+                     f"A + {fmt_num(P)} % = <b>{fmt_num(A * (1 + P / 100))}</b> &nbsp;•&nbsp; "
+                     f"A − {fmt_num(P)} % (remise) = <b>{fmt_num(A * (1 - P / 100))}</b>"]
+            if A:
+                lines.append(f"Évolution de A vers B : <b>{(B - A) / abs(A) * 100:+.2f} %</b>".replace(".", ","))
+            if B:
+                lines.append(f"A représente <b>{fmt_num(A / B * 100)} %</b> de B")
+            if P != -100:
+                lines.append(f"Valeur avant une hausse de {fmt_num(P)} % ayant donné A : <b>{fmt_num(A / (1 + P / 100))}</b>")
+            res.setText("<br>".join(lines))
+        self._wire(upd, a, b, p)
+        return w
+
+    def tab_bill(self):
+        w = QWidget()
+        f = QFormLayout(w)
+        total = spin(val=120, suffix=" €")
+        people = QSpinBox()
+        people.setRange(1, 1000)
+        people.setValue(4)
+        tip = spin(0, 100, 0, 0, " %")
+        res = result_label()
+        f.addRow("Montant de l'addition", total)
+        f.addRow("Nombre de personnes", people)
+        f.addRow("Pourboire", tip)
+        f.addRow(res)
+
+        def upd():
+            t = total.value() * (1 + tip.value() / 100)
+            per = t / people.value()
+            res.setText(f"Total avec pourboire : <b>{money(t)}</b><br>Par personne : <b>{money(per)}</b>"
+                        f"<br><span style='color:gray'>arrondi : {money(math.ceil(per))}</span>")
+        self._wire(upd, total, people, tip)
+        return w
+
+    def tab_trip(self):
+        w = QWidget()
+        f = QFormLayout(w)
+        km = spin(val=450, suffix=" km", dec=0)
+        conso = spin(0, 100, 6.5, 1, " L/100 km", 0.1)
+        price = spin(0, 100, 1.85, 3, " €/L", 0.01)
+        tolls = spin(val=0, suffix=" €")
+        people = QSpinBox()
+        people.setRange(1, 100)
+        people.setValue(1)
+        rt = QComboBox()
+        rt.addItem("Aller simple", 1)
+        rt.addItem("Aller-retour", 2)
+        res = result_label()
+        for lab, wd in (("Distance", km), ("Trajet", rt), ("Consommation", conso), ("Prix du carburant", price),
+                        ("Péages / parking", tolls), ("Passagers (partage)", people)):
+            f.addRow(lab, wd)
+        f.addRow(res)
+
+        def upd():
+            d = km.value() * rt.currentData()
+            fuel = d * conso.value() / 100
+            cost = fuel * price.value() + tolls.value() * rt.currentData()
+            res.setText(f"Carburant : <b>{fmt_num(round(fuel, 1))} L</b> pour {fmt_num(d)} km<br>Coût total : "
+                        f"<b>{money(cost)}</b><br>Par personne : <b>{money(cost / people.value())}</b>")
+        self._wire(upd, km, conso, price, tolls, people, rt)
+        return w
+
+    def tab_salary(self):
+        w = QWidget()
+        f = QFormLayout(w)
+        amount = spin(val=2500, suffix=" €")
+        kind = QComboBox()
+        for d, lab in (("bm", "Brut mensuel"), ("ba", "Brut annuel"), ("nm", "Net mensuel"), ("na", "Net annuel")):
+            kind.addItem(lab, d)
+        status = QComboBox()
+        for r, lab in ((0.22, "Salarié non-cadre (≈ 22 %)"), (0.25, "Cadre (≈ 25 %)"), (0.15, "Fonction publique (≈ 15 %)"),
+                       (0.45, "Indépendant / micro (≈ 45 % du CA)"), (0.10, "Apprenti / stage (≈ 10 %)")):
+            status.addItem(lab, r)
+        months = QComboBox()
+        months.addItem("12 mois", 12)
+        months.addItem("13 mois", 13)
+        tax = spin(0, 60, 0, 1, " % (prélèvement à la source)")
+        res = result_label()
+        for lab, wd in (("Montant", amount), ("Il s'agit du", kind), ("Statut", status), ("Versé sur", months),
+                        ("Taux d'impôt", tax)):
+            f.addRow(lab, wd)
+        f.addRow(res)
+        note = QLabel("Estimation indicative : le net exact dépend de la convention collective et de la mutuelle.")
+        note.setObjectName("Muted")
+        note.setWordWrap(True)
+        f.addRow(note)
+
+        def upd():
+            r, m = status.currentData(), months.currentData()
+            a = amount.value()
+            k = kind.currentData()
+            gross_y = {"bm": a * m, "ba": a, "nm": a * m / (1 - r), "na": a / (1 - r)}[k]
+            net_y = gross_y * (1 - r)
+            after = net_y * (1 - tax.value() / 100)
+            res.setText(f"Brut : <b>{money(gross_y / m)}</b> / mois • {money(gross_y)} / an<br>"
+                        f"Net avant impôt : <b>{money(net_y / m)}</b> / mois • {money(net_y)} / an<br>"
+                        f"Net après impôt : <b>{money(after / m)}</b> / mois • {money(after)} / an<br>"
+                        f"<span style='color:gray'>Horaire brut (35 h) : {money(gross_y / 12 / 151.67)}</span>")
+        self._wire(upd, amount, kind, status, months, tax)
+        return w
+
+
+# --------------------------------------------------------------------------- prêt et épargne
+
+
+@register
+class LoanCalc(Tool):
+    id = "loan"
+    name = "Simulateur de prêt et d'épargne"
+    category = CAT
+    description = "Mensualités, coût total et tableau d'amortissement d'un emprunt ; capital final d'une épargne avec intérêts composés."
+    keywords = "prêt crédit emprunt immobilier mensualité taux amortissement épargne intérêts composés placement livret"
+
+    def create_widget(self):
+        return LoanPage(self)
+
+
+class LoanPage(QWidget):
+    def __init__(self, tool):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.addWidget(header(tool))
+        tabs = QTabWidget()
+        lay.addWidget(tabs, 1)
+        # prêt
+        w = QWidget()
+        v = QVBoxLayout(w)
+        f = QFormLayout()
+        self.cap = spin(val=200000, suffix=" €", dec=0, step=1000)
+        self.rate = spin(0, 30, 3.5, 2, " %", 0.05)
+        self.years = QSpinBox()
+        self.years.setRange(1, 40)
+        self.years.setValue(20)
+        self.years.setSuffix(" ans")
+        self.ins = spin(0, 5, 0.30, 2, " % (assurance)", 0.01)
+        for lab, wd in (("Montant emprunté", self.cap), ("Taux annuel", self.rate), ("Durée", self.years),
+                        ("Assurance emprunteur", self.ins)):
+            f.addRow(lab, wd)
+        v.addLayout(f)
+        self.loan_res = result_label()
+        v.addWidget(self.loan_res)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["Année", "Mensualité", "Intérêts payés", "Capital remboursé", "Capital restant"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        v.addWidget(self.table, 1)
+        tabs.addTab(w, "Emprunt")
+        for s in (self.cap, self.rate, self.years, self.ins):
+            s.valueChanged.connect(self.update_loan)
+        # épargne
+        w2 = QWidget()
+        v2 = QVBoxLayout(w2)
+        f2 = QFormLayout()
+        self.init = spin(val=1000, suffix=" €", dec=0, step=100)
+        self.monthly = spin(val=100, suffix=" € / mois", dec=0, step=10)
+        self.srate = spin(-10, 50, 3.0, 2, " % par an", 0.1)
+        self.syears = QSpinBox()
+        self.syears.setRange(1, 80)
+        self.syears.setValue(10)
+        self.syears.setSuffix(" ans")
+        for lab, wd in (("Capital de départ", self.init), ("Versement mensuel", self.monthly), ("Rendement", self.srate),
+                        ("Durée", self.syears)):
+            f2.addRow(lab, wd)
+        v2.addLayout(f2)
+        self.save_res = result_label()
+        v2.addWidget(self.save_res)
+        self.stable = QTableWidget(0, 4)
+        self.stable.setHorizontalHeaderLabels(["Année", "Versé au total", "Intérêts cumulés", "Capital"])
+        self.stable.horizontalHeader().setStretchLastSection(True)
+        self.stable.verticalHeader().hide()
+        self.stable.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        v2.addWidget(self.stable, 1)
+        tabs.addTab(w2, "Épargne")
+        for s in (self.init, self.monthly, self.srate, self.syears):
+            s.valueChanged.connect(self.update_savings)
+        self.update_loan()
+        self.update_savings()
+
+    @staticmethod
+    def _fill(table, rows):
+        table.setRowCount(len(rows))
+        for r, row in enumerate(rows):
+            for c, val in enumerate(row):
+                it = QTableWidgetItem(val)
+                it.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(r, c, it)
+        table.resizeColumnsToContents()
+
+    def update_loan(self):
+        P, n = self.cap.value(), self.years.value() * 12
+        i = self.rate.value() / 100 / 12
+        pay = P / n if i == 0 else P * i / (1 - (1 + i) ** -n)
+        ins = P * self.ins.value() / 100 / 12
+        total_int = pay * n - P
+        self.loan_res.setText(
+            f"Mensualité : <b>{money(pay + ins)}</b> (dont assurance {money(ins)})<br>"
+            f"Coût des intérêts : <b>{money(total_int)}</b> • assurance : {money(ins * n)}<br>"
+            f"Coût total du crédit : <b>{money(total_int + ins * n)}</b> • total remboursé : {money(pay * n + ins * n)}<br>"
+            f"<span style='color:gray'>Revenus conseillés (endettement ≤ 35 %) : {money((pay + ins) / 0.35)} / mois</span>")
+        rows, bal = [], P
+        for y in range(1, self.years.value() + 1):
+            yi = yp = 0.0
+            for _ in range(12):
+                it = bal * i
+                pr = pay - it
+                bal -= pr
+                yi += it
+                yp += pr
+            rows.append([str(y), money(pay + ins), money(yi), money(yp), money(max(bal, 0))])
+        self._fill(self.table, rows)
+
+    def update_savings(self):
+        bal, paid = self.init.value(), self.init.value()
+        r = (1 + self.srate.value() / 100) ** (1 / 12) - 1
+        rows = []
+        for y in range(1, self.syears.value() + 1):
+            for _ in range(12):
+                bal = bal * (1 + r) + self.monthly.value()
+                paid += self.monthly.value()
+            rows.append([str(y), money(paid), money(bal - paid), money(bal)])
+        self.save_res.setText(f"Capital final : <b>{money(bal)}</b><br>Total versé : {money(paid)} • "
+                              f"intérêts gagnés : <b>{money(bal - paid)}</b>")
+        self._fill(self.stable, rows)
+
+
+# --------------------------------------------------------------------------- fuseaux horaires
+
+CITIES = [("Paris", "Europe/Paris"), ("Londres", "Europe/London"), ("New York", "America/New_York"),
+          ("Los Angeles", "America/Los_Angeles"), ("Montréal", "America/Toronto"), ("São Paulo", "America/Sao_Paulo"),
+          ("Mexico", "America/Mexico_City"), ("Dakar", "Africa/Dakar"), ("Casablanca", "Africa/Casablanca"),
+          ("Abidjan", "Africa/Abidjan"), ("Le Caire", "Africa/Cairo"), ("Johannesburg", "Africa/Johannesburg"),
+          ("Moscou", "Europe/Moscow"), ("Dubaï", "Asia/Dubai"), ("Mumbai", "Asia/Kolkata"), ("Bangkok", "Asia/Bangkok"),
+          ("Pékin", "Asia/Shanghai"), ("Singapour", "Asia/Singapore"), ("Tokyo", "Asia/Tokyo"), ("Sydney", "Australia/Sydney"),
+          ("Auckland", "Pacific/Auckland"), ("La Réunion", "Indian/Reunion"), ("Guadeloupe / Martinique", "America/Martinique"),
+          ("Nouméa", "Pacific/Noumea"), ("Papeete", "Pacific/Tahiti"), ("UTC", "UTC")]
+
+
+@register
+class WorldClock(Tool):
+    id = "timezones"
+    name = "Horloge mondiale et fuseaux horaires"
+    category = CAT
+    description = "Quelle heure est-il à Tokyo ? Convertit une heure d'un fuseau à l'autre pour caler une réunion internationale."
+    keywords = "fuseau horaire heure monde décalage horloge tokyo new york utc réunion"
+
+    def create_widget(self):
+        return WorldClockPage(self)
+
+
+class WorldClockPage(QWidget):
+    def __init__(self, tool):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.addWidget(header(tool))
+        box, bl = panel("Heure de référence")
+        row = QHBoxLayout()
+        self.when = QDateTimeEdit(QDateTime.currentDateTime())
+        self.when.setDisplayFormat("dd/MM/yyyy HH:mm")
+        self.when.setCalendarPopup(True)
+        self.src = QComboBox()
+        for name, tz in CITIES:
+            self.src.addItem(name, tz)
+        local = self._local_tz()
+        idx = self.src.findData(local)
+        if idx < 0:
+            self.src.insertItem(0, f"Ici ({local})", local)
+            idx = 0
+        self.src.setCurrentIndex(idx)
+        now = QPushButton("Maintenant")
+        now.clicked.connect(lambda: (self.live.setChecked(True), self.tick()))
+        self.live = QPushButton("⏱ En direct")
+        self.live.setCheckable(True)
+        self.live.setChecked(True)
+        row.addWidget(self.when)
+        row.addWidget(QLabel("à"))
+        row.addWidget(self.src, 1)
+        row.addWidget(now)
+        row.addWidget(self.live)
+        bl.addLayout(row)
+        lay.addWidget(box)
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["Ville", "Heure", "Décalage"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        lay.addWidget(self.table, 1)
+        self.when.dateTimeChanged.connect(lambda: (self.live.setChecked(False), self.update()))
+        self.src.currentIndexChanged.connect(self.update)
+        self.timer = QTimer(self, interval=1000)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start()
+        self.live.toggled.connect(self.update)
+        self.update()
+
+    @staticmethod
+    def _local_tz() -> str:
+        try:
+            import os
+
+            if os.path.islink("/etc/localtime"):
+                p = os.path.realpath("/etc/localtime")
+                return p.split("zoneinfo/", 1)[1]
+        except (OSError, IndexError):
+            pass
+        return "Europe/Paris"
+
+    def tick(self):
+        if self.live.isChecked() and self.isVisible():
+            self.when.blockSignals(True)
+            self.when.setDateTime(QDateTime.currentDateTime())
+            self.when.blockSignals(False)
+            self.update()
+
+    def update(self):
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        q = self.when.dateTime()
+        naive = dt.datetime(q.date().year(), q.date().month(), q.date().day(), q.time().hour(), q.time().minute())
+        try:
+            src = ZoneInfo(self.src.currentData())
+        except ZoneInfoNotFoundError:
+            return
+        if self.live.isChecked():
+            ref = dt.datetime.now(dt.timezone.utc)
+        else:
+            ref = naive.replace(tzinfo=src)
+        self.table.setRowCount(0)
+        base_off = ref.astimezone(src).utcoffset()
+        for name, tz in CITIES:
+            try:
+                t = ref.astimezone(ZoneInfo(tz))
+            except ZoneInfoNotFoundError:
+                continue
+            r = self.table.rowCount()
+            self.table.insertRow(r)
+            diff = (t.utcoffset() - base_off).total_seconds() / 3600
+            day = (t.date() - ref.astimezone(src).date()).days
+            hour = f"{t:%H:%M}" + (" (lendemain)" if day > 0 else " (veille)" if day < 0 else "")
+            night = t.hour < 7 or t.hour >= 22
+            work = 9 <= t.hour < 18 and t.weekday() < 5
+            it = QTableWidgetItem(("🌙 " if night else "💼 " if work else "☀️ ") + hour)
+            f = it.font()
+            f.setBold(True)
+            it.setFont(f)
+            self.table.setItem(r, 0, QTableWidgetItem(name))
+            self.table.setItem(r, 1, it)
+            self.table.setItem(r, 2, QTableWidgetItem("même heure" if diff == 0 else f"{diff:+g} h".replace(".", ",")))
+        self.table.resizeColumnsToContents()
+
+
+# --------------------------------------------------------------------------- minuteur
+
+
+@register
+class Timers(Tool):
+    id = "timer"
+    name = "Minuteur, chronomètre et Pomodoro"
+    category = CAT
+    description = "Compte à rebours avec alerte, chronomètre avec tours, et sessions Pomodoro (25 min de travail / 5 min de pause)."
+    keywords = "minuteur chronomètre compte à rebours pomodoro alarme tour timer"
+
+    def create_widget(self):
+        return TimerPage(self)
+
+
+class TimerPage(QWidget):
+    def __init__(self, tool):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.addWidget(header(tool))
+        tabs = QTabWidget()
+        lay.addWidget(tabs, 1)
+        big = QFont()
+        big.setPointSize(48)
+        big.setBold(True)
+
+        # compte à rebours
+        w = QWidget()
+        v = QVBoxLayout(w)
+        row = QHBoxLayout()
+        self.cd_in = QTimeEdit(QTime(0, 5, 0))
+        self.cd_in.setDisplayFormat("HH:mm:ss")
+        row.addWidget(QLabel("Durée"))
+        row.addWidget(self.cd_in)
+        for lab, secs in (("1 min", 60), ("5 min", 300), ("10 min", 600), ("15 min", 900), ("30 min", 1800), ("1 h", 3600)):
+            b = QPushButton(lab)
+            b.clicked.connect(lambda _=False, s=secs: self.cd_in.setTime(QTime(0, 0).addSecs(s)))
+            row.addWidget(b)
+        row.addStretch()
+        v.addLayout(row)
+        self.cd_lab = QLabel("05:00")
+        self.cd_lab.setFont(big)
+        self.cd_lab.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(self.cd_lab, 1)
+        btns = QHBoxLayout()
+        self.cd_btn = QPushButton("▶ Démarrer")
+        self.cd_btn.setProperty("primary", True)
+        self.cd_btn.clicked.connect(self.cd_toggle)
+        reset = QPushButton("Réinitialiser")
+        reset.clicked.connect(self.cd_reset)
+        btns.addStretch()
+        btns.addWidget(self.cd_btn)
+        btns.addWidget(reset)
+        btns.addStretch()
+        v.addLayout(btns)
+        tabs.addTab(w, "Compte à rebours")
+        self.cd_end = None
+        self.cd_left = 300.0
+
+        # chronomètre
+        w2 = QWidget()
+        v2 = QVBoxLayout(w2)
+        self.sw_lab = QLabel("00:00.0")
+        self.sw_lab.setFont(big)
+        self.sw_lab.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v2.addWidget(self.sw_lab)
+        b2 = QHBoxLayout()
+        self.sw_btn = QPushButton("▶ Démarrer")
+        self.sw_btn.setProperty("primary", True)
+        self.sw_btn.clicked.connect(self.sw_toggle)
+        lap = QPushButton("Tour")
+        lap.clicked.connect(self.sw_lap)
+        rs = QPushButton("Réinitialiser")
+        rs.clicked.connect(self.sw_reset)
+        b2.addStretch()
+        for b in (self.sw_btn, lap, rs):
+            b2.addWidget(b)
+        b2.addStretch()
+        v2.addLayout(b2)
+        self.laps = QListWidget()
+        v2.addWidget(self.laps, 1)
+        tabs.addTab(w2, "Chronomètre")
+        self.sw_start = None
+        self.sw_acc = 0.0
+        self.sw_last = 0.0
+
+        # pomodoro
+        w3 = QWidget()
+        v3 = QVBoxLayout(w3)
+        f = QFormLayout()
+        self.p_work, self.p_short, self.p_long = QSpinBox(), QSpinBox(), QSpinBox()
+        for s, val in ((self.p_work, 25), (self.p_short, 5), (self.p_long, 15)):
+            s.setRange(1, 180)
+            s.setValue(val)
+            s.setSuffix(" min")
+        f.addRow("Travail", self.p_work)
+        f.addRow("Pause courte", self.p_short)
+        f.addRow("Pause longue (toutes les 4 sessions)", self.p_long)
+        v3.addLayout(f)
+        self.p_state = QLabel("Prêt")
+        self.p_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.p_state.setStyleSheet("font-size: 18px;")
+        v3.addWidget(self.p_state)
+        self.p_lab = QLabel("25:00")
+        self.p_lab.setFont(big)
+        self.p_lab.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v3.addWidget(self.p_lab, 1)
+        b3 = QHBoxLayout()
+        self.p_btn = QPushButton("▶ Commencer")
+        self.p_btn.setProperty("primary", True)
+        self.p_btn.clicked.connect(self.p_toggle)
+        skip = QPushButton("Passer")
+        skip.clicked.connect(self.p_next)
+        b3.addStretch()
+        b3.addWidget(self.p_btn)
+        b3.addWidget(skip)
+        b3.addStretch()
+        v3.addLayout(b3)
+        tabs.addTab(w3, "Pomodoro")
+        self.p_phase, self.p_count, self.p_end, self.p_left = "work", 0, None, 25 * 60.0
+
+        self.timer = QTimer(self, interval=100)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start()
+
+    @staticmethod
+    def fmt(secs: float, tenths=False) -> str:
+        secs = max(0.0, secs)
+        h, rem = divmod(int(secs), 3600)
+        m, s = divmod(rem, 60)
+        base = f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+        return base + (f".{int(secs * 10) % 10}" if tenths else "")
+
+    def alert(self, title, msg):
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.beep()
+        QApplication.alert(self.window())
+        notify(title, msg)
+
+    # compte à rebours
+    def cd_toggle(self):
+        if self.cd_end:
+            self.cd_left = self.cd_end - time.monotonic()
+            self.cd_end = None
+            self.cd_btn.setText("▶ Reprendre")
+        else:
+            if self.cd_left <= 0 or self.cd_btn.text() == "▶ Démarrer":
+                self.cd_left = QTime(0, 0).secsTo(self.cd_in.time())
+            if self.cd_left <= 0:
+                return
+            self.cd_end = time.monotonic() + self.cd_left
+            self.cd_btn.setText("⏸ Pause")
+
+    def cd_reset(self):
+        self.cd_end = None
+        self.cd_left = QTime(0, 0).secsTo(self.cd_in.time())
+        self.cd_btn.setText("▶ Démarrer")
+        self.cd_lab.setText(self.fmt(self.cd_left))
+
+    # chronomètre
+    def sw_elapsed(self):
+        return self.sw_acc + (time.monotonic() - self.sw_start if self.sw_start else 0)
+
+    def sw_toggle(self):
+        if self.sw_start:
+            self.sw_acc = self.sw_elapsed()
+            self.sw_start = None
+            self.sw_btn.setText("▶ Reprendre")
+        else:
+            self.sw_start = time.monotonic()
+            self.sw_btn.setText("⏸ Pause")
+
+    def sw_lap(self):
+        t = self.sw_elapsed()
+        if t:
+            self.laps.insertItem(0, f"Tour {self.laps.count() + 1} : {self.fmt(t - self.sw_last, True)}   "
+                                    f"(total {self.fmt(t, True)})")
+            self.sw_last = t
+
+    def sw_reset(self):
+        self.sw_start, self.sw_acc, self.sw_last = None, 0.0, 0.0
+        self.laps.clear()
+        self.sw_btn.setText("▶ Démarrer")
+        self.sw_lab.setText("00:00.0")
+
+    # pomodoro
+    def p_duration(self):
+        return {"work": self.p_work, "short": self.p_short, "long": self.p_long}[self.p_phase].value() * 60
+
+    def p_toggle(self):
+        if self.p_end:
+            self.p_left = self.p_end - time.monotonic()
+            self.p_end = None
+            self.p_btn.setText("▶ Reprendre")
+        else:
+            if self.p_state.text() == "Prêt":
+                self.p_left = self.p_duration()
+            self.p_end = time.monotonic() + self.p_left
+            self.p_btn.setText("⏸ Pause")
+            self.p_label()
+
+    def p_label(self):
+        self.p_state.setText({"work": f"🍅 Travail — session {self.p_count + 1}", "short": "☕ Pause courte",
+                              "long": "🌿 Pause longue"}[self.p_phase])
+
+    def p_next(self):
+        if self.p_phase == "work":
+            self.p_count += 1
+            self.p_phase = "long" if self.p_count % 4 == 0 else "short"
+        else:
+            self.p_phase = "work"
+        self.p_left = self.p_duration()
+        if self.p_end:
+            self.p_end = time.monotonic() + self.p_left
+        self.p_label()
+        self.p_lab.setText(self.fmt(self.p_left))
+
+    def tick(self):
+        now = time.monotonic()
+        if self.cd_end:
+            left = self.cd_end - now
+            self.cd_lab.setText(self.fmt(left + 0.999))
+            if left <= 0:
+                self.cd_end, self.cd_left = None, 0
+                self.cd_btn.setText("▶ Démarrer")
+                self.cd_lab.setText("00:00")
+                self.alert("Minuteur terminé", "Le compte à rebours est écoulé.")
+        if self.sw_start:
+            self.sw_lab.setText(self.fmt(self.sw_elapsed(), True))
+        if self.p_end:
+            left = self.p_end - now
+            self.p_lab.setText(self.fmt(left + 0.999))
+            if left <= 0:
+                was = self.p_phase
+                self.p_next()
+                self.alert("Pomodoro", "Au travail !" if was != "work" else "C'est l'heure de la pause.")
+
+
+# --------------------------------------------------------------------------- bloc-notes
+
+
+@register
+class Notes(Tool):
+    id = "notes"
+    name = "Bloc-notes"
+    category = CAT
+    description = "Plusieurs notes rapides enregistrées automatiquement, retrouvées à chaque ouverture de l'application."
+    keywords = "notes bloc-notes mémo brouillon pense-bête texte sauvegarde"
+
+    def create_widget(self):
+        return NotesPage(self)
+
+
+class NotesPage(QWidget):
+    def __init__(self, tool):
+        super().__init__()
+        self.s = QSettings()
+        lay = QVBoxLayout(self)
+        lay.addWidget(header(tool))
+        row = QHBoxLayout()
+        self.list = QListWidget()
+        self.list.setMaximumWidth(240)
+        side = QVBoxLayout()
+        side.addWidget(self.list, 1)
+        b = QHBoxLayout()
+        add = QPushButton("＋ Nouvelle")
+        add.clicked.connect(self.new)
+        rm = QPushButton("Supprimer")
+        rm.clicked.connect(self.delete)
+        b.addWidget(add)
+        b.addWidget(rm)
+        side.addLayout(b)
+        row.addLayout(side)
+        self.edit = QPlainTextEdit()
+        self.edit.setPlaceholderText("Écrivez ici… La première ligne sert de titre. Tout est enregistré automatiquement.")
+        row.addWidget(self.edit, 1)
+        lay.addLayout(row, 1)
+        self.status = QLabel()
+        self.status.setObjectName("Muted")
+        lay.addWidget(self.status)
+        raw = self.s.value("notes/all", "[]", type=str)
+        import json
+
+        try:
+            self.notes = json.loads(raw) or [""]
+        except ValueError:
+            self.notes = [""]
+        if not isinstance(self.notes, list) or not all(isinstance(n, str) for n in self.notes):
+            self.notes = [""]
+        self.save_timer = QTimer(self, singleShot=True, interval=600)
+        self.save_timer.timeout.connect(self.save)
+        from PySide6.QtWidgets import QApplication
+
+        # fermeture juste après une frappe : l'enregistrement différé est fait tout de suite
+        QApplication.instance().aboutToQuit.connect(lambda: self.save_timer.isActive() and self.save())
+        self.refresh_list()
+        self.list.currentRowChanged.connect(self.show_note)
+        self.edit.textChanged.connect(self.changed)
+        self.list.setCurrentRow(0)
+
+    def title(self, t: str) -> str:
+        first = t.strip().splitlines()[0] if t.strip() else "Note vide"
+        return first[:40]
+
+    def refresh_list(self):
+        cur = self.list.currentRow()
+        self.list.blockSignals(True)
+        self.list.clear()
+        for n in self.notes:
+            self.list.addItem(self.title(n))
+        self.list.setCurrentRow(max(0, min(cur, len(self.notes) - 1)))
+        self.list.blockSignals(False)
+
+    def show_note(self, i):
+        if 0 <= i < len(self.notes):
+            self.edit.blockSignals(True)
+            self.edit.setPlainText(self.notes[i])
+            self.edit.blockSignals(False)
+            self.status.setText(f"{len(self.notes[i].split())} mot(s)")
+
+    def changed(self):
+        i = self.list.currentRow()
+        if 0 <= i < len(self.notes):
+            self.notes[i] = self.edit.toPlainText()
+            self.list.item(i).setText(self.title(self.notes[i]))
+            self.save_timer.start()
+
+    def save(self):
+        import json
+
+        self.s.setValue("notes/all", json.dumps(self.notes, ensure_ascii=False))
+        self.status.setText(f"Enregistré à {dt.datetime.now():%H:%M:%S} • {len(self.edit.toPlainText().split())} mot(s)")
+
+    def new(self):
+        self.notes.insert(0, "")
+        self.refresh_list()
+        self.list.setCurrentRow(0)
+        self.show_note(0)
+        self.edit.setFocus()
+        self.save()
+
+    def delete(self):
+        i = self.list.currentRow()
+        if 0 <= i < len(self.notes):
+            from PySide6.QtWidgets import QMessageBox
+
+            if self.notes[i].strip() and QMessageBox.question(self, "Supprimer", "Supprimer cette note ?") != \
+                    QMessageBox.StandardButton.Yes:
+                return
+            del self.notes[i]
+            if not self.notes:
+                self.notes = [""]
+            self.refresh_list()
+            self.show_note(self.list.currentRow())
+            self.save()
+
+
+# --------------------------------------------------------------------------- ratio d'image
+
+
+@register
+class AspectRatio(Tool):
+    id = "aspect-ratio"
+    name = "Calculateur de ratio et de résolution"
+    category = CAT
+    description = "Calcule le format (16:9, 4:3…) d'une taille, la dimension manquante pour garder les proportions, et la densité (PPP) d'un écran."
+    keywords = "ratio proportions 16:9 résolution redimensionner largeur hauteur ppp dpi écran pouces"
+
+    def create_widget(self):
+        return RatioPage(self)
+
+
+class RatioPage(QWidget):
+    def __init__(self, tool):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.addWidget(header(tool))
+        box, bl = panel("Taille d'origine")
+        f = QFormLayout()
+        self.w, self.h = QSpinBox(), QSpinBox()
+        for s, v in ((self.w, 1920), (self.h, 1080)):
+            s.setRange(1, 1_000_000)
+            s.setValue(v)
+            s.setSuffix(" px")
+        f.addRow("Largeur", self.w)
+        f.addRow("Hauteur", self.h)
+        self.nw = QSpinBox()
+        self.nw.setRange(0, 1_000_000)
+        self.nw.setValue(1280)
+        self.nw.setSuffix(" px")
+        f.addRow("Nouvelle largeur", self.nw)
+        self.inch = spin(0, 500, 27, 1, " pouces", 0.5)
+        f.addRow("Diagonale de l'écran", self.inch)
+        bl.addLayout(f)
+        lay.addWidget(box)
+        self.res = result_label()
+        lay.addWidget(self.res)
+        lay.addStretch()
+        for s in (self.w, self.h, self.nw, self.inch):
+            s.valueChanged.connect(self.update)
+        self.update()
+
+    def update(self):
+        W, H = self.w.value(), self.h.value()
+        g = math.gcd(W, H)
+        rw, rh = W // g, H // g
+        named = {(16, 9): "16:9", (4, 3): "4:3", (3, 2): "3:2", (1, 1): "1:1", (21, 9): "21:9", (16, 10): "16:10",
+                 (9, 16): "9:16", (5, 4): "5:4", (4, 5): "4:5", (64, 27): "≈ 21:9", (43, 18): "≈ 21:9"}
+        approx = min(named, key=lambda k: abs(k[0] / k[1] - W / H))
+        lines = [f"Ratio exact : <b>{rw}:{rh}</b> ({W / H:.4f})".replace(".", ",") +
+                 (f" — proche de {named[approx]}" if (rw, rh) != approx else ""),
+                 f"Mégapixels : {W * H / 1e6:.2f} Mpx".replace(".", ",")]
+        if self.nw.value():
+            lines.append(f"Pour une largeur de {self.nw.value()} px → hauteur <b>{round(self.nw.value() * H / W)} px</b>")
+        if self.inch.value():
+            ppi = math.hypot(W, H) / self.inch.value()
+            wi = self.inch.value() * W / math.hypot(W, H) * 2.54
+            hi = self.inch.value() * H / math.hypot(W, H) * 2.54
+            lines.append(f"Densité : <b>{ppi:.0f} PPP</b> — dalle d'environ {wi:.1f} × {hi:.1f} cm".replace(".", ","))
+        self.res.setText("<br>".join(lines))
+
+
+__all__ = ["Opt", "QLineEdit", "ToolError"]

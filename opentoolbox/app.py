@@ -30,9 +30,9 @@ def resource(name: str) -> Path:
 
 def dependency_status() -> list[tuple[str, bool, str]]:
     from .components import status
-    from .tools.ocr import embedded
+    from .tools.pdf.ocr import embedded
 
-    from .tools.office_bridge import office_apps
+    from .tools.documents.office_bridge import office_apps
 
     res = [(c.name, ok, c.use) for c, ok, _ in status()]
     res.insert(2, ("OCR", bool(embedded()), "reconnaissance de texte (intégrée)"))
@@ -47,7 +47,7 @@ class ComponentsDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         from .components import COMPONENTS, available_langs, data_dir
-        from .tools.ocr import LANG_NAMES
+        from .tools.pdf.ocr import LANG_NAMES
 
         self.setWindowTitle("Composants")
         self.setMinimumWidth(620)
@@ -668,7 +668,7 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geo)
         self.go_home()
 
-        from .tools.system import clipboard_history
+        from .tools.systeme.essentiels import clipboard_history
 
         clipboard_history()  # démarre l'écoute du presse-papiers si l'utilisateur l'a activée
 
@@ -989,7 +989,7 @@ class MainWindow(QMainWindow):
         self.tray.show()
 
     def fill_tray_menu(self, menu):
-        from .tools.system import INHIBITOR
+        from .tools.systeme.essentiels import INHIBITOR
 
         menu.clear()
         menu.addAction("Afficher OpenToolbox", self.bring_to_front)
@@ -1015,7 +1015,7 @@ class MainWindow(QMainWindow):
         t = self.tool_by_id("keep-awake")
         self.ensure_page(t)
         self.page_widget("keep-awake").toggle()
-        from .tools.system import INHIBITOR
+        from .tools.systeme.essentiels import INHIBITOR
 
         if self.tray:
             self.tray.showMessage(APP_NAME, "Votre ordinateur reste éveillé." if INHIBITOR.active
@@ -1066,7 +1066,7 @@ class MainWindow(QMainWindow):
             return
         if not getattr(self, "_closing", False):
             self.settings.setValue("geometry", self.saveGeometry())
-        from .tools.system import INHIBITOR
+        from .tools.systeme.essentiels import INHIBITOR
 
         INHIBITOR.stop()
         if not getattr(self, "update_launched", False):
@@ -1124,7 +1124,7 @@ def _selftest_bundled(lines: list[str], res: Path) -> bool:
     good = bool(soffice) and Path(soffice).resolve().is_relative_to(res.resolve())
     if good:  # vraie conversion par le LibreOffice intégré (Microsoft Office écarté pour ce test)
         os.environ["OPENTOOLBOX_NO_MSOFFICE"] = "1"
-        from .tools.documents import soffice_convert
+        from .tools.documents.conversion import soffice_convert
 
         with tempfile.TemporaryDirectory(prefix="otb-selftest-") as tmp:
             src = Path(tmp) / "essai.txt"
@@ -1168,7 +1168,7 @@ def selftest() -> int:
         lines.append(f"numpy {numpy.__version__}, onnxruntime {onnxruntime.__version__}, "
                      f"sherpa-onnx {sherpa_onnx.__version__}, ctranslate2 {ctranslate2.__version__}")
         sherpa_onnx.VadModelConfig()  # bibliothèque native chargée
-        from .tools.ocr import embedded
+        from .tools.pdf.ocr import embedded
 
         ocr = embedded()
         ok &= ocr is not None  # libtesseract embarquée (DLL sous Windows)

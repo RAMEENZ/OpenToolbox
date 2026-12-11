@@ -31,7 +31,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 app = QApplication([])
 
 from opentoolbox.core import Job  # noqa: E402
-from opentoolbox.tools import documents  # noqa: E402
+from opentoolbox.tools.documents import conversion as documents  # noqa: E402
 
 hits: list[str] = []
 

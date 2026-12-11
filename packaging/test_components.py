@@ -13,7 +13,7 @@ from docx import Document  # noqa: E402
 
 from opentoolbox import components  # noqa: E402
 from opentoolbox.core import Job, find_exe  # noqa: E402
-from opentoolbox.tools.documents import soffice_convert  # noqa: E402
+from opentoolbox.tools.documents.conversion import soffice_convert  # noqa: E402
 
 job = Job(lambda j: None)
 job.logged.connect(lambda m: print(m, flush=True))

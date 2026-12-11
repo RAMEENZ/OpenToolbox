@@ -31,7 +31,7 @@ for lg in ("fra", "eng"):
 # composants intégrés : un seul téléchargement, tout fonctionne hors ligne
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from opentoolbox.ai_models import BUNDLED  # noqa: E402
-from opentoolbox.tools.ocr import LANG_NAMES  # noqa: E402
+from opentoolbox.tools.pdf.ocr import LANG_NAMES  # noqa: E402
 
 langs = {f.stem for f in (dist / "tessdata").glob("*.traineddata")}
 print(f"{'✔' if langs >= set(LANG_NAMES) else '✖'} OCR : {len(langs)} langues (attendu {len(LANG_NAMES)})")

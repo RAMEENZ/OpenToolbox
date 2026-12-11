@@ -104,11 +104,28 @@ def register(cls):
 
 def load_all() -> list[Tool]:
     # les imports enregistrent les outils une seule fois, même si un module a déjà été importé ailleurs
-    from . import (  # noqa: F401
-        pdf, pdf_extra, images, images_extra, ocr, media, media_extra, documents, documents_extra, text,
-        text_extra, devtools, files, files_extra, system, system_extra, utilities, utilities_extra,
-        utilities_fr, pdf_more, images_more, media_more, files_more, documents_more, system_more, ai,
-        pdf_plus, documents_plus, images_plus, media_plus, system_plus, utilities_plus,
-        workflow,  # en dernier : propose les outils déjà enregistrés
-    )
+    # ordre d'enregistrement = ordre d'affichage dans chaque catégorie (inchangé depuis le découpage par version)
+    from .pdf import essentiels as _pdf, pages as _pdf_pages  # noqa: F401
+    from .images import essentiels as _img, effets as _img_effets  # noqa: F401
+    from .pdf import ocr as _ocr  # noqa: F401
+    from .media import essentiels as _media, effets as _media_effets  # noqa: F401
+    from .documents import conversion as _doc, creation as _doc_creation  # noqa: F401
+    from .texte import essentiels as _txt, outils as _txt_outils, developpement as _dev  # noqa: F401
+    from .fichiers import essentiels as _fic, dossiers as _fic_dossiers  # noqa: F401
+    from .systeme import essentiels as _sys, materiel as _sys_materiel  # noqa: F401
+    from .utilitaires import essentiels as _ut, calculatrices as _ut_calc, calculs_fr as _ut_fr  # noqa: F401
+    from .pdf import contenu as _pdf_contenu  # noqa: F401
+    from .images import photos as _img_photos  # noqa: F401
+    from .media import enregistrement as _media_enr  # noqa: F401
+    from .fichiers import effacement as _fic_eff  # noqa: F401
+    from .documents import epub as _doc_epub  # noqa: F401
+    from .systeme import demarrage as _sys_dem  # noqa: F401
+    from . import ai as _ai  # noqa: F401
+    from .pdf import edition as _pdf_edition  # noqa: F401
+    from .documents import avance as _doc_avance  # noqa: F401
+    from .images import retouche as _img_retouche  # noqa: F401
+    from .media import ia as _media_ia  # noqa: F401
+    from .systeme import maintenance as _sys_maint  # noqa: F401
+    from .utilitaires import calculs_fr_social as _ut_social  # noqa: F401
+    from . import workflow as _workflow  # noqa: F401  (en dernier : propose les outils déjà enregistrés)
     return REGISTRY
