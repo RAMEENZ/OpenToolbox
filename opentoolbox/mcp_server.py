@@ -135,6 +135,41 @@ def local_path(raw: Any, what: str) -> Path:
     return p
 
 
+def _forbidden_outputs() -> list[Path]:
+    """Dossiers où une IA ne doit jamais écrire : démarrage automatique (un script déposé là s'exécuterait à chaque
+    session) et dossiers du système ou des programmes."""
+    from .tools.files_more import _system_dirs
+
+    home = Path.home()
+    env = os.environ.get
+    dirs = [home / ".config" / "autostart", home / ".config" / "systemd", home / "Library" / "LaunchAgents",
+            Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons"), Path("/etc")]
+    if IS_WINDOWS:
+        dirs += [Path(env("APPDATA") or home / "AppData" / "Roaming") / "Microsoft" / "Windows" / "Start Menu",
+                 Path(env("ProgramData") or r"C:\ProgramData") / "Microsoft" / "Windows" / "Start Menu"]
+    out = []
+    for d in dirs + _system_dirs():
+        try:
+            out.append(d.resolve())
+        except OSError:
+            pass
+    return out
+
+
+def output_dir_path(raw: Any) -> Path:
+    """Dossier de destination choisi par l'IA : local, absolu, et hors des dossiers de démarrage et du système."""
+    p = local_path(raw, "« output_dir »")
+    try:
+        r = p.resolve()
+    except OSError:
+        raise ToolError("« output_dir » : chemin invalide.")
+    for d in _forbidden_outputs():
+        if r == d or r.is_relative_to(d):
+            raise ToolError(f"« output_dir » : écriture refusée dans {d} (dossier de démarrage automatique ou du "
+                            "système). Choisissez un dossier de documents.")
+    return p
+
+
 def coerce(o: Opt, value: Any) -> Any:
     try:
         if o.kind == "bool":
@@ -585,7 +620,7 @@ class Server:
         if t.writes_output:
             raw = args.get("output_dir")
             if raw:
-                out_dir = local_path(raw, "« output_dir »")
+                out_dir = output_dir_path(raw)
                 out_dir.mkdir(parents=True, exist_ok=True)
             else:
                 out_dir = make_output_dir(t.name)
