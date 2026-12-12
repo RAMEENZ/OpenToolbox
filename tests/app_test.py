@@ -15,6 +15,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.stdout.reconfigure(errors="replace")  # console Windows cp1252 : un emoji ne fait plus planter le test
 
 from opentoolbox.core import headless_qt_env, headless_qt_fonts  # noqa: E402
 

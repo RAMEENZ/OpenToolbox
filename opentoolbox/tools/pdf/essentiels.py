@@ -546,12 +546,19 @@ def overlay_pdf(sizes: list[tuple[float, float]], draw) -> PdfReader:
     """Crée un PDF de calques (une page par taille donnée, en points) dessiné avec QPainter."""
     import tempfile
 
+    tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+    tmp.close()
+    try:
+        return _overlay_pdf(tmp.name, sizes, draw)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)  # aussi si draw() échoue
+
+
+def _overlay_pdf(name: str, sizes, draw) -> PdfReader:
     from PySide6.QtCore import QMarginsF, QSizeF
     from PySide6.QtGui import QPageLayout, QPageSize, QPainter, QPdfWriter
 
-    tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
-    tmp.close()
-    w = QPdfWriter(tmp.name)
+    w = QPdfWriter(name)
     w.setResolution(72)  # 1 unité = 1 point
 
     def layout(size):
@@ -562,17 +569,17 @@ def overlay_pdf(sizes: list[tuple[float, float]], draw) -> PdfReader:
     p = QPainter(w)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-    for i, (pw, ph) in enumerate(sizes):
-        if i:
-            w.setPageLayout(layout((pw, ph)))
-            w.newPage()
-        p.save()
-        draw(p, i, pw, ph)
-        p.restore()
-    p.end()
-    data = Path(tmp.name).read_bytes()
-    Path(tmp.name).unlink(missing_ok=True)
-    return PdfReader(io.BytesIO(data))
+    try:
+        for i, (pw, ph) in enumerate(sizes):
+            if i:
+                w.setPageLayout(layout((pw, ph)))
+                w.newPage()
+            p.save()
+            draw(p, i, pw, ph)
+            p.restore()
+    finally:
+        p.end()  # libère le fichier (sinon suppression impossible sous Windows)
+    return PdfReader(io.BytesIO(Path(name).read_bytes()))
 
 
 def apply_overlay(job, path: Path, dest: Path, draw, pages: set[int] | None = None) -> Path:

@@ -46,8 +46,8 @@ opentoolbox = "opentoolbox.app:main"
 [tool.setuptools.dynamic]
 version = { attr = "opentoolbox.__version__" }
 
-[tool.setuptools]
-packages = ["opentoolbox", "opentoolbox.tools"]
+[tool.setuptools.packages.find]
+include = ["opentoolbox*"]  # sous-paquets (core, tools.*) compris : « pip install . » non éditable
 
 [tool.setuptools.package-data]
 opentoolbox = ["assets/*"]
