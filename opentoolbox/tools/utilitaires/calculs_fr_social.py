@@ -13,6 +13,7 @@ from ...core import Opt, ToolError
 from .. import register
 from ..texte.essentiels import GeneratorTool, TransformTool
 from .calculs_fr import compute_income_tax, dated, euros, num
+from ...i18n import tr
 
 CAT = "Utilitaires"
 
@@ -62,6 +63,7 @@ def _hm(y: int, m: int) -> str:
 @dated
 class Unemployment(GeneratorTool):
     id = "unemployment"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Simulateur d'allocation chômage (ARE)"
     category = CAT
     description = ("Estime l'allocation chômage journalière et mensuelle, sa durée et la dégressivité, à partir de "
@@ -119,6 +121,7 @@ def generation_params(year: int) -> tuple[int, tuple[int, int]]:
 @dated
 class Retirement(GeneratorTool):
     id = "retirement"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Estimer sa retraite"
     category = CAT
     description = ("Estime la pension du régime général et de l'Agirc-Arrco selon l'âge de départ : âge légal, "
@@ -213,6 +216,7 @@ def activity_bonus(single: bool, kids: int, income1: float, income2: float, othe
 @dated
 class ActivityBonus(GeneratorTool):
     id = "activity-bonus"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Simulateur de prime d'activité"
     category = CAT
     description = ("Estime la prime d'activité versée par la CAF (barème d'avril 2026) selon vos revenus du travail, "
@@ -260,6 +264,7 @@ RGDU = {"tmin": 0.02, "tdelta": 0.3781, "exp": 1.75}  # réduction générale d�
 @dated
 class EmployeeCost(GeneratorTool):
     id = "employee-cost"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Coût d'un salarié et salaire net"
     category = CAT
     description = ("Pour un salaire brut, estime le salaire net, les cotisations patronales (réduction générale "
@@ -313,6 +318,7 @@ def corporate_tax(profit: float) -> float:
 @dated
 class MicroVsSasu(GeneratorTool):
     id = "micro-vs-sasu"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Micro-entreprise ou SASU ?"
     category = CAT
     description = ("Compare ce qui vous reste en poche en micro-entreprise et en SASU (salaire ou dividendes) pour un "
@@ -404,6 +410,7 @@ def pv_surtax(base: float) -> float:
 @dated
 class PropertyCapitalGain(GeneratorTool):
     id = "property-capital-gain"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Plus-value immobilière"
     category = CAT
     description = ("Calcule l'impôt sur la plus-value à la vente d'un bien immobilier (hors résidence principale) : "
@@ -479,6 +486,7 @@ def notary_fees(price: float, new: bool, dept_rate: float) -> dict:
 @dated
 class NotaryFees(GeneratorTool):
     id = "notary-fees"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Frais de notaire"
     category = CAT
     description = ("Estime les « frais de notaire » d'un achat immobilier, ancien ou neuf : droits de mutation selon "
@@ -567,19 +575,18 @@ class SplitExpenses(TransformTool):
                 continue
             m = LINE.match(ln)
             if not m:
-                raise ToolError(f"ligne incomprise : « {ln.strip()} » (attendu : Nom montant [description] "
-                                "[pour Nom, Nom])")
+                raise ToolError(tr("ligne incomprise : « {strip} » (attendu : Nom montant [description] [pour Nom, Nom])", strip=ln.strip()))
             payer = person(m.group("who"))
             amount = float(m.group("amount").replace(",", "."))
             rest = m.group("rest")
             share = None
-            fm = re.search(r"\bpour\s+(.+)$", rest, re.IGNORECASE)
+            fm = re.search(r"\b(?:pour|for)\s+(.+)$", rest, re.IGNORECASE)
             if fm:
-                share = [person(x) for x in re.split(r",|\bet\b", fm.group(1)) if x.strip()]
+                share = [person(x) for x in re.split(r",|\b(?:et|and)\b", fm.group(1)) if x.strip()]
                 rest = rest[:fm.start()].strip()
             expenses.append((payer, amount, rest, share))
         if not expenses:
-            return "Saisissez les dépenses : « Nom montant description », une par ligne."
+            return tr("Saisissez les dépenses : « Nom montant description », une par ligne.")
         bal = {k: 0.0 for k in people}
         for payer, amount, _, share in expenses:
             who = share or list(people)
@@ -587,13 +594,12 @@ class SplitExpenses(TransformTool):
             for w in who:
                 bal[w] -= amount / len(who)
         total = sum(a for _, a, _, _ in expenses)
-        lines = [f"Total des dépenses : {euros(total, 2)} pour {len(people)} personne(s)", ""]
+        lines = [tr("Total des dépenses : {euros_total} pour {len_people} personne(s)", euros_total=euros(total, 2), len_people=len(people)), ""]
         for k, b in sorted(bal.items(), key=lambda x: -x[1]):
             paid = sum(a for p, a, _, _ in expenses if p == k)
-            lines.append(f"  {people[k]:<14} a payé {euros(paid, 2):>11}   solde {'+' if b >= 0 else '−'}"
-                         f"{euros(abs(b), 2)}")
+            lines.append(tr("  {people:<14} a payé {euros_paid:>11}   solde {v}{euros}", people=people[k], euros_paid=euros(paid, 2), v='+' if b >= 0 else '−', euros=euros(abs(b), 2)))
         moves = settle(bal)
-        lines += ["", "Remboursements :" if moves else "Tout le monde est à l'équilibre."]
+        lines += ["", "Remboursements :" if moves else tr("Tout le monde est à l'équilibre.")]
         lines += [f"  {people[a]} → {people[b]} : {euros(x, 2)}" for a, b, x in moves]
         return "\n".join(lines)
 
@@ -631,12 +637,12 @@ class TripCost(GeneratorTool):
         unit = "L" if o["energy"] == "fuel" else "kWh"
         lines = [f"Distance totale        {num(km, 0)} km",
                  f"{'Carburant' if unit == 'L' else 'Électricité'}            {num(energy, 1)} {unit} → {euros(cost_energy, 2)}",
-                 f"Péages                 {euros(tolls, 2)}"]
+                 tr("Péages                 {euros_tolls}", euros_tolls=euros(tolls, 2))]
         if wear:
-            lines.append(f"Usure du véhicule      {euros(wear, 2)}")
-        lines += ["", f"COÛT TOTAL             {euros(total, 2)}  ({euros(total / km, 3)} par km)"]
+            lines.append(tr("Usure du véhicule      {euros_wear}", euros_wear=euros(wear, 2)))
+        lines += ["", tr("COÛT TOTAL             {euros_total}  ({euros} par km)", euros_total=euros(total, 2), euros=euros(total / km, 3))]
         if o["people"] > 1:
-            lines.append(f"Par personne ({o['people']})       {euros(total / o['people'], 2)}")
-        lines += ["", "Pour vos frais réels aux impôts, utilisez plutôt « Frais kilométriques (barème fiscal) »."]
+            lines.append(tr("Par personne ({people})       {euros}", people=o['people'], euros=euros(total / o['people'], 2)))
+        lines += ["", tr("Pour vos frais réels aux impôts, utilisez plutôt « Frais kilométriques (barème fiscal) ».")]
         return "\n".join(lines)
 

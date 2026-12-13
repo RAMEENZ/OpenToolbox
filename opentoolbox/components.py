@@ -22,6 +22,7 @@ from .checksums import SHA256, TESSDATA_COMMIT, TESSERACT_COMMIT, mirror_url
 from .core import (
     APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, ToolError, app_dir, data_dir, find_exe, human_size, resources_dir,
 )
+from .i18n import N_, tr
 
 UA = {"User-Agent": f"{APP_NAME}/{APP_VERSION}"}
 SEVEN_ZIP = "26.06"
@@ -70,9 +71,7 @@ OFFLINE = False
 
 def check_online(what: str) -> None:
     if OFFLINE:
-        raise ToolError(f"{what} n'est pas installé, et OpenToolbox ne se connecte jamais à Internet quand il est "
-                        "piloté par une IA. Demandez à l'utilisateur de l'installer depuis l'application : "
-                        "Aide › Composants.")
+        raise ToolError(tr("{what} n'est pas installé, et OpenToolbox ne se connecte jamais à Internet quand il est piloté par une IA. Demandez à l'utilisateur de l'installer depuis l'application : Aide › Composants.", what=what))
 
 
 def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | None = None) -> Path:
@@ -84,9 +83,9 @@ def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | No
     check_online(label)
     expected = SHA256.get(url, "") if sha256 is None else sha256
     if not expected:
-        raise ToolError(f"téléchargement refusé ({label}) : aucune empreinte de contrôle connue pour {url}.")
+        raise ToolError(tr("téléchargement refusé ({label}) : aucune empreinte de contrôle connue pour {url}.", label=label, url=url))
     if not url.startswith("https://"):
-        raise ToolError(f"téléchargement refusé ({label}) : adresse non sécurisée.")
+        raise ToolError(tr("téléchargement refusé ({label}) : adresse non sécurisée.", label=label))
     try:
         return _fetch(job, url, dest, label, expected)
     except ToolError as e:
@@ -95,7 +94,7 @@ def download(job: Job | None, url: str, dest: Path, label: str, sha256: str | No
         if sha256 is not None or not getattr(e, "missing", False):
             raise
         if job:
-            job.log(f"⚠ {label} : adresse d'origine indisponible, copie de secours…")
+            job.log(tr("⚠ {label} : adresse d'origine indisponible, copie de secours…", label=label))
         return _fetch(job, mirror_url(url, expected), dest, label, expected)
 
 
@@ -126,13 +125,13 @@ def _fetch(job: Job | None, url: str, dest: Path, label: str, expected: str) -> 
     except BaseException as e:
         part.unlink(missing_ok=True)
         if isinstance(e, OSError):
-            err = ToolError(f"téléchargement impossible ({label}) : {e}.\nVérifiez la connexion Internet.")
+            err = ToolError(tr("téléchargement impossible ({label}) : {e}.\nVérifiez la connexion Internet.", label=label, e=e))
             err.missing = isinstance(e, urllib.error.HTTPError) and e.code in (403, 404, 410)  # type: ignore[attr-defined]
             raise err
         raise
     if digest.hexdigest() != expected.lower():
         part.unlink(missing_ok=True)
-        raise ToolError(f"fichier téléchargé altéré ou inattendu ({label}) : empreinte incorrecte, fichier supprimé.")
+        raise ToolError(tr("fichier téléchargé altéré ou inattendu ({label}) : empreinte incorrecte, fichier supprimé.", label=label))
     part.replace(dest)
     return dest
 
@@ -159,7 +158,7 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
                 with zipfile.ZipFile(arc) as z:
                     member = next((n for n in z.namelist() if n.rsplit("/", 1)[-1] == name), None)
                     if member is None:
-                        raise ToolError(f"archive {name} inattendue.")
+                        raise ToolError(tr("archive {name} inattendue.", name=name))
                     with z.open(member) as src, open(bin_ / name, "wb") as dst:
                         shutil.copyfileobj(src, dst)
                 _make_exec(bin_ / name)
@@ -169,7 +168,7 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
     found = set()
     with tempfile.TemporaryDirectory(prefix="otb-dl-") as tmp:
         arc = download(job, FFMPEG_BASE + FFMPEG_FILE, Path(tmp) / FFMPEG_FILE, "FFmpeg")  # empreinte : checksums.py
-        job.log("Décompression…")
+        job.log(tr("Décompression…"))
         if arc.suffix == ".zip":  # Windows : exécutables et DLL côte à côte dans bin/
             with zipfile.ZipFile(arc) as z:
                 for n in z.namelist():
@@ -196,11 +195,11 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
                         while real.issym():  # libavcodec.so.62 -> libavcodec.so.62.28.104
                             real = members.get("/".join(parts[:-1] + [real.linkname]))
                             if real is None:
-                                raise ToolError("archive FFmpeg inattendue (lien de bibliothèque introuvable).")
+                                raise ToolError(tr("archive FFmpeg inattendue (lien de bibliothèque introuvable)."))
                         with t.extractfile(real) as src, open(lib / parts[-1], "wb") as dst:  # type: ignore[union-attr]
                             shutil.copyfileobj(src, dst)
     if not wanted <= found:
-        raise ToolError("archive FFmpeg inattendue : ffmpeg/ffprobe introuvables.")
+        raise ToolError(tr("archive FFmpeg inattendue : ffmpeg/ffprobe introuvables."))
 
 
 def install_7zip(job: Job) -> None:
@@ -230,7 +229,7 @@ def install_libreoffice(job: Job) -> None:
     with tempfile.TemporaryDirectory(prefix="otb-dl-", dir=data_dir()) as tmp:
         if IS_MAC:
             dmg = download(job, LIBREOFFICE_MAC, Path(tmp) / "LibreOffice.dmg", f"LibreOffice {LIBREOFFICE_VERSION}")
-            job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
+            job.log(tr("Installation dans votre dossier utilisateur (sans droits administrateur)…"))
             mnt, new = Path(tmp) / "volume", Path(tmp) / "lo"
             mnt.mkdir()
             new.mkdir()
@@ -243,18 +242,18 @@ def install_libreoffice(job: Job) -> None:
         elif IS_WINDOWS:
             v = LIBREOFFICE_VERSION
             msi = download(job, LIBREOFFICE_WIN, Path(tmp) / "LibreOffice.msi", f"LibreOffice {v}")
-            job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
+            job.log(tr("Installation dans votre dossier utilisateur (sans droits administrateur)…"))
             new = Path(tmp) / "lo"
             # installation « administrative » : simple extraction des fichiers, sans rien modifier au système
             job.exec_cmd(["msiexec", "/a", str(msi), "/qn", f"TARGETDIR={new}"])
         else:
             arc = download(job, LIBREOFFICE_LINUX, Path(tmp) / "LibreOffice.tar.gz", f"LibreOffice {LIBREOFFICE_VERSION}")
-            job.log("Installation dans votre dossier utilisateur (sans droits administrateur)…")
+            job.log(tr("Installation dans votre dossier utilisateur (sans droits administrateur)…"))
             new = Path(tmp) / "lo"
             _extract_debs(job, arc, new)
             arc.unlink()
         if not _find_soffice(new):
-            raise ToolError("installation de LibreOffice incomplète (soffice introuvable).")
+            raise ToolError(tr("installation de LibreOffice incomplète (soffice introuvable)."))
         if target.exists():
             shutil.rmtree(target, ignore_errors=True)
         new.rename(target)
@@ -272,7 +271,7 @@ def _extract_debs(job: Job, archive: Path, dest: Path) -> None:
             job.fraction(i / len(debs))
             data = t.extractfile(m).read()  # type: ignore[union-attr]
             if data[:8] != b"!<arch>\n":
-                raise ToolError(f"paquet LibreOffice illisible : {m.name}")
+                raise ToolError(tr("paquet LibreOffice illisible : {name}", name=m.name))
             pos = 8
             while pos + 60 <= len(data):
                 name = data[pos:pos + 16].decode("ascii", "replace").strip().rstrip("/")
@@ -318,13 +317,22 @@ class Component:
 
 
 COMPONENTS: dict[str, Component] = {
-    "ffmpeg": Component("ffmpeg", "FFmpeg", "outils vidéo et audio", "≈ 60 Mo" if not IS_WINDOWS else "≈ 190 Mo",
+    "ffmpeg": Component("ffmpeg", "FFmpeg", N_("outils vidéo et audio"), "≈ 60 Mo" if not IS_WINDOWS else "≈ 190 Mo",
                         ("ffmpeg", "ffprobe"), install_ffmpeg, True),
-    "7zip": Component("7zip", "7-Zip", "archives 7Z et RAR, ZIP protégés", "≈ 2 Mo",
+    "7zip": Component("7zip", "7-Zip", N_("archives 7Z et RAR, ZIP protégés"), "≈ 2 Mo",
                       ("7z",), install_7zip, True),
-    "libreoffice": Component("libreoffice", "LibreOffice", "Word, Excel, PowerPoint ↔ PDF", "≈ 300 Mo",
+    "libreoffice": Component("libreoffice", "LibreOffice", N_("Word, Excel, PowerPoint ↔ PDF"), "≈ 300 Mo",
                              ("soffice",), install_libreoffice, False),
 }
+
+
+def localize() -> None:
+    """Usage et taille des composants dans la langue de l'interface (appelé une fois par tools.load_all)."""
+    for c in COMPONENTS.values():
+        c.use = tr(c.use)
+        c.size = c.size.replace("Mo", tr("Mo"))
+
+
 EXE_TO_COMPONENT = {"ffmpeg": "ffmpeg", "ffprobe": "ffmpeg", "7z": "7zip", "7zz": "7zip", "7za": "7zip",
                     "soffice": "libreoffice"}
 
@@ -346,12 +354,12 @@ def ensure(name: str, job: Job | None) -> str | None:
     comp = COMPONENTS.get(EXE_TO_COMPONENT.get(name, ""))
     if comp is None or not comp.auto or OFFLINE:
         return None
-    job.log(f"Première utilisation : installation automatique de {comp.name} ({comp.size}), une seule fois.")
+    job.log(tr("Première utilisation : installation automatique de {name} ({size}), une seule fois.", name=comp.name, size=comp.size))
     comp.installer(job)
     job.fraction(0)
     exe = find_exe(name)
     if exe:
-        job.log(f"✔ {comp.name} installé.")
+        job.log(tr("✔ {name} installé.", name=comp.name))
     return exe
 
 
@@ -387,13 +395,13 @@ def prepare_tessdata(job: Job | None, langs: list[str]) -> Path:
         if src:
             shutil.copy2(src, dest)
         else:
-            download(job, TESSDATA_URL.format(lg), dest, f"langue d'OCR « {lg} »")
+            download(job, TESSDATA_URL.format(lg), dest, tr("langue d'OCR « {lg} »", lg=lg))
     if not (user / "pdf.ttf").is_file():
         src = next((d / "pdf.ttf" for d in tessdata_dirs() if (d / "pdf.ttf").is_file()), None)
         if src:
             shutil.copy2(src, user / "pdf.ttf")
         else:
-            download(job, PDF_TTF_URL, user / "pdf.ttf", "police de l'OCR")
+            download(job, PDF_TTF_URL, user / "pdf.ttf", tr("police de l'OCR"))
     return user
 
 
@@ -405,7 +413,7 @@ def status() -> list[tuple[Component, bool, str]]:
         if exe:
             p = Path(exe).resolve()
             ours = (data_dir().resolve(), app_dir().resolve(), resources_dir().resolve())
-            where = "intégré à OpenToolbox" if any(d in p.parents for d in ours) else "installé sur le système"
+            where = tr("intégré à OpenToolbox") if any(d in p.parents for d in ours) else tr("installé sur le système")
         res.append((c, bool(exe) and c.installed(), where))
     return res
 

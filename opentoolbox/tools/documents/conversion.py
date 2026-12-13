@@ -10,6 +10,7 @@ from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
 
 from ...core import LIBREOFFICE_HINT, BatchTool, Opt, ToolError, find_exe, out_path, require_exe
 from .. import register
+from ...i18n import tr
 
 CAT = "Documents"
 OFFICE_EXT = ("doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp",
@@ -34,18 +35,18 @@ def check_office_input(path: Path) -> None:
         with open(path, "rb") as f:
             head = f.read(1024)
     except OSError as e:
-        raise ToolError(f"lecture impossible : {e}") from None
+        raise ToolError(tr("lecture impossible : {e}", e=e)) from None
     if not head:
-        raise ToolError("le fichier est vide.")
+        raise ToolError(tr("le fichier est vide."))
     ext = path.suffix.lower().lstrip(".")
     if ext == "pdf" and b"%PDF-" not in head:
-        raise ToolError("ce fichier n'est pas un PDF valide (contenu abîmé ou autre format).")
+        raise ToolError(tr("ce fichier n'est pas un PDF valide (contenu abîmé ou autre format)."))
     # Un document protégé par mot de passe ou une étiquette de confidentialité est un conteneur OLE (CFB), pas un
     # zip ; un export HTML ou CSV nommé .xlsx est du texte : les deux s'ouvrent dans Office. Seul un contenu binaire
     # qui n'est ni l'un ni l'autre est refusé.
     if (ext in ZIP_FORMATS and not head.startswith((b"PK\x03\x04", b"\xd0\xcf\x11\xe0"))
             and _looks_binary(head)):
-        raise ToolError(f"ce fichier n'est pas un document .{ext} valide (contenu abîmé ou autre format renommé).")
+        raise ToolError(tr("ce fichier n'est pas un document .{ext} valide (contenu abîmé ou autre format renommé).", ext=ext))
 
 
 def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | None = None,
@@ -79,7 +80,7 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
         except ToolError as e:
             if "mot de passe" in str(e) or not find_exe("soffice"):
                 raise
-            job.log(f"{path.name} : {e} Nouvel essai avec LibreOffice…")
+            job.log(tr("{name} : {e} Nouvel essai avec LibreOffice…", name=path.name, e=e))
     exe = require_exe("soffice", LIBREOFFICE_HINT)
     with tempfile.TemporaryDirectory(prefix="otb-lo-") as profile, tempfile.TemporaryDirectory(prefix="otb-out-") as tmp:
         harden_profile(Path(profile))
@@ -90,7 +91,7 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
         job.exec_cmd([*args, str(path)])
         produced = list(Path(tmp).iterdir())
         if not produced:
-            raise ToolError("LibreOffice n'a produit aucun fichier (format non pris en charge ?).")
+            raise ToolError(tr("LibreOffice n'a produit aucun fichier (format non pris en charge ?)."))
         src = produced[0]
         dest = out_path(out, path, src.suffix)
         dest.write_bytes(src.read_bytes())
@@ -132,8 +133,7 @@ class OfficeToPdf(BatchTool):
         from .office_natif import NATIVE_PDF, native_pdf
 
         if not find_exe("soffice") and path.suffix.lower() in NATIVE_PDF:
-            job.log(f"{path.name} : conversion intégrée (mise en page simplifiée ; LibreOffice, installable depuis "
-                    "Aide › Composants, donne un rendu plus fidèle).")
+            job.log(tr("{name} : conversion intégrée (mise en page simplifiée ; LibreOffice, installable depuis Aide › Composants, donne un rendu plus fidèle).", name=path.name))
             return native_pdf(job, path, out_path(out, path, ".pdf"))
         return soffice_convert(job, path, "pdf", out)
 
@@ -159,8 +159,7 @@ class ConvertDocuments(BatchTool):
     def process(self, job, path, o, out):
         src, dst = doc_family(path.suffix), DOC_FAMILY_OUT.get(o["fmt"])
         if src and dst and src != dst:
-            raise ToolError(f"un {FAMILY_LABEL[src]} ne peut pas devenir un {FAMILY_LABEL[dst]} : choisissez "
-                            f"{', '.join(k.upper() for k, v in DOC_FAMILY_OUT.items() if v == src)}.")
+            raise ToolError(tr("un {FAMILY_LABEL} ne peut pas devenir un {FAMILY_LABEL2} : choisissez {join}.", FAMILY_LABEL=FAMILY_LABEL[src], FAMILY_LABEL2=FAMILY_LABEL[dst], join=', '.join(k.upper() for k, v in DOC_FAMILY_OUT.items() if v == src)))
         if path.suffix.lower() == ".md":  # LibreOffice ne lit pas le Markdown : on passe par une page HTML
             with tempfile.TemporaryDirectory(prefix="otb-md-") as tmp:
                 html = Path(tmp) / f"{path.stem}.html"
@@ -203,7 +202,7 @@ class PdfToWord(BatchTool):
         if o["fmt"] == "docx" and not find_exe("soffice"):
             from .office_natif import pdf_to_docx
 
-            job.log(f"{path.name} : conversion intégrée (texte et images, mise en page simplifiée).")
+            job.log(tr("{name} : conversion intégrée (texte et images, mise en page simplifiée).", name=path.name))
             return pdf_to_docx(job, path, out_path(out, path, ".docx"))
         target = "docx:MS Word 2007 XML" if o["fmt"] == "docx" else "odt"
         return soffice_convert(job, path, target, out, infilter="writer_pdf_import")

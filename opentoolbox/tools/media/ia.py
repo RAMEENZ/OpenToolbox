@@ -17,6 +17,7 @@ from ...core import (
 )
 from .. import register
 from .essentiels import MEDIA_EXT, VIDEO_EXT, audio_args, duration, ffmpeg, probe, run_ff, streams
+from ...i18n import tr
 
 CAT = "Vidéo et audio"
 
@@ -37,10 +38,10 @@ def decode_stereo(job, path: Path) -> np.ndarray:
                            stdin=subprocess.DEVNULL, **_popen_kwargs())
         if p.returncode != 0:
             err.seek(0)
-            raise ToolError(f"audio illisible : {err.read().decode('utf-8', 'replace').strip()[-300:]}")
+            raise ToolError(tr("audio illisible : {strip}", strip=err.read().decode('utf-8', 'replace').strip()[-300:]))
     a = np.frombuffer(p.stdout, dtype=np.float32)
     if a.size < RATE:
-        raise ToolError("audio trop court ou vide.")
+        raise ToolError(tr("audio trop court ou vide."))
     return a[: a.size // 2 * 2].reshape(-1, 2).T.copy()
 
 
@@ -133,13 +134,13 @@ class SeparateVoice(BatchTool):
     def process(self, job, path, o, out):
         mix = decode_stereo(job, path)
         mins = mix.shape[1] / RATE / 60
-        job.log(f"{path.name} : {mins:.1f} min à analyser…")
+        job.log(tr("{name} : {mins:.1f} min à analyser…", name=path.name, mins=mins))
         voc = separate_vocals(job, mix)
         res = []
         if o["what"] in ("both", "vocals"):
-            res.append(encode_audio(job, voc, out_path(out, path, "." + o["fmt"], " (voix)"), o["fmt"]))
+            res.append(encode_audio(job, voc, out_path(out, path, "." + o["fmt"], tr(" (voix)")), o["fmt"]))
         if o["what"] in ("both", "music"):
-            res.append(encode_audio(job, mix - voc, out_path(out, path, "." + o["fmt"], " (musique)"), o["fmt"]))
+            res.append(encode_audio(job, mix - voc, out_path(out, path, "." + o["fmt"], tr(" (musique)")), o["fmt"]))
         return res
 
 
@@ -184,22 +185,22 @@ class AutoSubtitles(BatchTool):
         from .essentiels import Subtitles
 
         total = duration(probe(path))
-        job.log(f"{path.name} : transcription de {total / 60:.1f} min…")
+        job.log(tr("{name} : transcription de {total:.1f} min…", name=path.name, total=total / 60))
         job.segment(0, 3)
         segs = transcribe(job, path, f"whisper-{o['model']}", o["lang"], "transcribe", 6.0, total)
         if not segs:
-            raise ToolError("aucune parole détectée.")
+            raise ToolError(tr("aucune parole détectée."))
         dst = o["to"] if o["to"] and o["to"] != o["lang"] else ""
         if dst:  # phrases entières traduites, puis découpées en sous-titres (le contexte est gardé)
             job.segment(1, 3)
-            job.log("Traduction…")
+            job.log(tr("Traduction…"))
             texts = translate_sentences(job, [t for _, _, t in segs], o["lang"], dst)
             segs = [(a, b, t) for (a, b, _), t in zip(segs, texts, strict=True)]
         items = cues(segs)
         srt = out_path(out, path, f".{dst or o['lang']}.srt")
         srt.write_text("\n".join(f"{i}\n{_ts(a, ',')} --> {_ts(b, ',')}\n{t}\n" for i, (a, b, t) in
                                  enumerate(items, 1)), encoding="utf-8")
-        job.log(f"{len(items)} sous-titre(s).")
+        job.log(tr("{len_items} sous-titre(s).", len_items=len(items)))
         if o["mode"] == "none":
             return srt
         job.segment(2, 3)
@@ -268,10 +269,10 @@ class SceneChapters(BatchTool):
         info = probe(path)
         total = duration(info)
         if total <= 0:
-            raise ToolError("durée de la vidéo inconnue.")
+            raise ToolError(tr("durée de la vidéo inconnue."))
         cuts = scene_times(job, path, o["sens"], total)
         starts = chapter_starts(cuts, total, o["min"], o["max"])
-        job.log(f"{path.name} : {len(cuts)} changement(s) de plan → {len(starts)} chapitre(s).")
+        job.log(tr("{name} : {len_cuts} changement(s) de plan → {len_starts} chapitre(s).", name=path.name, len_cuts=len(cuts), len_starts=len(starts)))
         txt = out_path(out, path, ".chapitres.txt")
         txt.write_text("\n".join(f"{yt_time(t)} Chapitre {i}" for i, t in enumerate(starts, 1)) + "\n",
                        encoding="utf-8")
@@ -283,7 +284,7 @@ class SceneChapters(BatchTool):
                 meta += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={int(t * 1000)}", f"END={int(end * 1000)}",
                          f"title=Chapitre {i + 1}"]
             ext = path.suffix.lower() if path.suffix.lower() in (".mp4", ".mkv", ".mov", ".m4v") else ".mkv"
-            dest = out_path(out, path, ext, " (chapitres)")
+            dest = out_path(out, path, ext, tr(" (chapitres)"))
             with tempfile.TemporaryDirectory(prefix="otb-chap-") as tmp:
                 mf = Path(tmp) / "chapitres.txt"
                 mf.write_text("\n".join(meta) + "\n", encoding="utf-8")
@@ -305,7 +306,7 @@ def loudness(job, path: Path, target: float, tp: float = -1.5, lra: float = 11) 
                        capture_output=True, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
     m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", p.stderr)
     if p.returncode != 0 or not m:
-        raise ToolError("mesure du volume impossible : " + p.stderr.strip()[-300:])
+        raise ToolError(tr("mesure du volume impossible : ") + p.stderr.strip()[-300:])
     return json.loads(m.group(0))
 
 
@@ -334,14 +335,14 @@ class Podcast(BatchTool):
 
     def validate(self, o):
         if o["cover"] and not Path(o["cover"]).is_file():
-            return "Pochette introuvable."
+            return tr("Pochette introuvable.")
         return None
 
     def process(self, job, path, o, out):
         total = duration(probe(path))
         job.segment(0, 2)
         m = loudness(job, path, o["target"])
-        job.log(f"{path.name} : volume mesuré {m['input_i']} LUFS → {o['target']:g} LUFS.")
+        job.log(tr("{name} : volume mesuré {input_i} LUFS → {target:g} LUFS.", name=path.name, input_i=m['input_i'], target=o['target']))
         af = (f"highpass=f=60,loudnorm=I={o['target']}:TP=-1.5:LRA=11:measured_I={m['input_i']}:"
               f"measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
               f"offset={m['target_offset']}:linear=true")
@@ -390,10 +391,10 @@ class CompressToSize(BatchTool):
         info = probe(path)
         total = duration(info)
         if total <= 0:
-            raise ToolError("durée de la vidéo inconnue.")
+            raise ToolError(tr("durée de la vidéo inconnue."))
         mb = o["custom"] if o["size"] == 0 else o["size"]
         if path.stat().st_size <= mb * 1_000_000:
-            job.log(f"{path.name} : déjà sous {mb:g} Mo, copie telle quelle.")
+            job.log(tr("{name} : déjà sous {mb:g} Mo, copie telle quelle.", name=path.name, mb=mb))
             dest = out_path(out, path)
             shutil.copy2(path, dest)
             return dest
@@ -402,16 +403,15 @@ class CompressToSize(BatchTool):
         akbps = 0 if not has_audio else (128 if budget > 2000 else 96 if budget > 600 else 64 if budget > 250 else 32)
         vkbps = int(budget - akbps)
         if vkbps < 60:
-            raise ToolError(f"{mb:g} Mo est trop petit pour {total / 60:.0f} min de vidéo (il faudrait au moins "
-                            f"{total * (60 + akbps) / 8 / 0.96 / 1000:.0f} Mo). Coupez la vidéo d'abord.")
+            raise ToolError(tr("{mb:g} Mo est trop petit pour {total:.0f} min de vidéo (il faudrait au moins {total2:.0f} Mo). Coupez la vidéo d'abord.", mb=mb, total=total / 60, total2=total * (60 + akbps) / 8 / 0.96 / 1000))
         v = streams(info, "video")
         h = int(v[0].get("height") or 1080) if v else 1080
         cap = 1080 if vkbps > 2500 else 720 if vkbps > 1200 else 480 if vkbps > 500 else 360
         vf = ["-vf", f"scale=-2:{cap}"] if h > cap else []
         dest = out_path(out, path, ".mp4", f" ({mb:g} Mo)")
         enc = ["-c:v", "libx264", "-preset", "medium", "-b:v", f"{vkbps}k", "-pix_fmt", "yuv420p"]
-        job.log(f"{path.name} : vidéo {vkbps} kb/s" + (f", son {akbps} kb/s" if akbps else ", sans son")
-                + (f", réduite à {cap}p" if vf else "") + ".")
+        job.log(tr("{name} : vidéo {vkbps} kb/s", name=path.name, vkbps=vkbps) + (tr(", son {akbps} kb/s", akbps=akbps) if akbps else tr(", sans son"))
+                + (tr(", réduite à {cap}p", cap=cap) if vf else "") + ".")
         with tempfile.TemporaryDirectory(prefix="otb-2pass-") as tmp:
             log = str(Path(tmp) / "passe")
             job.segment(0, 2)
@@ -422,7 +422,6 @@ class CompressToSize(BatchTool):
             run_ff(job, ["-i", path.resolve(), "-map", "0:v:0", *vf, *enc, "-pass", "2", "-passlogfile", log, *aud,
                          "-movflags", "+faststart", dest.resolve()], total, cwd=tmp)
         got = dest.stat().st_size / 1_000_000
-        job.log(f"→ {got:.1f} Mo" + ("" if got <= mb else f" (⚠ au-dessus de {mb:g} Mo : réessayez avec une taille "
-                                                          "un peu plus petite)"))
+        job.log(tr("→ {got:.1f} Mo", got=got) + ("" if got <= mb else tr(" (⚠ au-dessus de {mb:g} Mo : réessayez avec une taille un peu plus petite)", mb=mb)))
         return dest
 

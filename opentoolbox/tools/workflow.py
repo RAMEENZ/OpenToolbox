@@ -16,6 +16,7 @@ from ..core import (
     BatchTool, FileList, Job, OptionsForm, RunPanel, Tool, ToolError, error, header, make_output_dir, panel, run_batch,
 )
 from . import REGISTRY, icon_for, register
+from ..i18n import tr
 
 CAT = "Fichiers"
 PREF_KEY = "workflow/chains"
@@ -79,30 +80,29 @@ def run_chain(job: Job, steps: list[tuple[BatchTool, dict]], paths: list[Path], 
             skipped = len(current) - len(files)
             if not files:
                 exts = ", ".join(sorted({p.suffix.lower() or "(sans extension)" for p in current}))
-                raise ToolError(f"étape {k} « {tool.name} » : aucun fichier compatible (les fichiers à ce stade sont : "
-                                f"{exts}). Changez l'ordre des étapes ou ajoutez une conversion.")
+                raise ToolError(tr("étape {k} « {name} » : aucun fichier compatible (les fichiers à ce stade sont : {exts}). Changez l'ordre des étapes ou ajoutez une conversion.", k=k, name=tool.name, exts=exts))
             if skipped:
-                job.log(f"Étape {k} : {skipped} fichier(s) non compatibles ignorés.")
+                job.log(tr("Étape {k} : {skipped} fichier(s) non compatibles ignorés.", k=k, skipped=skipped))
             if len(files) < tool.min_files:
-                raise ToolError(f"étape {k} « {tool.name} » : il faut au moins {tool.min_files} fichiers.")
+                raise ToolError(tr("étape {k} « {name} » : il faut au moins {min_files} fichiers.", k=k, name=tool.name, min_files=tool.min_files))
             msg = tool.validate(opts)
             if msg:
-                raise ToolError(f"étape {k} « {tool.name} » : {msg}")
+                raise ToolError(tr("étape {k} « {name} » : {msg}", k=k, name=tool.name, msg=msg))
             out = final_out if last else Path(tmp) / f"etape{k}"
             out.mkdir(parents=True, exist_ok=True)
-            job.log(f"— Étape {k}/{len(steps)} : {tool.name} ({len(files)} fichier(s))")
+            job.log(tr("— Étape {k}/{len_steps} : {name} ({len_files} fichier(s))", k=k, len_steps=len(steps), name=tool.name, len_files=len(files)))
             install = [c for c in map(get_component, tool.needs_install(files, opts)) if not c.installed()]
             refused = [c for c in install if c.key not in approved]
             if refused:
-                raise ToolError(f"étape {k} « {tool.name} » : il faut d'abord installer "
-                                + ", ".join(f"{c.name} ({c.size})" for c in refused) + " (Aide › Composants).")
+                raise ToolError(tr("étape {k} « {name} » : il faut d'abord installer ", k=k, name=tool.name)
+                                + ", ".join(f"{c.name} ({c.size})" for c in refused) + tr(" (Aide › Composants)."))
             results = run_batch(job, tool, files, opts, out, install=install)
             # un outil peut produire un dossier (ex. découpe) : on en prend les fichiers
             expanded: list[Path] = []
             for r in results:
                 expanded += sorted(x for x in r.rglob("*") if x.is_file()) if r.is_dir() else [r]
             if not expanded:
-                raise ToolError(f"étape {k} « {tool.name} » n'a produit aucun fichier.")
+                raise ToolError(tr("étape {k} « {name} » n'a produit aucun fichier.", k=k, name=tool.name))
             current = expanded
     return current
 
@@ -138,12 +138,12 @@ class WorkflowPage(QWidget):
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
         top = QHBoxLayout()
-        top.addWidget(QLabel("Chaîne :"))
+        top.addWidget(QLabel(tr("Chaîne :")))
         self.chain_combo = QComboBox()
         self.chain_combo.setMinimumWidth(260)
         self.chain_combo.activated.connect(self.load_selected)
         top.addWidget(self.chain_combo)
-        for label, fn in (("💾 Enregistrer", self.save_chain), ("Supprimer", self.delete_chain)):
+        for label, fn in ((tr("💾 Enregistrer"), self.save_chain), (tr("Supprimer"), self.delete_chain)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             top.addWidget(b)
@@ -151,14 +151,14 @@ class WorkflowPage(QWidget):
         lay.addLayout(top)
 
         body = QHBoxLayout()
-        self.files = FileList((), False, "Déposez les fichiers à traiter")
+        self.files = FileList((), False, tr("Déposez les fichiers à traiter"))
         body.addWidget(self.files, 3)
-        steps_box, sl = panel("Étapes")
+        steps_box, sl = panel(tr("Étapes"))
         add_row = QHBoxLayout()
         self.picker = QComboBox()
         for t in sorted(chain_tools(), key=lambda t: (t.category, t.name)):
             self.picker.addItem(f"{icon_for(t)}  {t.name}   — {t.category}", t.id)
-        add = QPushButton("＋ Ajouter")
+        add = QPushButton(tr("＋ Ajouter"))
         add.clicked.connect(self.add_step)
         add_row.addWidget(self.picker, 1)
         add_row.addWidget(add)
@@ -168,7 +168,7 @@ class WorkflowPage(QWidget):
         self.steps.currentItemChanged.connect(self.show_options)
         sl.addWidget(self.steps, 1)
         mv = QHBoxLayout()
-        for label, fn in (("↑", lambda: self.move(-1)), ("↓", lambda: self.move(1)), ("Retirer", self.remove_step)):
+        for label, fn in (("↑", lambda: self.move(-1)), ("↓", lambda: self.move(1)), (tr("Retirer"), self.remove_step)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             mv.addWidget(b)
@@ -176,18 +176,18 @@ class WorkflowPage(QWidget):
         sl.addLayout(mv)
         steps_box.setMinimumWidth(300)
         body.addWidget(steps_box, 2)
-        self.opt_box, self.opt_lay = panel("Réglages de l'étape")
+        self.opt_box, self.opt_lay = panel(tr("Réglages de l'étape"))
         self.opt_box.setMinimumWidth(300)
         self.opt_box.setMaximumWidth(420)
         self.form: OptionsForm | None = None
-        self.opt_hint = QLabel("Sélectionnez une étape pour régler ses options.")
+        self.opt_hint = QLabel(tr("Sélectionnez une étape pour régler ses options."))
         self.opt_hint.setObjectName("Muted")
         self.opt_hint.setWordWrap(True)
         self.opt_lay.addWidget(self.opt_hint)
         self.opt_lay.addStretch()
         body.addWidget(self.opt_box, 2)
         lay.addLayout(body, 3)
-        self.panel = RunPanel("Lancer la chaîne", show_log=True)
+        self.panel = RunPanel(tr("Lancer la chaîne"), show_log=True)
         self.panel.run_btn.clicked.connect(self.run)
         lay.addWidget(self.panel, 2)
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.run)
@@ -233,10 +233,10 @@ class WorkflowPage(QWidget):
             self.form.deleteLater()
             self.form = None
         if not isinstance(cur, StepItem):
-            self.opt_hint.setText("Sélectionnez une étape pour régler ses options.")
+            self.opt_hint.setText(tr("Sélectionnez une étape pour régler ses options."))
             return
         if not cur.tool.options:
-            self.opt_hint.setText(f"« {cur.tool.name} » n'a pas de réglage.")
+            self.opt_hint.setText(tr("« {name} » n'a pas de réglage.", name=cur.tool.name))
             return
         self.opt_hint.setText(cur.tool.description)
         form = OptionsForm(cur.tool.options)
@@ -260,7 +260,7 @@ class WorkflowPage(QWidget):
     # chaînes enregistrées
     def refresh_chains(self, select: str | None = None):
         self.chain_combo.clear()
-        self.chain_combo.addItem("(nouvelle chaîne)", None)
+        self.chain_combo.addItem(tr("(nouvelle chaîne)"), None)
         examples = {
             "Photos pour le web": [("img-resize", {"mode": "long", "size": 1600}), ("img-metadata", {}),
                                    ("img-compress", {})],
@@ -297,10 +297,10 @@ class WorkflowPage(QWidget):
     def save_chain(self):
         steps = self.current_steps()
         if not steps:
-            error(self, "Ajoutez au moins une étape.")
+            error(self, tr("Ajoutez au moins une étape."))
             return
         cur = self.chain_combo.currentData() or ""
-        name, ok = QInputDialog.getText(self, self.tool.name, "Nom de la chaîne :", text=cur)
+        name, ok = QInputDialog.getText(self, self.tool.name, tr("Nom de la chaîne :"), text=cur)
         if not ok or not name.strip():
             return
         chains = load_chains()
@@ -315,7 +315,7 @@ class WorkflowPage(QWidget):
         name = self.chain_combo.currentData()
         if not name:
             return
-        if QMessageBox.question(self, self.tool.name, f"Supprimer la chaîne « {name} » ?") != \
+        if QMessageBox.question(self, self.tool.name, tr("Supprimer la chaîne « {name} » ?", name=name)) != \
                 QMessageBox.StandardButton.Yes:
             return
         chains = load_chains()
@@ -331,23 +331,23 @@ class WorkflowPage(QWidget):
         paths = self.files.paths()
         steps = self.current_steps()
         if not paths:
-            error(self, "Ajoutez des fichiers.")
+            error(self, tr("Ajoutez des fichiers."))
             return
         if not steps:
-            error(self, "Ajoutez au moins une étape.")
+            error(self, tr("Ajoutez au moins une étape."))
             return
         first = steps[0][0]
         if not any(accepts(first, p) for p in paths):
-            error(self, f"La première étape (« {first.name} ») n'accepte aucun des fichiers ajoutés.")
+            error(self, tr("La première étape (« {name} ») n'accepte aucun des fichiers ajoutés.", name=first.name))
             return
         missing = missing_components(steps, paths)
         if missing and QMessageBox.question(
-                self, self.tool.name, "Cette chaîne a besoin de :\n" + "\n".join(f"• {c.name} ({c.size})" for c in missing)
-                + "\n\nLe télécharger et l'installer maintenant ? C'est fait une seule fois, dans votre dossier "
-                "utilisateur.") != QMessageBox.StandardButton.Yes:
+                self, self.tool.name, tr("Cette chaîne a besoin de :\n") + "\n".join(f"• {c.name} ({c.size})" for c in missing)
+                + tr("\n\nLe télécharger et l'installer maintenant ? C'est fait une seule fois, dans votre dossier "
+                "utilisateur.")) != QMessageBox.StandardButton.Yes:
             return
         approved = frozenset(c.key for c in missing)
-        label = self.chain_combo.currentData() or "Chaîne d'actions"
-        out = make_output_dir(label if label.startswith("Chaîne") else f"Chaîne - {label}")
-        self.panel.log(f"Dossier de résultats : {out}")
+        label = self.chain_combo.currentData() or tr("Chaîne d'actions")
+        out = make_output_dir(label if label.startswith("Chaîne") else tr("Chaîne - {label}", label=label))
+        self.panel.log(tr("Dossier de résultats : {out}", out=out))
         self.panel.start(lambda job: run_chain(job, steps, paths, out, approved), out)

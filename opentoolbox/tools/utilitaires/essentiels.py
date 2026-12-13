@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from ...core import IS_MAC, IS_WINDOWS, Job, RunPanel, Tool, ToolError, _popen_kwargs, header, mono_font, panel
 from .. import register
+from ...i18n import N_, tr
 
 CAT = "Utilitaires"
 
@@ -24,36 +25,36 @@ CAT = "Utilitaires"
 # facteur vers l'unité de base de chaque catégorie
 
 UNITS: dict[str, list[tuple[str, str, float]]] = {
-    "Longueur": [("mm", "millimètre", 1e-3), ("cm", "centimètre", 1e-2), ("m", "mètre", 1), ("km", "kilomètre", 1e3),
-                 ("in", "pouce", 0.0254), ("ft", "pied", 0.3048), ("yd", "yard", 0.9144), ("mi", "mile", 1609.344),
-                 ("nmi", "mille marin", 1852), ("µm", "micromètre", 1e-6)],
-    "Masse": [("mg", "milligramme", 1e-6), ("g", "gramme", 1e-3), ("kg", "kilogramme", 1), ("t", "tonne", 1000),
-              ("oz", "once", 0.028349523125), ("lb", "livre (lb)", 0.45359237), ("st", "stone", 6.35029318)],
-    "Température": [("°C", "degré Celsius", 0), ("°F", "degré Fahrenheit", 0), ("K", "kelvin", 0)],
-    "Surface": [("mm²", "millimètre carré", 1e-6), ("cm²", "centimètre carré", 1e-4), ("m²", "mètre carré", 1),
-                ("a", "are", 100), ("ha", "hectare", 1e4), ("km²", "kilomètre carré", 1e6),
-                ("ft²", "pied carré", 0.09290304), ("ac", "acre", 4046.8564224)],
-    "Volume": [("ml", "millilitre", 1e-3), ("cl", "centilitre", 1e-2), ("l", "litre", 1), ("m³", "mètre cube", 1000),
-               ("cuillère à café", "cuillère à café", 0.005), ("cuillère à soupe", "cuillère à soupe", 0.015),
-               ("tasse", "tasse (US)", 0.2365882365), ("fl oz", "once liquide (US)", 0.0295735295625),
-               ("gal", "gallon (US)", 3.785411784), ("gal UK", "gallon (UK)", 4.54609)],
-    "Vitesse": [("m/s", "mètre par seconde", 1), ("km/h", "kilomètre par heure", 1 / 3.6),
-                ("mph", "mile par heure", 0.44704), ("nœud", "nœud", 1852 / 3600)],
-    "Temps": [("ms", "milliseconde", 1e-3), ("s", "seconde", 1), ("min", "minute", 60), ("h", "heure", 3600),
-              ("j", "jour", 86400), ("sem", "semaine", 604800), ("an", "année (365,25 j)", 31557600)],
-    "Données": [("o", "octet", 1), ("bit", "bit", 1 / 8), ("Ko", "kilooctet (1000)", 1e3), ("Mo", "mégaoctet (10⁶)", 1e6),
-                ("Go", "gigaoctet (10⁹)", 1e9), ("To", "téraoctet (10¹²)", 1e12), ("Kio", "kibioctet (1024)", 1024),
-                ("Mio", "mébioctet (1024²)", 1024 ** 2), ("Gio", "gibioctet (1024³)", 1024 ** 3),
-                ("Tio", "tébioctet (1024⁴)", 1024 ** 4)],
-    "Débit": [("kb/s", "kilobit par seconde", 1e3), ("Mb/s", "mégabit par seconde", 1e6),
-              ("Gb/s", "gigabit par seconde", 1e9), ("Ko/s", "kilooctet par seconde", 8e3),
-              ("Mo/s", "mégaoctet par seconde", 8e6)],
-    "Énergie": [("J", "joule", 1), ("kJ", "kilojoule", 1e3), ("cal", "calorie", 4.184), ("kcal", "kilocalorie", 4184),
-                ("Wh", "wattheure", 3600), ("kWh", "kilowattheure", 3.6e6)],
-    "Pression": [("Pa", "pascal", 1), ("hPa", "hectopascal", 100), ("kPa", "kilopascal", 1000), ("bar", "bar", 1e5),
-                 ("atm", "atmosphère", 101325), ("psi", "psi", 6894.757293168), ("mmHg", "millimètre de mercure", 133.322387415)],
-    "Angle": [("°", "degré", 1), ("rad", "radian", 57.29577951308232), ("grad", "grade", 0.9), ("tr", "tour", 360)],
-    "Consommation": [("l/100 km", "litres aux 100 km", 0), ("km/l", "kilomètres par litre", 0), ("mpg", "miles par gallon (US)", 0)],
+    N_("Longueur"): [("mm", N_("millimètre"), 1e-3), ("cm", N_("centimètre"), 1e-2), ("m", N_("mètre"), 1), ("km", N_("kilomètre"), 1e3),
+                 ("in", N_("pouce"), 0.0254), ("ft", N_("pied"), 0.3048), ("yd", N_("yard"), 0.9144), ("mi", N_("mile"), 1609.344),
+                 ("nmi", N_("mille marin"), 1852), ("µm", N_("micromètre"), 1e-6)],
+    N_("Masse"): [("mg", N_("milligramme"), 1e-6), ("g", N_("gramme"), 1e-3), ("kg", N_("kilogramme"), 1), ("t", N_("tonne"), 1000),
+              ("oz", N_("once"), 0.028349523125), ("lb", N_("livre (lb)"), 0.45359237), ("st", N_("stone"), 6.35029318)],
+    N_("Température"): [("°C", N_("degré Celsius"), 0), ("°F", N_("degré Fahrenheit"), 0), ("K", N_("kelvin"), 0)],
+    N_("Surface"): [("mm²", N_("millimètre carré"), 1e-6), ("cm²", N_("centimètre carré"), 1e-4), ("m²", N_("mètre carré"), 1),
+                ("a", N_("are"), 100), ("ha", N_("hectare"), 1e4), ("km²", N_("kilomètre carré"), 1e6),
+                ("ft²", N_("pied carré"), 0.09290304), ("ac", N_("acre"), 4046.8564224)],
+    N_("Volume"): [("ml", N_("millilitre"), 1e-3), ("cl", N_("centilitre"), 1e-2), ("l", N_("litre"), 1), ("m³", N_("mètre cube"), 1000),
+               (N_("cuillère à café"), N_("cuillère à café"), 0.005), (N_("cuillère à soupe"), N_("cuillère à soupe"), 0.015),
+               (N_("tasse"), N_("tasse (US)"), 0.2365882365), ("fl oz", N_("once liquide (US)"), 0.0295735295625),
+               ("gal", N_("gallon (US)"), 3.785411784), ("gal UK", N_("gallon (UK)"), 4.54609)],
+    N_("Vitesse"): [("m/s", N_("mètre par seconde"), 1), ("km/h", N_("kilomètre par heure"), 1 / 3.6),
+                ("mph", N_("mile par heure"), 0.44704), (N_("nœud"), N_("nœud"), 1852 / 3600)],
+    N_("Temps"): [("ms", N_("milliseconde"), 1e-3), ("s", N_("seconde"), 1), ("min", N_("minute"), 60), ("h", N_("heure"), 3600),
+              (N_("j"), N_("jour"), 86400), (N_("sem"), N_("semaine"), 604800), (N_("an"), N_("année (365,25 j)"), 31557600)],
+    N_("Données"): [(N_("o"), N_("octet"), 1), ("bit", N_("bit"), 1 / 8), (N_("Ko"), N_("kilooctet (1000)"), 1e3), (N_("Mo"), N_("mégaoctet (10⁶)"), 1e6),
+                (N_("Go"), N_("gigaoctet (10⁹)"), 1e9), (N_("To"), N_("téraoctet (10¹²)"), 1e12), (N_("Kio"), N_("kibioctet (1024)"), 1024),
+                (N_("Mio"), N_("mébioctet (1024²)"), 1024 ** 2), (N_("Gio"), N_("gibioctet (1024³)"), 1024 ** 3),
+                (N_("Tio"), N_("tébioctet (1024⁴)"), 1024 ** 4)],
+    N_("Débit"): [("kb/s", N_("kilobit par seconde"), 1e3), ("Mb/s", N_("mégabit par seconde"), 1e6),
+              ("Gb/s", N_("gigabit par seconde"), 1e9), (N_("Ko/s"), N_("kilooctet par seconde"), 8e3),
+              (N_("Mo/s"), N_("mégaoctet par seconde"), 8e6)],
+    N_("Énergie"): [("J", N_("joule"), 1), ("kJ", N_("kilojoule"), 1e3), ("cal", N_("calorie"), 4.184), ("kcal", N_("kilocalorie"), 4184),
+                ("Wh", N_("wattheure"), 3600), ("kWh", N_("kilowattheure"), 3.6e6)],
+    N_("Pression"): [("Pa", N_("pascal"), 1), ("hPa", N_("hectopascal"), 100), ("kPa", N_("kilopascal"), 1000), ("bar", N_("bar"), 1e5),
+                 ("atm", N_("atmosphère"), 101325), ("psi", N_("psi"), 6894.757293168), ("mmHg", N_("millimètre de mercure"), 133.322387415)],
+    N_("Angle"): [("°", N_("degré"), 1), ("rad", N_("radian"), 57.29577951308232), ("grad", N_("grade"), 0.9), (N_("tr"), N_("tour"), 360)],
+    N_("Consommation"): [("l/100 km", N_("litres aux 100 km"), 0), ("km/l", N_("kilomètres par litre"), 0), ("mpg", N_("miles par gallon (US)"), 0)],
 }
 
 
@@ -111,61 +112,62 @@ class UnitPage(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Conversion")
+        box, bl = panel(tr("Conversion"))
         row = QHBoxLayout()
         self.cat = QComboBox()
-        self.cat.addItems(list(UNITS))
+        for c in UNITS:
+            self.cat.addItem(tr(c), c)
         self.value = QLineEdit("1")
         self.value.setMinimumWidth(160)
         self.unit = QComboBox()
-        row.addWidget(QLabel("Catégorie"))
+        row.addWidget(QLabel(tr("Catégorie")))
         row.addWidget(self.cat)
         row.addSpacing(16)
-        row.addWidget(QLabel("Valeur"))
+        row.addWidget(QLabel(tr("Valeur")))
         row.addWidget(self.value)
         row.addWidget(self.unit, 1)
         bl.addLayout(row)
         lay.addWidget(box)
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Résultat", "Unité", ""])
+        self.table.setHorizontalHeaderLabels([tr("Résultat"), tr("Unité"), ""])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setToolTip("Double-cliquez sur une ligne pour copier la valeur")
+        self.table.setToolTip(tr("Double-cliquez sur une ligne pour copier la valeur"))
         self.table.cellDoubleClicked.connect(self.copy_row)
         lay.addWidget(self.table, 1)
         self.status = QLabel()
         self.status.setObjectName("Muted")
         lay.addWidget(self.status)
-        self.cat.currentTextChanged.connect(self.load_units)
+        self.cat.currentIndexChanged.connect(lambda: self.load_units(self.cat.currentData()))
         self.unit.currentIndexChanged.connect(self.update)
         self.value.textChanged.connect(self.update)
-        self.load_units(self.cat.currentText())
+        self.load_units(self.cat.currentData())
 
     def load_units(self, cat):
         self.unit.blockSignals(True)
         self.unit.clear()
         for u, name, _ in UNITS[cat]:
-            self.unit.addItem(f"{u} — {name}", u)
+            self.unit.addItem(f"{tr(u)} — {tr(name)}", u)
         self.unit.blockSignals(False)
         self.update()
 
     def update(self):
-        cat = self.cat.currentText()
+        cat = self.cat.currentData()
         unit = self.unit.currentData()
         raw = self.value.text().strip().replace(" ", "").replace(",", ".")
         self.table.setRowCount(0)
         try:
             v = float(raw)
         except ValueError:
-            self.status.setText("Saisissez un nombre." if raw else "")
+            self.status.setText(tr("Saisissez un nombre.") if raw else "")
             return
         try:
             base = to_base(cat, unit, v)
         except ZeroDivisionError:
-            self.status.setText("Valeur impossible (division par zéro).")
+            self.status.setText(tr("Valeur impossible (division par zéro)."))
             return
-        self.status.setText("Double-cliquez sur une ligne pour copier la valeur.")
+        self.status.setText(tr("Double-cliquez sur une ligne pour copier la valeur."))
         for u, name, _ in UNITS[cat]:
             try:
                 res = fmt_num(from_base(cat, u, base))
@@ -179,20 +181,20 @@ class UnitPage(QWidget):
             f.setBold(u == unit)
             it.setFont(f)
             self.table.setItem(r, 0, it)
-            self.table.setItem(r, 1, QTableWidgetItem(u))
-            self.table.setItem(r, 2, QTableWidgetItem(name))
+            self.table.setItem(r, 1, QTableWidgetItem(tr(u)))
+            self.table.setItem(r, 2, QTableWidgetItem(tr(name)))
         self.table.resizeColumnsToContents()
 
     def copy_row(self, r, _c):
         QGuiApplication.clipboard().setText(self.table.item(r, 0).text().replace(" ", ""))
-        self.status.setText(f"Copié : {self.table.item(r, 0).text()} {self.table.item(r, 1).text()}")
+        self.status.setText(tr("Copié : {text} {text2}", text=self.table.item(r, 0).text(), text2=self.table.item(r, 1).text()))
 
 
 # --------------------------------------------------------------------------- dates
 
-JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
-MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
-        "décembre"]
+JOURS = [N_("lundi"), N_("mardi"), N_("mercredi"), N_("jeudi"), N_("vendredi"), N_("samedi"), N_("dimanche")]
+MOIS = [N_("janvier"), N_("février"), N_("mars"), N_("avril"), N_("mai"), N_("juin"), N_("juillet"), N_("août"), N_("septembre"), N_("octobre"), N_("novembre"),
+        N_("décembre")]
 
 
 def easter(y: int) -> dt.date:
@@ -218,7 +220,7 @@ def french_holidays(y: int) -> frozenset[dt.date]:
 
 
 def long_date(d: dt.date) -> str:
-    return f"{JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]} {d.year}"
+    return tr("{wd} {d} {month} {y}", wd=tr(JOURS[d.weekday()]), d=d.day, month=tr(MOIS[d.month - 1]), y=d.year)
 
 
 def business_days(a: dt.date, b: dt.date, holidays: bool) -> int:
@@ -265,7 +267,7 @@ class DatePage(QWidget):
         self.res1.setWordWrap(True)
         self.res1.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         f1.addRow("", self.res1)
-        tabs.addTab(w1, "Écart entre deux dates")
+        tabs.addTab(w1, tr("Écart entre deux dates"))
 
         # ajout
         w2 = QWidget()
@@ -275,27 +277,27 @@ class DatePage(QWidget):
         self.n.setRange(-100000, 100000)
         self.n.setValue(30)
         self.unit = QComboBox()
-        for v, lab in (("d", "jours"), ("bd", "jours ouvrés"), ("w", "semaines"), ("m", "mois"), ("y", "années")):
+        for v, lab in (("d", "jours"), ("bd", tr("jours ouvrés")), ("w", "semaines"), ("m", "mois"), ("y", tr("années"))):
             self.unit.addItem(lab, v)
         row = QHBoxLayout()
         row.addWidget(self.n)
         row.addWidget(self.unit, 1)
-        f2.addRow("Date de départ", self.c)
-        f2.addRow("Ajouter (négatif = retirer)", row)
+        f2.addRow(tr("Date de départ"), self.c)
+        f2.addRow(tr("Ajouter (négatif = retirer)"), row)
         self.res2 = QLabel()
         self.res2.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         f2.addRow("", self.res2)
-        tabs.addTab(w2, "Ajouter / retirer des jours")
+        tabs.addTab(w2, tr("Ajouter / retirer des jours"))
 
         # âge
         w3 = QWidget()
         f3 = QFormLayout(w3)
         self.birth = self._date(QDate(1990, 1, 1))
-        f3.addRow("Date de naissance", self.birth)
+        f3.addRow(tr("Date de naissance"), self.birth)
         self.res3 = QLabel()
         self.res3.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         f3.addRow("", self.res3)
-        tabs.addTab(w3, "Âge")
+        tabs.addTab(w3, tr("Âge"))
 
         for w in (self.a, self.b, self.c, self.birth):
             w.dateChanged.connect(self.update)
@@ -323,7 +325,7 @@ class DatePage(QWidget):
                 pass
 
     def _update_gap(self):
-        self.res1.setText("⚠ date hors du calendrier (an 1 à 9999).")
+        self.res1.setText(tr("⚠ date hors du calendrier (an 1 à 9999)."))
         a, b = self.py(self.a), self.py(self.b)
         days = (b - a).days
         sign = "" if days >= 0 else "−"
@@ -339,15 +341,12 @@ class DatePage(QWidget):
             else:
                 break
         rest = (hi - _add_months(lo, y * 12 + m)).days
-        parts = [f"{y} an(s)"] * bool(y) + [f"{m} mois"] * bool(m) + [f"{rest} jour(s)"]
+        parts = [f"{y} an(s)"] * bool(y) + [f"{m} mois"] * bool(m) + [tr("{rest} jour(s)", rest=rest)]
         self.res1.setText(
-            f"<b>{sign}{ad} jour(s)</b> — soit {sign}{', '.join(parts)}<br>"
-            f"{ad // 7} semaine(s) et {ad % 7} jour(s) • {ad * 24} heures<br>"
-            f"Jours ouvrés (lun.–ven.) : {business_days(a, b, False)} • hors jours fériés français : "
-            f"{business_days(a, b, True)}")
+            tr("<b>{sign}{ad} jour(s)</b> — soit {sign}{join_parts}<br>{ad2} semaine(s) et {ad3} jour(s) • {ad4} heures<br>Jours ouvrés (lun.–ven.) : {business_days_a} • hors jours fériés français : {business_days_a2}", sign=sign, ad=ad, join_parts=', '.join(parts), ad2=ad // 7, ad3=ad % 7, ad4=ad * 24, business_days_a=business_days(a, b, False), business_days_a2=business_days(a, b, True)))
 
     def _update_add(self):
-        self.res2.setText("⚠ résultat hors du calendrier (an 1 à 9999).")
+        self.res2.setText(tr("⚠ résultat hors du calendrier (an 1 à 9999)."))
         c, n, u = self.py(self.c), self.n.value(), self.unit.currentData()
         if u == "d":
             r = c + dt.timedelta(days=n)
@@ -363,18 +362,17 @@ class DatePage(QWidget):
                 r += dt.timedelta(days=step)
                 if r.weekday() < 5 and r not in french_holidays(r.year):
                     left -= 1
-        self.res2.setText(f"<b>{long_date(r)}</b>" + (" (hors week-ends et jours fériés français)" if u == "bd" else ""))
+        self.res2.setText(f"<b>{long_date(r)}</b>" + (tr(" (hors week-ends et jours fériés français)") if u == "bd" else ""))
 
     def _update_age(self):
-        self.res3.setText("⚠ date hors du calendrier (an 1 à 9999).")
+        self.res3.setText(tr("⚠ date hors du calendrier (an 1 à 9999)."))
         bd, today = self.py(self.birth), dt.date.today()
         if bd > today:
-            self.res3.setText("⚠ la date de naissance est dans le futur.")
+            self.res3.setText(tr("⚠ la date de naissance est dans le futur."))
             return
         years = today.year - bd.year - ((today.month, today.day) < (bd.month, bd.day))
         nb = _add_months(bd, 12 * (years + 1))
-        self.res3.setText(f"<b>{years} ans</b> • né(e) un {JOURS[bd.weekday()]} • {(today - bd).days} jours de vie<br>"
-                          f"Prochain anniversaire : {long_date(nb)}, dans {(nb - today).days} jour(s)")
+        self.res3.setText(tr("<b>{years} ans</b> • né(e) un {JOURS} • {days} jours de vie<br>Prochain anniversaire : {long_date_nb}, dans {days2} jour(s)", years=years, JOURS=tr(JOURS[bd.weekday()]), days=(today - bd).days, long_date_nb=long_date(nb), days2=(nb - today).days))
 
 
 def _add_months(d: dt.date, n: int) -> dt.date:
@@ -435,10 +433,10 @@ class NetworkPage(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Test")
+        box, bl = panel(tr("Test"))
         row = QHBoxLayout()
         self.target = QLineEdit()
-        self.target.setPlaceholderText("exemple.com, 192.168.1.1 ou https://site.fr")
+        self.target.setPlaceholderText(tr("exemple.com, 192.168.1.1 ou https://site.fr"))
         self.port = QSpinBox()
         self.port.setRange(1, 65535)
         self.port.setValue(443)
@@ -447,15 +445,15 @@ class NetworkPage(QWidget):
         row.addWidget(self.port)
         bl.addLayout(row)
         btns = QHBoxLayout()
-        for lab, fn in (("Mes adresses IP", self.my_ip), ("Résoudre (DNS)", self.dns), ("Tester le port", self.test_port),
-                        ("Ping", self.ping), ("Vérifier le site", self.check_site)):
+        for lab, fn in ((tr("Mes adresses IP"), self.my_ip), (tr("Résoudre (DNS)"), self.dns), (tr("Tester le port"), self.test_port),
+                        (tr("Ping"), self.ping), (tr("Vérifier le site"), self.check_site)):
             b = QPushButton(lab)
             b.clicked.connect(fn)
             btns.addWidget(b)
         btns.addStretch()
         bl.addLayout(btns)
         lay.addWidget(box)
-        self.panel = RunPanel("Mes adresses IP")
+        self.panel = RunPanel(tr("Mes adresses IP"))
         self.panel.run_btn.hide()
         self.panel.open_btn.hide()
         self.panel.log_toggle.hide()
@@ -466,7 +464,7 @@ class NetworkPage(QWidget):
     def host(self) -> str | None:
         t = self.target.text().strip()
         if not t:
-            self.panel.set_status("Saisissez une adresse ou un nom de domaine.", "err")
+            self.panel.set_status(tr("Saisissez une adresse ou un nom de domaine."), "err")
             return None
         if "://" in t:
             import urllib.parse
@@ -480,15 +478,15 @@ class NetworkPage(QWidget):
 
     def my_ip(self):
         def work(job: Job):
-            job.log("Adresses locales :")
-            for line in local_ips() or ["(aucune)"]:
+            job.log(tr("Adresses locales :"))
+            for line in local_ips() or [tr("(aucune)")]:
                 job.log(f"  {line}")
-            job.log("\nAdresse publique (demandée au service api.ipify.org) :")
+            job.log(tr("\nAdresse publique (demandée au service api.ipify.org) :"))
             try:
                 st, _, body, _ = http_get("https://api.ipify.org", 6)
-                job.log(f"  {body.decode().strip()}" if st == 200 else f"  indisponible (HTTP {st})")
+                job.log(f"  {body.decode().strip()}" if st == 200 else tr("  indisponible (HTTP {st})", st=st))
             except OSError as e:
-                job.log(f"  indisponible ({e})")
+                job.log(tr("  indisponible ({e})", e=e))
         self.go(work)
 
     def dns(self):
@@ -501,9 +499,9 @@ class NetworkPage(QWidget):
             try:
                 infos = socket.getaddrinfo(h, None)
             except socket.gaierror as e:
-                raise ToolError(f"{h} : nom introuvable ({e.strerror}).")
+                raise ToolError(tr("{h} : nom introuvable ({strerror}).", h=h, strerror=e.strerror))
             addrs = sorted({i[4][0] for i in infos})
-            job.log(f"{h} → résolu en {(time.perf_counter() - t0) * 1000:.0f} ms")
+            job.log(tr("{h} → résolu en {perf_counter:.0f} ms", h=h, perf_counter=(time.perf_counter() - t0) * 1000))
             for a in addrs:
                 try:
                     rev = socket.gethostbyaddr(a)[0]
@@ -521,11 +519,11 @@ class NetworkPage(QWidget):
             t0 = time.perf_counter()
             try:
                 with socket.create_connection((h, port), timeout=5):
-                    job.log(f"✔ {h}:{port} est OUVERT (connexion en {(time.perf_counter() - t0) * 1000:.0f} ms)")
+                    job.log(tr("✔ {h}:{port} est OUVERT (connexion en {perf_counter:.0f} ms)", h=h, port=port, perf_counter=(time.perf_counter() - t0) * 1000))
             except socket.timeout:
-                job.log(f"✖ {h}:{port} ne répond pas (délai dépassé : filtré par un pare-feu ?)")
+                job.log(tr("✖ {h}:{port} ne répond pas (délai dépassé : filtré par un pare-feu ?)", h=h, port=port))
             except ConnectionRefusedError:
-                job.log(f"✖ {h}:{port} est FERMÉ (connexion refusée)")
+                job.log(tr("✖ {h}:{port} est FERMÉ (connexion refusée)", h=h, port=port))
             except OSError as e:
                 job.log(f"✖ {h}:{port} : {e}")
         self.go(work)
@@ -537,7 +535,7 @@ class NetworkPage(QWidget):
 
         def work(job: Job):
             if h.startswith("-"):  # un nom d'hôte ne peut pas être une option de ping
-                raise ToolError("adresse invalide.")
+                raise ToolError(tr("adresse invalide."))
             # délai d'attente : en secondes sous Linux, en millisecondes sous macOS
             args = (["ping", "-n", "4", h] if IS_WINDOWS else ["ping", "-c", "4", "-W", "3000", h] if IS_MAC
                     else ["ping", "-c", "4", "-W", "3", h])
@@ -546,16 +544,16 @@ class NetworkPage(QWidget):
                 p = subprocess.run(args, capture_output=True, text=True, timeout=30, errors="replace",
                                    encoding="oem" if IS_WINDOWS else None, **_popen_kwargs())
             except FileNotFoundError:
-                raise ToolError("la commande ping est introuvable.")
+                raise ToolError(tr("la commande ping est introuvable."))
             except subprocess.TimeoutExpired:
-                raise ToolError("pas de réponse.")
+                raise ToolError(tr("pas de réponse."))
             job.log((p.stdout or p.stderr).strip())
         self.go(work)
 
     def check_site(self):
         t = self.target.text().strip()
         if not t:
-            self.panel.set_status("Saisissez une adresse de site.", "err")
+            self.panel.set_status(tr("Saisissez une adresse de site."), "err")
             return
         url = t if "://" in t else f"https://{t}"
 
@@ -565,11 +563,11 @@ class NetworkPage(QWidget):
             try:
                 st, hdrs, body, secs = http_get(url)
             except ssl.SSLError as e:
-                raise ToolError(f"certificat ou chiffrement invalide : {e}")
+                raise ToolError(tr("certificat ou chiffrement invalide : {e}", e=e))
             except OSError as e:
-                raise ToolError(f"{url} est injoignable : {getattr(e, 'reason', e)}")
+                raise ToolError(tr("{url} est injoignable : {getattr_e}", url=url, getattr_e=getattr(e, 'reason', e)))
             ok = 200 <= st < 400
-            job.log(f"{'✔' if ok else '✖'} {url} → HTTP {st} en {secs * 1000:.0f} ms")
+            job.log(tr("{v} {url} → HTTP {st} en {secs:.0f} ms", v='✔' if ok else '✖', url=url, st=st, secs=secs * 1000))
             for k in ("Server", "Content-Type", "Content-Length", "Last-Modified", "Strict-Transport-Security",
                       "Cache-Control"):
                 v = next((v for kk, v in hdrs.items() if kk.lower() == k.lower()), None)
@@ -579,7 +577,7 @@ class NetworkPage(QWidget):
 
             m = re.search(rb"<title[^>]*>(.*?)</title>", body, re.I | re.S)
             if m:
-                job.log(f"  Titre : {m.group(1).decode('utf-8', 'replace').strip()[:150]}")
+                job.log(tr("  Titre : {strip}", strip=m.group(1).decode('utf-8', 'replace').strip()[:150]))
             if url.startswith("https://"):
                 try:
                     import urllib.parse
@@ -593,9 +591,9 @@ class NetworkPage(QWidget):
                     exp = dt.datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")
                     left = (exp - dt.datetime.utcnow()).days
                     issuer = dict(x[0] for x in cert.get("issuer", ())).get("organizationName", "?")
-                    job.log(f"  Certificat : émis par {issuer}, expire le {exp:%d/%m/%Y} (dans {left} jours)")
+                    job.log(tr("  Certificat : émis par {issuer}, expire le {exp:%d/%m/%Y} (dans {left} jours)", issuer=issuer, exp=exp, left=left))
                 except (OSError, ssl.SSLError, KeyError, ValueError) as e:
-                    job.log(f"  Certificat : non vérifié ({e})")
+                    job.log(tr("  Certificat : non vérifié ({e})", e=e))
         self.go(work)
 
 

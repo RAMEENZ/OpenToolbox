@@ -12,6 +12,7 @@ from pypdf.generic import ArrayObject, FloatObject, NameObject, NumberObject
 from ...core import BatchTool, Opt, ToolError, find_exe, out_path, safe_name, unique_path
 from .. import register
 from .essentiels import PAGES_HELP, apply_overlay, open_pdf, parse_ranges
+from ...i18n import tr
 
 
 def page_has_text(page) -> bool:
@@ -88,7 +89,7 @@ class PdfNup(BatchTool):
                 r, c = divmod(j, cols)
                 x, y = m + c * (cw + m), H - (r + 1) * (ch + m)
                 place(sheet, page, x, y, cw, ch)
-        dest = out_path(out, path, tag=f" ({o['n']} par feuille)")
+        dest = out_path(out, path, tag=tr(" ({n} par feuille)", n=o['n']))
         w.write(str(dest))
         if o["border"]:
             self._borders(job, dest, cols, rows, m, cw, ch)
@@ -141,10 +142,10 @@ class PdfBooklet(BatchTool):
             place(sheet, right, W / 2, 0, W / 2, H)
             lo, hi, side = lo + 1, hi - 1, side + 1
             job.fraction(lo / (total / 2))
-        dest = out_path(out, path, tag=" (livret)")
+        dest = out_path(out, path, tag=tr(" (livret)"))
         w.write(str(dest))
-        job.log(f"{path.name} : {total // 4} feuille(s) recto verso"
-                + (f", {total - n} page(s) blanche(s) ajoutée(s)" if total > n else ""))
+        job.log(tr("{name} : {total} feuille(s) recto verso", name=path.name, total=total // 4)
+                + (tr(", {total} page(s) blanche(s) ajoutée(s)", total=total - n) if total > n else ""))
         return dest
 
 
@@ -202,7 +203,7 @@ class PdfSign(BatchTool):
     ]
 
     def validate(self, o):
-        return None if o["image"] and Path(o["image"]).is_file() else "Choisissez l'image de la signature."
+        return None if o["image"] and Path(o["image"]).is_file() else tr("Choisissez l'image de la signature.")
 
     def process(self, job, path, o, out):
         import datetime as dt
@@ -227,7 +228,7 @@ class PdfSign(BatchTool):
         sel = {n - 1} if spec in ("-1", "") else set(parse_ranges(spec, n))
         sw = o["width"] * MM
         sh = sw * im.height / max(im.width, 1)
-        stamp = f"Le {dt.date.today():%d/%m/%Y}"
+        stamp = tr("Le {d:%d/%m/%Y}", d=dt.date.today())
 
         def draw(p, i, w, h):
             m = 15 * MM
@@ -247,7 +248,7 @@ class PdfSign(BatchTool):
                 p.setPen(QColor(40, 40, 40))
                 p.drawText(QRectF(x - 20, y + sh + 2, sw + 40, 14), Qt.AlignmentFlag.AlignHCenter, stamp)
 
-        return apply_overlay(job, path, out_path(out, path, tag=" (signé)"), draw, sel)
+        return apply_overlay(job, path, out_path(out, path, tag=tr(" (signé)")), draw, sel)
 
 
 @register
@@ -272,7 +273,7 @@ class PdfExtractImages(BatchTool):
             try:
                 imgs = list(page.images)
             except Exception as e:  # noqa: BLE001
-                job.log(f"page {i + 1} : {e}")
+                job.log(tr("page {i} : {e}", i=i + 1, e=e))
                 continue
             for k, img in enumerate(imgs):
                 data = img.data
@@ -293,8 +294,8 @@ class PdfExtractImages(BatchTool):
         if not count:
             if not any(folder.iterdir()):
                 folder.rmdir()
-            raise ToolError("aucune image trouvée dans ce PDF.")
-        job.log(f"{path.name} : {count} image(s)")
+            raise ToolError(tr("aucune image trouvée dans ce PDF."))
+        job.log(tr("{name} : {count} image(s)", name=path.name, count=count))
         return folder
 
 
@@ -387,7 +388,7 @@ class PdfCrop(BatchTool):
             doc.close()
             valid = [b for b in boxes if b]
             if not valid:
-                raise ToolError("pages vides : rien à rogner.")
+                raise ToolError(tr("pages vides : rien à rogner."))
             if o["same"]:
                 u = (min(b[0] for b in valid), min(b[1] for b in valid), max(b[2] for b in valid), max(b[3] for b in valid))
                 boxes = [u if b else None for b in boxes]
@@ -409,12 +410,12 @@ class PdfCrop(BatchTool):
                 nl, nr = max(L, x0 - k), min(R, x1 + k)
                 nb, nt = max(B, y0 - k), min(T, y1 + k)
             if nr - nl < 20 or nt - nb < 20:
-                raise ToolError(f"page {i + 1} : rognage trop important.")
+                raise ToolError(tr("page {i} : rognage trop important.", i=i + 1))
             page.mediabox.lower_left = (nl, nb)
             page.mediabox.upper_right = (nr, nt)
             page.cropbox.lower_left = (nl, nb)
             page.cropbox.upper_right = (nr, nt)
-        dest = out_path(out, path, tag=" (rogné)")
+        dest = out_path(out, path, tag=tr(" (rogné)"))
         w.write(str(dest))
         return dest
 
@@ -463,10 +464,10 @@ class PdfBlankPages(BatchTool):
                     w.add_page(r.pages[i])
             doc.close()
             if not removed:
-                raise ToolError("aucune page blanche détectée.")
+                raise ToolError(tr("aucune page blanche détectée."))
             if len(removed) == n:
-                raise ToolError("toutes les pages semblent blanches : choisissez une sensibilité plus stricte.")
-            job.log(f"{path.name} : page(s) supprimée(s) : {', '.join(map(str, removed))}")
+                raise ToolError(tr("toutes les pages semblent blanches : choisissez une sensibilité plus stricte."))
+            job.log(tr("{name} : page(s) supprimée(s) : {join}", name=path.name, join=', '.join(map(str, removed))))
         else:
             for i, page in enumerate(r.pages):
                 w.add_page(page)
@@ -474,10 +475,10 @@ class PdfBlankPages(BatchTool):
                     w.add_blank_page(float(page.mediabox.width), float(page.mediabox.height))
             if o["mode"] == "even":
                 if n % 2 == 0:
-                    raise ToolError("le document a déjà un nombre pair de pages.")
+                    raise ToolError(tr("le document a déjà un nombre pair de pages."))
                 last = r.pages[-1]
                 w.add_blank_page(float(last.mediabox.width), float(last.mediabox.height))
-        dest = out_path(out, path, tag=" (pages blanches)")
+        dest = out_path(out, path, tag=tr(" (pages blanches)"))
         w.write(str(dest))
         return dest
 
@@ -502,7 +503,7 @@ class PdfGrayscale(BatchTool):
                               "-dBATCH", f"-sOutputFile={dest}", str(path)])
                 return dest
             except ToolError as e:
-                job.log(f"Ghostscript : {e} — conversion intégrée.")
+                job.log(tr("Ghostscript : {e} — conversion intégrée.", e=e))
         grayscale_pdf(job, path, dest)
         return dest
 
@@ -621,10 +622,10 @@ def grayscale_pdf(job, path: Path, dest: Path) -> None:
                 img.replace(g, quality=85)
                 imgs += 1
             except Exception as e:  # noqa: BLE001
-                job.log(f"page {i + 1} : image laissée en couleur ({e})")
+                job.log(tr("page {i} : image laissée en couleur ({e})", i=i + 1, e=e))
     w.compress_identical_objects()
     w.write(str(dest))
-    job.log(f"{path.name} : {n} page(s), {imgs} image(s) converties.")
+    job.log(tr("{name} : {n} page(s), {imgs} image(s) converties.", name=path.name, n=n, imgs=imgs))
 
 
 @register
@@ -660,7 +661,7 @@ class PdfFlatten(BatchTool):
             imgs.append(buf)
         doc.close()
         w.compress_identical_objects()
-        dest = out_path(out, path, tag=" (aplati)")
+        dest = out_path(out, path, tag=tr(" (aplati)"))
         w.write(str(dest))
         return dest
 
@@ -675,14 +676,14 @@ class PdfRepair(BatchTool):
     extensions = ("pdf",)
 
     def process(self, job, path, o, out):
-        dest = out_path(out, path, tag=" (réparé)")
+        dest = out_path(out, path, tag=tr(" (réparé)"))
         gs = find_exe("gs") or find_exe("gswin64c") or find_exe("gswin32c")
         errors = []
         if gs:
             try:
                 job.exec_cmd([gs, "-o", str(dest), "-sDEVICE=pdfwrite", "-dPDFSETTINGS=/prepress", "-dQUIET", str(path)])
                 PdfReader(str(dest))
-                job.log(f"{path.name} : reconstruit avec Ghostscript.")
+                job.log(tr("{name} : reconstruit avec Ghostscript.", name=path.name))
                 return dest
             except Exception as e:  # noqa: BLE001
                 errors.append(f"Ghostscript : {e}")
@@ -697,9 +698,9 @@ class PdfRepair(BatchTool):
             new.close()
             src.close()
             if n and len(PdfReader(str(dest)).pages) == n:
-                job.log(f"{path.name} : {n} page(s) reconstruite(s).")
+                job.log(tr("{name} : {n} page(s) reconstruite(s).", name=path.name, n=n))
                 return dest
-            errors.append("PDFium : aucune page lisible")
+            errors.append(tr("PDFium : aucune page lisible"))
         except Exception as e:  # noqa: BLE001
             errors.append(f"PDFium : {e}")
         try:
@@ -711,15 +712,15 @@ class PdfRepair(BatchTool):
                     w.add_page(page)
                     ok += 1
                 except Exception as e:  # noqa: BLE001
-                    job.log(f"page {i + 1} irrécupérable : {e}")
+                    job.log(tr("page {i} irrécupérable : {e}", i=i + 1, e=e))
             if not ok:
-                raise ToolError("aucune page récupérable.")
+                raise ToolError(tr("aucune page récupérable."))
             w.write(str(dest))
-            job.log(f"{path.name} : {ok}/{len(r.pages)} page(s) récupérée(s).")
+            job.log(tr("{name} : {ok}/{len_pages} page(s) récupérée(s).", name=path.name, ok=ok, len_pages=len(r.pages)))
             return dest
         except Exception as e:  # noqa: BLE001
             errors.append(str(e))
-        raise ToolError("réparation impossible.\n" + "\n".join(errors))
+        raise ToolError(tr("réparation impossible.\n") + "\n".join(errors))
 
 
 @register
@@ -739,7 +740,7 @@ class PdfCompare(BatchTool):
         import html
 
         if len(paths) != 2:
-            raise ToolError("choisissez exactement deux PDF : l'ancienne version puis la nouvelle.")
+            raise ToolError(tr("choisissez exactement deux PDF : l'ancienne version puis la nouvelle."))
         texts = []
         for p in paths:
             r = open_pdf(p)
@@ -763,17 +764,19 @@ class PdfCompare(BatchTool):
                 rows.append(f"<tr class=add><td>p.{b[k][0]}</td><td>+</td><td>{html.escape(b[k][1])}</td></tr>")
             rows.append("<tr class=sep><td colspan=3></td></tr>")
         ratio = sm.ratio() * 100
-        body = "".join(rows) or "<tr><td colspan=3>Aucune différence de texte.</td></tr>"
-        doc = f"""<!DOCTYPE html><meta charset=utf-8><title>Comparaison</title>
+        body = "".join(rows) or tr("<tr><td colspan=3>Aucune différence de texte.</td></tr>")
+        title = tr("Comparaison de « {a} » et « {b} »", a=html.escape(paths[0].name), b=html.escape(paths[1].name))
+        summary = tr("{changes} zone(s) modifiée(s) — textes identiques à {ratio:.1f} %.", changes=changes, ratio=ratio)
+        doc = f"""<!DOCTYPE html><meta charset=utf-8><title>{tr("Comparaison")}</title>
 <style>body{{font:14px system-ui,sans-serif;margin:2em;color:#222}}table{{border-collapse:collapse;width:100%}}
 td{{padding:3px 8px;vertical-align:top}}td:first-child{{color:#888;white-space:nowrap}}.del{{background:#fde8e8}}
 .add{{background:#e6f6e9}}.sep td{{height:10px}}</style>
-<h2>Comparaison de « {html.escape(paths[0].name)} » et « {html.escape(paths[1].name)} »</h2>
-<p>{changes} zone(s) modifiée(s) — textes identiques à {ratio:.1f} %. <span style=background:#fde8e8>− supprimé</span>
-<span style=background:#e6f6e9>+ ajouté</span></p><table>{body}</table>"""
-        dest = unique_path(out / f"Comparaison - {safe_name(paths[0].stem)}.html")
+<h2>{title}</h2>
+<p>{summary} <span style=background:#fde8e8>− {tr("supprimé")}</span>
+<span style=background:#e6f6e9>+ {tr("ajouté")}</span></p><table>{body}</table>"""
+        dest = unique_path(out / tr("Comparaison - {stem}.html", stem=safe_name(paths[0].stem)))
         dest.write_text(doc, encoding="utf-8")
-        job.log(f"{changes} zone(s) modifiée(s), {ratio:.1f} % identique")
+        job.log(tr("{changes} zone(s) modifiée(s), {ratio:.1f} % identique", changes=changes, ratio=ratio))
         return dest
 
 

@@ -12,7 +12,7 @@ a = Analysis(
     ["opentoolbox/__main__.py"],
     pathex=["."],
     binaries=ai_libs,
-    datas=[("opentoolbox/assets", "assets")] + collect_data_files("barcode") + collect_data_files("tzdata")
+    datas=[("opentoolbox/assets", "assets"), ("opentoolbox/i18n/*.json", "opentoolbox/i18n")] + collect_data_files("barcode") + collect_data_files("tzdata")
           + collect_data_files("docx") + collect_data_files("facturx") + collect_data_files("stdnum")
           + collect_data_files("iso4217"),
     hiddenimports=hidden,

@@ -102,6 +102,9 @@ def register(cls):
     return cls
 
 
+_LOCALIZED = False
+
+
 def load_all() -> list[Tool]:
     # les imports enregistrent les outils une seule fois, même si un module a déjà été importé ailleurs
     # ordre d'enregistrement = ordre d'affichage dans chaque catégorie (inchangé depuis le découpage par version)
@@ -128,4 +131,17 @@ def load_all() -> list[Tool]:
     from .systeme import maintenance as _sys_maint  # noqa: F401
     from .utilitaires import calculs_fr_social as _ut_social  # noqa: F401
     from . import workflow as _workflow  # noqa: F401  (en dernier : propose les outils déjà enregistrés)
+    from ..i18n import SOURCE, language, translate_tool
+
+    global _LOCALIZED
+    if not _LOCALIZED and language() != SOURCE:
+        _LOCALIZED = True
+        from .. import ai_models, components
+
+        ai_models.localize()
+        components.localize()
+    for t in REGISTRY:  # sans effet en français ; une seule fois par outil
+        if not getattr(t, "_translated", False):
+            translate_tool(t)
+            t._translated = True
     return REGISTRY

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from . import updater
 from .core import APP_NAME, APP_VERSION, Job, RunPanel
 from .theme import prefs
+from .i18n import tr
 
 
 def auto_enabled() -> bool | None:
@@ -26,16 +27,16 @@ def set_auto(on: bool) -> None:
 
 
 def notes_markdown(rel: updater.Release) -> str:
-    text = rel.notes.strip() or "_Pas de notes de version._"
+    text = rel.notes.strip() or tr("_Pas de notes de version._")
     # liens « Full Changelog » de GitHub : inutiles ici
     return "\n".join(ln for ln in text.splitlines() if not ln.startswith("**Full Changelog**")).strip() or \
-        "_Pas de notes de version._"
+        tr("_Pas de notes de version._")
 
 
 class UpdateDialog(QDialog):
     def __init__(self, parent=None, release: updater.Release | None = None):
         super().__init__(parent)
-        self.setWindowTitle("Mises à jour")
+        self.setWindowTitle(tr("Mises à jour"))
         self.setMinimumWidth(560)
         self.release = release
         self.stage: Path | None = updater.pending_stage()
@@ -48,24 +49,24 @@ class UpdateDialog(QDialog):
         self.notes.setMinimumHeight(180)
         self.notes.hide()
         lay.addWidget(self.notes, 1)
-        self.panel = RunPanel("Rechercher", show_log=True)
+        self.panel = RunPanel(tr("Rechercher"), show_log=True)
         self.panel.open_btn.hide()
         self.panel.run_btn.clicked.connect(self.primary)
         lay.addWidget(self.panel)
-        self.auto = QCheckBox("Vérifier automatiquement au démarrage (une fois par jour)")
-        self.auto.setToolTip("Seule la liste des versions publiées sur GitHub est consultée : aucune donnée "
-                             "personnelle ni aucun fichier n'est envoyé.")
+        self.auto = QCheckBox(tr("Vérifier automatiquement au démarrage (une fois par jour)"))
+        self.auto.setToolTip(tr("Seule la liste des versions publiées sur GitHub est consultée : aucune donnée "
+                             "personnelle ni aucun fichier n'est envoyé."))
         self.auto.setChecked(bool(auto_enabled()))
         self.auto.toggled.connect(set_auto)
         lay.addWidget(self.auto)
         row = QHBoxLayout()
-        self.page_btn = QPushButton("Page des versions")
+        self.page_btn = QPushButton(tr("Page des versions"))
         self.page_btn.setProperty("flat", True)
         self.page_btn.clicked.connect(self.open_page)
         row.addWidget(self.page_btn)
         row.addStretch()
         bb = QDialogButtonBox()
-        bb.addButton("Fermer", QDialogButtonBox.ButtonRole.RejectRole)
+        bb.addButton(tr("Fermer"), QDialogButtonBox.ButtonRole.RejectRole)
         bb.rejected.connect(self.reject)
         row.addWidget(bb)
         lay.addLayout(row)
@@ -79,27 +80,22 @@ class UpdateDialog(QDialog):
         btn = self.panel.run_btn
         if self.stage is not None:
             v = self.stage.name.rsplit("-", 1)[-1]
-            self.title.setText(f"<h3>Version {v} prête à être installée</h3>"
-                               f"Vous utilisez la version {APP_VERSION}. {APP_NAME} va se fermer, se mettre à jour "
-                               "puis se rouvrir (quelques secondes). Vos réglages et vos fichiers sont conservés.")
-            btn.setText("Redémarrer et mettre à jour")
+            self.title.setText(tr("<h3>Version {v} prête à être installée</h3>Vous utilisez la version {APP_VERSION}. {APP_NAME} va se fermer, se mettre à jour puis se rouvrir (quelques secondes). Vos réglages et vos fichiers sont conservés.", v=v, APP_VERSION=APP_VERSION, APP_NAME=APP_NAME))
+            btn.setText(tr("Redémarrer et mettre à jour"))
         elif r is None:
-            self.title.setText(f"<h3>{APP_NAME} {APP_VERSION}</h3>Recherchez si une nouvelle version est disponible.")
-            btn.setText("Rechercher")
+            self.title.setText(tr("<h3>{APP_NAME} {APP_VERSION}</h3>Recherchez si une nouvelle version est disponible.", APP_NAME=APP_NAME, APP_VERSION=APP_VERSION))
+            btn.setText(tr("Rechercher"))
         elif not r.newer:
-            self.title.setText(f"<h3>✅ {APP_NAME} est à jour</h3>Version {APP_VERSION} "
-                               f"(dernière publiée : {r.version}).")
-            btn.setText("Rechercher à nouveau")
+            self.title.setText(tr("<h3>✅ {APP_NAME} est à jour</h3>Version {APP_VERSION} (dernière publiée : {version}).", APP_NAME=APP_NAME, APP_VERSION=APP_VERSION, version=r.version))
+            btn.setText(tr("Rechercher à nouveau"))
         else:
-            size = (f" ({r.size / 1e6:.0f} Mo" + (", composants déjà installés réutilisés" if r.light else "") + ")"
+            size = (f" ({r.size / 1e6:.0f} Mo" + (tr(", composants déjà installés réutilisés") if r.light else "") + ")"
                     if r.size else "")
-            extra = f"<br><br>⚠️ Mise à jour intégrée impossible : {reason}" if reason else ""
-            self.title.setText(f"<h3>⬆️ Nouvelle version : {r.version}</h3>Vous utilisez la version {APP_VERSION}. "
-                               f"Le téléchargement{size} est vérifié avant l'installation ; vos réglages et vos "
-                               f"fichiers sont conservés.{extra}")
+            extra = tr("<br><br>⚠️ Mise à jour intégrée impossible : {reason}", reason=reason) if reason else ""
+            self.title.setText(tr("<h3>⬆️ Nouvelle version : {version}</h3>Vous utilisez la version {APP_VERSION}. Le téléchargement{size} est vérifié avant l'installation ; vos réglages et vos fichiers sont conservés.{extra}", version=r.version, APP_VERSION=APP_VERSION, size=size, extra=extra))
             self.notes.setMarkdown(notes_markdown(r))
             self.notes.show()
-            btn.setText("Télécharger et installer")
+            btn.setText(tr("Télécharger et installer"))
             btn.setEnabled(reason is None)
             return
         btn.setEnabled(True)
@@ -129,9 +125,7 @@ class UpdateDialog(QDialog):
             if isinstance(stage, Path):
                 self.stage = stage
                 self.refresh()
-                if QMessageBox.question(self, "Mises à jour", f"La version {rel.version} est prête. Redémarrer "
-                                        f"{APP_NAME} maintenant pour l'installer ?\n\n(Sinon, elle sera installée à "
-                                        "la fermeture de l'application.)") == QMessageBox.StandardButton.Yes:
+                if QMessageBox.question(self, tr("Mises à jour"), tr("La version {version} est prête. Redémarrer {APP_NAME} maintenant pour l'installer ?\n\n(Sinon, elle sera installée à la fermeture de l'application.)", version=rel.version, APP_NAME=APP_NAME)) == QMessageBox.StandardButton.Yes:
                     self.restart()
 
         self.panel.start(lambda job: updater.download_and_prepare(job, rel), None, on_done=done)
@@ -140,8 +134,8 @@ class UpdateDialog(QDialog):
         main = self.parent()
         if main is not None and hasattr(main, "running_panels") and [p for p in main.running_panels()
                                                                         if p is not self.panel]:
-            QMessageBox.warning(self, "Mises à jour", "Un traitement est en cours : attendez qu'il se termine "
-                                "avant de redémarrer.")
+            QMessageBox.warning(self, tr("Mises à jour"), tr("Un traitement est en cours : attendez qu'il se termine "
+                                "avant de redémarrer."))
             return
         assert self.stage is not None
         updater.launch_installer(self.stage, relaunch=True)
@@ -197,15 +191,14 @@ def ask_consent(parent) -> None:
     if auto_enabled() is not None or not _frozen():
         return
     box = QMessageBox(parent)
-    box.setWindowTitle("Mises à jour")
+    box.setWindowTitle(tr("Mises à jour"))
     box.setIcon(QMessageBox.Icon.Question)
-    box.setText(f"Voulez-vous qu'{APP_NAME} vérifie s'il existe une nouvelle version, une fois par jour au "
-                "démarrage ?")
-    box.setInformativeText("Seule la liste des versions publiées sur GitHub est consultée : aucun fichier ni aucune "
+    box.setText(tr("Voulez-vous qu'{APP_NAME} vérifie s'il existe une nouvelle version, une fois par jour au démarrage ?", APP_NAME=APP_NAME))
+    box.setInformativeText(tr("Seule la liste des versions publiées sur GitHub est consultée : aucun fichier ni aucune "
                            "donnée personnelle n'est envoyé. Rien n'est installé sans votre accord. Modifiable dans "
-                           "Aide › Mises à jour.")
+                           "Aide › Mises à jour."))
     box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-    box.button(QMessageBox.StandardButton.Yes).setText("Oui, vérifier")
-    box.button(QMessageBox.StandardButton.No).setText("Non merci")
+    box.button(QMessageBox.StandardButton.Yes).setText(tr("Oui, vérifier"))
+    box.button(QMessageBox.StandardButton.No).setText(tr("Non merci"))
     box.setWindowModality(Qt.WindowModality.WindowModal)
     set_auto(box.exec() == QMessageBox.StandardButton.Yes)

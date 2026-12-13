@@ -8,6 +8,7 @@ from pypdf import PdfReader, PdfWriter
 
 from ...core import BatchTool, Opt, ToolError, find_exe, out_path, safe_name, unique_path
 from .. import register
+from ...i18n import tr
 
 CAT = "PDF"
 
@@ -16,10 +17,10 @@ def open_pdf(path: Path, password: str = "") -> PdfReader:
     try:
         r = PdfReader(str(path))
     except Exception as e:  # noqa: BLE001
-        raise ToolError(f"PDF illisible : {e}")
+        raise ToolError(tr("PDF illisible : {e}", e=e))
     if r.is_encrypted:
         if not r.decrypt(password or ""):
-            raise ToolError("ce PDF est protégé par un mot de passe (utilisez « Retirer le mot de passe »).")
+            raise ToolError(tr("ce PDF est protégé par un mot de passe (utilisez « Retirer le mot de passe »)."))
     return r
 
 
@@ -43,10 +44,10 @@ def parse_ranges(spec: str, n: int) -> list[int]:
             else:
                 pages.append(int(part))
         except ValueError:
-            raise ToolError(f"Plage de pages invalide : « {part} »")
+            raise ToolError(tr("Plage de pages invalide : « {part} »", part=part))
     bad = [p for p in pages if p < 1 or p > n]
     if bad:
-        raise ToolError(f"Page(s) hors du document ({n} pages) : {', '.join(map(str, bad[:5]))}")
+        raise ToolError(tr("Page(s) hors du document ({n} pages) : {join}", n=n, join=', '.join(map(str, bad[:5]))))
     return [p - 1 for p in pages]
 
 
@@ -80,7 +81,7 @@ class MergePdf(BatchTool):
             job.fraction(i / len(paths))
             r = open_pdf(p)
             w.append(r)
-            job.log(f"+ {p.name} ({len(r.pages)} pages)")
+            job.log(tr("+ {name} ({len_pages} pages)", name=p.name, len_pages=len(r.pages)))
         dest = unique_path(out / f"{safe_name(o['name'] or 'Fusion')}.pdf")
         w.write(str(dest))
         return dest
@@ -114,7 +115,7 @@ class SplitPdf(BatchTool):
         else:
             groups = [parse_ranges(part, n) for part in o["ranges"].split(",") if part.strip()]
             if not groups:
-                raise ToolError("indiquez au moins une plage.")
+                raise ToolError(tr("indiquez au moins une plage."))
         sub = out / safe_name(path.stem)
         sub.mkdir(exist_ok=True)
         res = []
@@ -137,11 +138,11 @@ class ExtractPages(BatchTool):
     options = [Opt("pages", "Pages à garder", "str", "", placeholder="1-3, 5", help=PAGES_HELP)]
 
     def validate(self, o):
-        return None if o["pages"].strip() else "Indiquez les pages à garder."
+        return None if o["pages"].strip() else tr("Indiquez les pages à garder.")
 
     def process(self, job, path, o, out):
         r = open_pdf(path)
-        return write_pages(r, parse_ranges(o["pages"], len(r.pages)), out_path(out, path, tag=" (extrait)"))
+        return write_pages(r, parse_ranges(o["pages"], len(r.pages)), out_path(out, path, tag=tr(" (extrait)")))
 
 
 @register
@@ -155,14 +156,14 @@ class DeletePages(BatchTool):
     options = [Opt("pages", "Pages à supprimer", "str", "", placeholder="2, 7-9", help=PAGES_HELP)]
 
     def validate(self, o):
-        return None if o["pages"].strip() else "Indiquez les pages à supprimer."
+        return None if o["pages"].strip() else tr("Indiquez les pages à supprimer.")
 
     def process(self, job, path, o, out):
         r = open_pdf(path)
         drop = set(parse_ranges(o["pages"], len(r.pages)))
         keep = [i for i in range(len(r.pages)) if i not in drop]
         if not keep:
-            raise ToolError("toutes les pages seraient supprimées.")
+            raise ToolError(tr("toutes les pages seraient supprimées."))
         return write_pages(r, keep, out_path(out, path))
 
 
@@ -176,7 +177,7 @@ class ReversePdf(BatchTool):
 
     def process(self, job, path, o, out):
         r = open_pdf(path)
-        return write_pages(r, list(range(len(r.pages)))[::-1], out_path(out, path, tag=" (inversé)"))
+        return write_pages(r, list(range(len(r.pages)))[::-1], out_path(out, path, tag=tr(" (inversé)")))
 
 
 @register
@@ -238,7 +239,7 @@ class CompressPdf(BatchTool):
                                   f"-sOutputFile={c}", str(path)])
                     candidates.append(c)
                 except ToolError as e:
-                    job.log(f"Ghostscript : {e}")
+                    job.log(tr("Ghostscript : {e}", e=e))
             if not candidates or candidates[0].stat().st_size >= before * 0.9:
                 c = Path(tmp) / "builtin.pdf"
                 self._builtin(job, path, c, quality, max_px)
@@ -248,9 +249,9 @@ class CompressPdf(BatchTool):
                     best, best_size = c, c.stat().st_size
             dest.write_bytes((best or path).read_bytes())
         if best is None:
-            job.log(f"{path.name} : déjà optimisé, original conservé.")
+            job.log(tr("{name} : déjà optimisé, original conservé.", name=path.name))
         else:
-            job.log(f"{path.name} : {before // 1024} Ko → {best_size // 1024} Ko (−{100 - best_size * 100 // before} %)")
+            job.log(tr("{name} : {before} Ko → {best_size} Ko (−{v} %)", name=path.name, before=before // 1024, best_size=best_size // 1024, v=100 - best_size * 100 // before))
         return dest
 
     @staticmethod
@@ -300,9 +301,9 @@ class ProtectPdf(BatchTool):
 
     def validate(self, o):
         if not o["pw"]:
-            return "Saisissez un mot de passe."
+            return tr("Saisissez un mot de passe.")
         if o["pw"] != o["pw2"]:
-            return "Les deux mots de passe ne correspondent pas."
+            return tr("Les deux mots de passe ne correspondent pas.")
         return None
 
     def process(self, job, path, o, out):
@@ -319,7 +320,7 @@ class ProtectPdf(BatchTool):
 
         w.encrypt(user_password=o["pw"], owner_password=secrets.token_urlsafe(24),
                   algorithm="AES-256", permissions_flag=perms)
-        dest = out_path(out, path, tag=" (protégé)")
+        dest = out_path(out, path, tag=tr(" (protégé)"))
         w.write(str(dest))
         return dest
 
@@ -337,9 +338,9 @@ class UnlockPdf(BatchTool):
     def process(self, job, path, o, out):
         r = PdfReader(str(path))
         if r.is_encrypted and not r.decrypt(o["pw"]):
-            raise ToolError("mot de passe incorrect.")
+            raise ToolError(tr("mot de passe incorrect."))
         w = PdfWriter(clone_from=r)
-        dest = out_path(out, path, tag=" (déverrouillé)")
+        dest = out_path(out, path, tag=tr(" (déverrouillé)"))
         w.write(str(dest))
         return dest
 
@@ -365,7 +366,7 @@ class PdfToImages(BatchTool):
         try:
             doc = pdfium.PdfDocument(str(path), password=o["pw"] or None)
         except pdfium.PdfiumError as e:
-            raise ToolError(f"impossible d'ouvrir le PDF ({e}).")
+            raise ToolError(tr("impossible d'ouvrir le PDF ({e}).", e=e))
         try:
             idx = parse_ranges(o["pages"], len(doc))
             sub = out / safe_name(path.stem)
@@ -462,7 +463,7 @@ class PdfExtractText(BatchTool):
             parts.append(f"--- Page {i + 1} ---\n{t.strip()}\n")
         text = "\n".join(parts)
         if not any(p.split("\n", 1)[1].strip() for p in parts):
-            job.log(f"{path.name} : aucun texte trouvé (PDF numérisé ?).")
+            job.log(tr("{name} : aucun texte trouvé (PDF numérisé ?).", name=path.name))
         dest = out_path(out, path, ".txt")
         dest.write_text(text, encoding="utf-8")
         return dest
@@ -501,7 +502,7 @@ class PdfRemoveMetadata(BatchTool):
         for page in w.pages:
             strip(page)
         if before:
-            job.log(f"{path.name} : retiré " + ", ".join(k.lstrip("/") for k in before))
+            job.log(tr("{name} : retiré ", name=path.name) + ", ".join(k.lstrip("/") for k in before))
         dest = out_path(out, path)
         w.write(str(dest))
         return dest
@@ -519,17 +520,18 @@ class PdfInfo(BatchTool):
 
     def process(self, job, path, o, out):
         r = PdfReader(str(path))
-        lines = [f"■ {path.name}", f"  Taille : {path.stat().st_size / 1024:.0f} Ko"]
-        lines.append(f"  Chiffré : {'oui' if r.is_encrypted else 'non'}")
+        lines = [f"■ {path.name}", tr("  Taille : {st_size:.0f} Ko", st_size=path.stat().st_size / 1024)]
+        lines.append(tr("  Chiffré : {v}", v='oui' if r.is_encrypted else 'non'))
         if r.is_encrypted and not r.decrypt(""):
             job.log("\n".join(lines + ["  (mot de passe requis pour en savoir plus)"]))
             return None
-        lines.append(f"  Pages : {len(r.pages)}")
+        lines.append(tr("  Pages : {n}", n=len(r.pages)))
         if r.pages:
             b = r.pages[0].mediabox
-            lines.append(f"  Format page 1 : {float(b.width) / 72 * 25.4:.0f} × {float(b.height) / 72 * 25.4:.0f} mm")
-        lines.append(f"  Version : {r.pdf_header}")
-        lines.append(f"  Formulaire : {'oui' if r.get_fields() else 'non'}")
+            lines.append(tr("  Format page 1 : {w:.0f} × {h:.0f} mm", w=float(b.width) / 72 * 25.4,
+                            h=float(b.height) / 72 * 25.4))
+        lines.append(tr("  Version : {v}", v=r.pdf_header))
+        lines.append(tr("  Formulaire : {v}", v=tr("oui") if r.get_fields() else tr("non")))
         for k, v in (r.metadata or {}).items():
             lines.append(f"  {k.lstrip('/')} : {v}")
         job.log("\n".join(lines))
@@ -654,7 +656,7 @@ class PdfPageNumbers(BatchTool):
                      "l": Qt.AlignmentFlag.AlignLeft}[pos[1]] | Qt.AlignmentFlag.AlignVCenter
             p.drawText(rect, align, text)
 
-        return apply_overlay(job, path, out_path(out, path, tag=" (numéroté)"), draw)
+        return apply_overlay(job, path, out_path(out, path, tag=tr(" (numéroté)")), draw)
 
 
 @register
@@ -679,9 +681,9 @@ class PdfWatermark(BatchTool):
         from PySide6.QtGui import QColor
 
         if not o["text"].strip():
-            return "Saisissez le texte du filigrane."
+            return tr("Saisissez le texte du filigrane.")
         if not QColor(o["color"]).isValid():
-            return f"Couleur invalide : {o['color']}"
+            return tr("Couleur invalide : {color}", color=o['color'])
         return None
 
     def process(self, job, path, o, out):
@@ -726,4 +728,4 @@ class PdfWatermark(BatchTool):
                 p.rotate(-math.degrees(math.atan2(h, w)))
             p.drawText(QRectF(-tw, -th, 2 * tw, 2 * th), Qt.AlignmentFlag.AlignCenter, text)
 
-        return apply_overlay(job, path, out_path(out, path, tag=" (filigrane)"), draw, sel)
+        return apply_overlay(job, path, out_path(out, path, tag=tr(" (filigrane)")), draw, sel)

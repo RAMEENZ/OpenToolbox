@@ -7,6 +7,7 @@ from PIL import Image, ImageOps
 
 from ...core import BatchTool, Opt, ToolError, out_path
 from .. import register
+from ...i18n import tr
 
 try:  # prise en charge HEIC/HEIF (photos d'iPhone) si pillow-heif est installé
     import pillow_heif
@@ -41,7 +42,7 @@ def open_image(path: Path) -> Image.Image:
         im = Image.open(path)
         im.load()
     except Exception as e:  # noqa: BLE001
-        raise ToolError(f"image illisible ({e}).")
+        raise ToolError(tr("image illisible ({e}).", e=e))
     return ImageOps.exif_transpose(im) or im
 
 
@@ -158,7 +159,7 @@ class ResizeImages(BatchTool):
             if f > 1 and not o["upscale"]:
                 f = 1
             new = im.resize((max(1, round(W * f)), max(1, round(H * f))), LZ) if f != 1 else im
-        job.log(f"{path.name} : {W}×{H} → {new.width}×{new.height}")
+        job.log(tr("{name} : {W}×{H} → {width}×{height}", name=path.name, W=W, H=H, width=new.width, height=new.height))
         return save_image(new, out_path(out, path), 92, im)
 
 
@@ -190,7 +191,7 @@ class CompressImages(BatchTool):
             ext = ".jpg"
         dest = save_image(new, out_path(out, path, ext), o["quality"], im if o["meta"] else None)
         before, after = path.stat().st_size, dest.stat().st_size
-        job.log(f"{path.name} : {before // 1024} Ko → {after // 1024} Ko ({(after - before) * 100 // max(before, 1):+d} %)")
+        job.log(tr("{name} : {before} Ko → {after} Ko ({after2:+d} %)", name=path.name, before=before // 1024, after=after // 1024, after2=(after - before) * 100 // max(before, 1)))
         return dest
 
 
@@ -242,7 +243,7 @@ class StripImageMetadata(BatchTool):
             if "transparency" in im.info:
                 clean.info["transparency"] = im.info["transparency"]
         if exif:
-            job.log(f"{path.name} : {len(exif)} champ(s) EXIF retiré(s)" + (" dont la position GPS" if gps else ""))
+            job.log(tr("{name} : {len_exif} champ(s) EXIF retiré(s)", name=path.name, len_exif=len(exif)) + (tr(" dont la position GPS") if gps else ""))
         return save_image(clean, out_path(out, path), 95)
 
     @staticmethod
@@ -264,7 +265,7 @@ class StripImageMetadata(BatchTool):
         else:
             kw = {"disposal": 2} if fmt == "GIF" else {"quality": 92} if fmt == "WEBP" else {}
             frames[0].save(dest, save_all=True, append_images=frames[1:], duration=durations, loop=loop, **kw)
-        job.log(f"{path.name} : métadonnées retirées des {len(frames)} images.")
+        job.log(tr("{name} : métadonnées retirées des {len_frames} images.", name=path.name, len_frames=len(frames)))
         return dest
 
 
@@ -305,7 +306,7 @@ class GrayscaleImages(BatchTool):
             try:
                 new = ImageOps.expand(im.convert("RGBA") if im.mode == "P" else im, o["border"], o["color"])
             except ValueError:
-                raise ToolError(f"couleur invalide : {o['color']}")
+                raise ToolError(tr("couleur invalide : {color}", color=o['color']))
         return save_image(new, out_path(out, path), 92, im)
 
 
@@ -327,9 +328,9 @@ class ImageInfo(BatchTool):
             lines = [f"■ {path.name}", f"  Format : {im.format}  •  {im.width}×{im.height} px  •  mode {im.mode}",
                      f"  Poids : {path.stat().st_size / 1024:.0f} Ko"]
             if dpi := im.info.get("dpi"):
-                lines.append(f"  Résolution : {round(dpi[0])} ppp")
+                lines.append(tr("  Résolution : {round} ppp", round=round(dpi[0])))
             if im.info.get("icc_profile"):
-                lines.append("  Profil ICC : oui")
+                lines.append(tr("  Profil ICC : oui"))
             exif = im.getexif()
             for k, v in exif.items():
                 lines.append(f"  {TAGS.get(k, k)} : {v}")
@@ -429,9 +430,9 @@ class WatermarkImages(BatchTool):
 
     def validate(self, o):
         if o["kind"] == "text" and not o["text"].strip():
-            return "Saisissez le texte du filigrane."
+            return tr("Saisissez le texte du filigrane.")
         if o["kind"] == "logo" and not (o["logo"] and Path(o["logo"]).is_file()):
-            return "Choisissez l'image du logo."
+            return tr("Choisissez l'image du logo.")
         return None
 
     def _mark(self, o, W: int) -> Image.Image:
@@ -454,7 +455,7 @@ class WatermarkImages(BatchTool):
         try:
             color = ImageColor.getrgb(o["color"])
         except ValueError:
-            raise ToolError(f"couleur invalide : {o['color']}")
+            raise ToolError(tr("couleur invalide : {color}", color=o['color']))
         mark = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         if o["shadow"]:
             sh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -486,7 +487,7 @@ class WatermarkImages(BatchTool):
         res = Image.alpha_composite(base, layer)
         if "A" not in im.getbands() and not (im.mode == "P" and "transparency" in im.info):
             res = res.convert("RGB")
-        return save_image(res, out_path(out, path, tag=" (filigrane)"), 92, im)
+        return save_image(res, out_path(out, path, tag=tr(" (filigrane)")), 92, im)
 
 
 @register
@@ -527,7 +528,7 @@ class CollageImages(BatchTool):
         try:
             bg = Image.new("RGBA", (1, 1), o["bg"]).getpixel((0, 0))
         except ValueError:
-            raise ToolError(f"couleur invalide : {o['bg']}")
+            raise ToolError(tr("couleur invalide : {bg}", bg=o['bg']))
         LZ = Image.Resampling.LANCZOS
         if o["layout"] == "h":
             row = [im.resize((max(1, round(im.width * S / im.height)), S), LZ) for im in imgs]
@@ -565,7 +566,7 @@ class CollageImages(BatchTool):
                 r, c = divmod(k, cols)
                 canvas.alpha_composite(t, (gap + c * (cw + gap) + dx, gap + r * (ch + gap) + dy))
         dest = unique_path(out / f"{safe_name(o['name'] or 'Collage')}.{o['fmt']}")
-        job.log(f"Collage de {len(imgs)} images : {canvas.width}×{canvas.height} px")
+        job.log(tr("Collage de {len_imgs} images : {width}×{height} px", len_imgs=len(imgs), width=canvas.width, height=canvas.height))
         return save_image(canvas if o["fmt"] == "png" else canvas.convert("RGB"), dest, 92)
 
 
@@ -603,7 +604,7 @@ class CropRatio(BatchTool):
                 diff = ImageChops.difference(rgb, Image.new("RGB", rgb.size, bgc)).convert("L")
                 box = diff.point(lambda v: 255 if v > o["tol"] else 0).getbbox()
             if not box:
-                raise ToolError("image unie : rien à rogner.")
+                raise ToolError(tr("image unie : rien à rogner."))
             res = im.crop(box)
         else:
             spec = o["custom"] if o["ratio"] == "custom" else o["ratio"]
@@ -612,7 +613,7 @@ class CropRatio(BatchTool):
                 if a <= 0 or b <= 0:
                     raise ValueError
             except ValueError:
-                raise ToolError(f"format invalide : « {spec} » (ex. 21:9)")
+                raise ToolError(tr("format invalide : « {spec} » (ex. 21:9)", spec=spec))
             W, H = im.size
             if W / H > a / b:
                 w, h = round(H * a / b), H
@@ -621,8 +622,8 @@ class CropRatio(BatchTool):
             x = {"l": 0, "r": W - w}.get(o["anchor"], (W - w) // 2)
             y = {"t": 0, "b": H - h}.get(o["anchor"], (H - h) // 2)
             res = im.crop((x, y, x + w, y + h))
-        job.log(f"{path.name} : {im.width}×{im.height} → {res.width}×{res.height}")
-        return save_image(res, out_path(out, path, tag=" (recadré)"), 95, im)
+        job.log(tr("{name} : {width}×{height} → {width2}×{height2}", name=path.name, width=im.width, height=im.height, width2=res.width, height2=res.height))
+        return save_image(res, out_path(out, path, tag=tr(" (recadré)")), 95, im)
 
 
 @register
@@ -662,8 +663,8 @@ class IconSet(BatchTool):
             ImageDraw.Draw(mask).rounded_rectangle((0, 0, 1023, 1023), radius=int(512 * o["radius"] / 100), fill=255)
             sq.putalpha(Image.composite(sq.split()[-1], Image.new("L", sq.size, 0), mask))
         if min(im.size) < 256:
-            job.log(f"⚠ {path.name} : image petite ({im.width}×{im.height}), les grandes icônes seront floues.")
-        d = out / f"{safe_name(path.stem)} - icônes"
+            job.log(tr("⚠ {name} : image petite ({width}×{height}), les grandes icônes seront floues.", name=path.name, width=im.width, height=im.height))
+        d = out / tr("{stem} - icônes", stem=safe_name(path.stem))
         d.mkdir(exist_ok=True)
         res = []
         for s in (16, 32, 48, 64, 128, 256, 512, 1024):
@@ -675,5 +676,5 @@ class IconSet(BatchTool):
         sq.resize((180, 180), Image.Resampling.LANCZOS).save(d / "apple-touch-icon.png")
         if "ICNS" in Image.SAVE:
             sq.save(d / "app.icns")
-        job.log(f"{path.name} : {len(list(d.iterdir()))} fichiers d'icônes")
+        job.log(tr("{name} : {len} fichiers d'icônes", name=path.name, len=len(list(d.iterdir()))))
         return d

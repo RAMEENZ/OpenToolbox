@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ...core import BatchTool, Opt, ToolError, human_size
 from .. import register
+from ...i18n import tr
 
 CAT = "Fichiers"
 CHUNK = 1 << 20
@@ -90,17 +91,17 @@ class SecureDelete(BatchTool):
 
     def validate(self, o):
         if not o["confirm"]:
-            return "Cochez la case de confirmation : l'effacement est irréversible."
+            return tr("Cochez la case de confirmation : l'effacement est irréversible.")
         return None
 
     def process(self, job, path, o, out):
         if path.is_symlink():
             path.unlink()  # on supprime le lien, jamais sa cible
-            job.log(f"Lien supprimé : {path}")
+            job.log(tr("Lien supprimé : {path}", path=path))
             return None
         if path.is_dir():
             if _protected(path):
-                raise ToolError(f"dossier protégé, effacement refusé : {path}")
+                raise ToolError(tr("dossier protégé, effacement refusé : {path}", path=path))
             files = []
             for root, dirs, names in os.walk(path, followlinks=False):
                 r = Path(root)
@@ -123,8 +124,8 @@ class SecureDelete(BatchTool):
                             reverse=True):
                 d.rmdir()
             path.rmdir()
-            job.log(f"✔ Dossier détruit : {path} ({len(files)} fichier(s), {human_size(done)})")
+            job.log(tr("✔ Dossier détruit : {path} ({len_files} fichier(s), {human_size_done})", path=path, len_files=len(files), human_size_done=human_size(done)))
             return None
         size = shred_file(job, path, o["passes"])
-        job.log(f"✔ Détruit : {path} ({human_size(size)})")
+        job.log(tr("✔ Détruit : {path} ({human_size_size})", path=path, human_size_size=human_size(size)))
         return None

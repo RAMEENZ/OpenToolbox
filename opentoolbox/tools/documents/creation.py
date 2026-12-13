@@ -18,6 +18,7 @@ from ...core import BatchTool, Opt, Tool, ToolError, error, header, info, out_pa
     unique_path
 from .. import register
 from .conversion import soffice_convert
+from ...i18n import tr
 
 CAT = "Documents"
 
@@ -69,6 +70,7 @@ def eur(x: float) -> str:
 @register
 class InvoiceMaker(Tool):
     id = "invoice"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Créer une facture ou un devis"
     category = CAT
     description = "Remplissez vos coordonnées, le client et les lignes : OpenToolbox produit un PDF propre avec totaux HT, TVA et TTC."
@@ -376,7 +378,7 @@ class CsvToExcel(BatchTool):
             rows, delim = _sniff_rows(text, "auto")
             rows = [r for r in rows if any(c.strip() for c in r)]
             sheets.append((p.stem, rows))
-            job.log(f"{p.name} : {len(rows)} lignes, séparateur « {delim if delim != chr(9) else 'tabulation'} »")
+            job.log(tr("{name} : {len_rows} lignes, séparateur « {v} »", name=p.name, len_rows=len(rows), v=delim if delim != chr(9) else 'tabulation'))
         if o["merge"] and len(sheets) > 1:
             dest = unique_path(out / "Classeur.xlsx")
             write_xlsx(dest, sheets)
@@ -409,7 +411,7 @@ class DocumentsToText(BatchTool):
             if text is not None:
                 dest = out_path(out, path, ".txt")
                 dest.write_text(text, encoding="utf-8")
-                job.log(f"{path.name} : {len(text.split())} mots")
+                job.log(tr("{name} : {len} mots", name=path.name, len=len(text.split())))
                 return dest
         if ext in (".pptx", ".ppt", ".odp"):
             return self.via_pdf(job, path, out)
@@ -528,7 +530,7 @@ class SubtitleTool(BatchTool):
 
         cues = parse_subs(read_text_any(path)[0])
         if not cues:
-            raise ToolError("aucun sous-titre reconnu dans ce fichier.")
+            raise ToolError(tr("aucun sous-titre reconnu dans ce fichier."))
         a, _, b = o["fps"].partition("/")
         k = float(b) / float(a) if b else 1.0  # facteur sur les horodatages
         cues = [((s * k) + o["shift"], (e * k) + o["shift"], t) for s, e, t in cues]
@@ -544,7 +546,7 @@ class SubtitleTool(BatchTool):
         tag = f" ({o['shift']:+g} s)".replace(".", ",") if o["shift"] else ""
         dest = out_path(out, path, "." + fmt, tag)
         dest.write_text(body + "\n", encoding="utf-8")
-        job.log(f"{path.name} : {len(cues)} sous-titres" + (f", {neg} supprimé(s) (avant le début)" if neg else ""))
+        job.log(tr("{name} : {len_cues} sous-titres", name=path.name, len_cues=len(cues)) + (tr(", {neg} supprimé(s) (avant le début)", neg=neg) if neg else ""))
         return dest
 
 
@@ -567,7 +569,7 @@ class MailMerge(BatchTool):
     ]
 
     def validate(self, o):
-        return None if o["template"] and Path(o["template"]).is_file() else "Choisissez le fichier modèle."
+        return None if o["template"] and Path(o["template"]).is_file() else tr("Choisissez le fichier modèle.")
 
     def process_all(self, job, paths, o, out):
         from ..fichiers.dossiers import read_text_any
@@ -580,12 +582,12 @@ class MailMerge(BatchTool):
         rows, _ = _sniff_rows(read_text_any(paths[0])[0], "auto")
         rows = [r for r in rows if any(c.strip() for c in r)]
         if len(rows) < 2:
-            raise ToolError("le CSV doit contenir une ligne d'en-tête et au moins une ligne de données.")
+            raise ToolError(tr("le CSV doit contenir une ligne d'en-tête et au moins une ligne de données."))
         head = [h.strip() for h in rows[0]]
         fields = set(re.findall(r"\{\{\s*([^}]+?)\s*\}\}", tpl))
         missing = [f for f in fields if f not in head]
         if missing:
-            job.log(f"⚠ Champs du modèle absents du CSV : {', '.join(missing)} (colonnes : {', '.join(head)})")
+            job.log(tr("⚠ Champs du modèle absents du CSV : {join_missing} (colonnes : {join_head})", join_missing=', '.join(missing), join_head=', '.join(head)))
 
         def fill(text, rec, escape_html):
             def rep(m):
@@ -625,7 +627,7 @@ class MailMerge(BatchTool):
                 re.sub(r"(?is)^.*?<body[^>]*>|</body>.*$", "", p) for p in pages)
             html_to_pdf(f"<html><body>{joined}</body></html>", dest, 18, base=tpl_path.parent)
             res.append(dest)
-        job.log(f"{len(records)} document(s) générés")
+        job.log(tr("{len_records} document(s) générés", len_records=len(records)))
         return res
 
 

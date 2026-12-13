@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from ...core import BatchTool, Opt, OptionsForm, Tool, ToolError, error, header, mono_font
 from .. import register
+from ...i18n import tr
 
 CAT = "Texte et développement"
 
@@ -45,13 +46,13 @@ class RegexPage(QWidget):
         form = QFormLayout()
         self.pattern = QLineEdit()
         self.pattern.setFont(mono_font())
-        self.pattern.setPlaceholderText(r"ex. (\w+)@(\w+)\.com")
-        form.addRow("Expression", self.pattern)
+        self.pattern.setPlaceholderText(tr(r"ex. (\w+)@(\w+)\.com"))
+        form.addRow(tr("Expression"), self.pattern)
         flags = QHBoxLayout()
-        self.fi = QCheckBox("Ignorer la casse")
-        self.fm = QCheckBox("Multiligne (^ $ par ligne)")
-        self.fs = QCheckBox("Le point inclut les retours à la ligne")
-        self.fx = QCheckBox("Mode verbeux")
+        self.fi = QCheckBox(tr("Ignorer la casse"))
+        self.fm = QCheckBox(tr("Multiligne (^ $ par ligne)"))
+        self.fs = QCheckBox(tr("Le point inclut les retours à la ligne"))
+        self.fx = QCheckBox(tr("Mode verbeux"))
         for c in (self.fi, self.fm, self.fs, self.fx):
             flags.addWidget(c)
             c.toggled.connect(self.schedule)
@@ -59,13 +60,13 @@ class RegexPage(QWidget):
         form.addRow("", flags)
         self.repl = QLineEdit()
         self.repl.setFont(mono_font())
-        self.repl.setPlaceholderText(r"remplacement (facultatif) — \1 ou \g<nom> pour les groupes")
-        form.addRow("Remplacer par", self.repl)
+        self.repl.setPlaceholderText(tr(r"remplacement (facultatif) — \1 ou \g<nom> pour les groupes"))
+        form.addRow(tr("Remplacer par"), self.repl)
         lay.addLayout(form)
         split = QSplitter(Qt.Orientation.Vertical)
         self.text = QPlainTextEdit()
         self.text.setFont(mono_font())
-        self.text.setPlaceholderText("Texte à tester…")
+        self.text.setPlaceholderText(tr("Texte à tester…"))
         split.addWidget(self.text)
         self.result = QPlainTextEdit()
         self.result.setReadOnly(True)
@@ -95,7 +96,7 @@ class RegexPage(QWidget):
         try:
             rx = re.compile(pat, flags)
         except re.error as e:
-            self.status.setText(f"⚠ Expression invalide : {e}")
+            self.status.setText(tr("⚠ Expression invalide : {e}", e=e))
             self.status.setStyleSheet("color:#d33")
             return
         self.status.setStyleSheet("")
@@ -128,14 +129,14 @@ class RegexPage(QWidget):
         for i, m in enumerate(matches, 1):
             lines.append(f"#{i}  [{m.start()}-{m.end()}]  «{m.group(0)}»")
             for g in range(1, (rx.groups or 0) + 1):
-                lines.append(f"     groupe {g}{' (' + names[g] + ')' if g in names else ''} : «{m.group(g)}»")
+                lines.append(tr("     groupe {g}{v} : «{group_g}»", g=g, v=' (' + names[g] + ')' if g in names else '', group_g=m.group(g)))
         if self.repl.text():
             try:
-                lines += ["", "— Résultat du remplacement —", rx.sub(self.repl.text(), text)]
+                lines += ["", tr("— Résultat du remplacement —"), rx.sub(self.repl.text(), text)]
             except (re.error, IndexError) as e:
-                lines += ["", f"⚠ Remplacement invalide : {e}"]
+                lines += ["", tr("⚠ Remplacement invalide : {e}", e=e)]
         self.result.setPlainText("\n".join(lines))
-        self.status.setText(f"{len(matches)} correspondance(s)")
+        self.status.setText(tr("{len_matches} correspondance(s)", len_matches=len(matches)))
 
 
 # --------------------------------------------------------------------------- diff
@@ -160,25 +161,25 @@ class DiffPage(QWidget):
         lay.addWidget(header(tool))
         split = QSplitter(Qt.Orientation.Horizontal)
         self.a, self.b = QPlainTextEdit(), QPlainTextEdit()
-        for w, ph in ((self.a, "Texte d'origine"), (self.b, "Texte modifié")):
+        for w, ph in ((self.a, tr("Texte d'origine")), (self.b, tr("Texte modifié"))):
             w.setFont(mono_font())
             w.setPlaceholderText(ph)
             box = QWidget()
             bl = QVBoxLayout(box)
             bl.setContentsMargins(0, 0, 0, 0)
-            btn = QPushButton("Ouvrir un fichier…")
+            btn = QPushButton(tr("Ouvrir un fichier…"))
             btn.clicked.connect(lambda _=False, w=w: self.load(w))
             bl.addWidget(w)
             bl.addWidget(btn)
             split.addWidget(box)
         lay.addWidget(split, 1)
         row = QHBoxLayout()
-        go = QPushButton("Comparer")
+        go = QPushButton(tr("Comparer"))
         go.setDefault(True)
         go.clicked.connect(self.compare)
-        self.icase = QCheckBox("Ignorer la casse")
-        self.ispace = QCheckBox("Ignorer les espaces")
-        self.only = QCheckBox("Masquer les lignes identiques")
+        self.icase = QCheckBox(tr("Ignorer la casse"))
+        self.ispace = QCheckBox(tr("Ignorer les espaces"))
+        self.only = QCheckBox(tr("Masquer les lignes identiques"))
         row.addWidget(go)
         for c in (self.icase, self.ispace, self.only):
             row.addWidget(c)
@@ -191,7 +192,7 @@ class DiffPage(QWidget):
         lay.addWidget(self.view, 2)
 
     def load(self, w):
-        p, _ = QFileDialog.getOpenFileName(self, "Ouvrir un fichier texte")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Ouvrir un fichier texte"))
         if p:
             from ..fichiers.dossiers import read_text_any
 
@@ -234,7 +235,7 @@ class DiffPage(QWidget):
                 right = cell(jb, B[jb], GREEN if tag == "insert" or ia >= i2 else YEL) if jb < j2 else cell(None, "", None)
                 rows.append(f"<tr>{left}{right}</tr>")
         self.view.setHtml('<table width="100%" cellspacing="0" cellpadding="2">' + "".join(rows) + "</table>")
-        self.summary.setText("Les textes sont identiques." if not (add or rem) else f"+{add} ligne(s), −{rem} ligne(s)")
+        self.summary.setText(tr("Les textes sont identiques.") if not (add or rem) else tr("+{add} ligne(s), −{rem} ligne(s)", add=add, rem=rem))
 
 
 # --------------------------------------------------------------------------- couleurs
@@ -315,9 +316,9 @@ class ColorPage(QWidget):
         row = QHBoxLayout()
         self.input = QLineEdit("#3b82f6")
         self.input.setPlaceholderText("#3b82f6, rgb(59,130,246), hsl(217,91%,60%), tomato…")
-        pick = QPushButton("Choisir / pipette…")
+        pick = QPushButton(tr("Choisir / pipette…"))
         pick.clicked.connect(self.pick)
-        row.addWidget(QLabel("Couleur :"))
+        row.addWidget(QLabel(tr("Couleur :")))
         row.addWidget(self.input, 1)
         row.addWidget(pick)
         lay.addLayout(row)
@@ -333,15 +334,15 @@ class ColorPage(QWidget):
             e = QLineEdit()
             e.setReadOnly(True)
             e.setFont(mono_font())
-            b = QPushButton("Copier")
+            b = QPushButton(tr("Copier"))
             b.clicked.connect(lambda _=False, e=e: QGuiApplication.clipboard().setText(e.text()))
             self.grid.addWidget(QLabel(k), i, 0)
             self.grid.addWidget(e, i, 1)
             self.grid.addWidget(b, i, 2)
             self.fields[k] = e
-        lay.addWidget(QLabel("<b>Palette d'une image</b>"))
+        lay.addWidget(QLabel(tr("<b>Palette d'une image</b>")))
         prow = QHBoxLayout()
-        pbtn = QPushButton("Choisir une image…")
+        pbtn = QPushButton(tr("Choisir une image…"))
         pbtn.clicked.connect(self.palette)
         prow.addWidget(pbtn)
         self.pal = QHBoxLayout()
@@ -352,7 +353,7 @@ class ColorPage(QWidget):
         self.update()
 
     def pick(self):
-        c = QColorDialog.getColor(self.current() or QColor("white"), self, "Choisir une couleur",
+        c = QColorDialog.getColor(self.current() or QColor("white"), self, tr("Choisir une couleur"),
                                   QColorDialog.ColorDialogOption.ShowAlphaChannel)
         if c.isValid():
             self.input.setText(c.name(QColor.NameFormat.HexArgb if c.alpha() < 255 else QColor.NameFormat.HexRgb))
@@ -382,18 +383,18 @@ class ColorPage(QWidget):
         self.fields["RGB"].setText(f"rgb({r} {g} {b}{alpha})")
         self.fields["HSL"].setText(f"hsl({h * 360:.0f} {s * 100:.0f}% {l_ * 100:.0f}%{alpha})")
         self.fields["HSV"].setText(f"hsv({hv * 360:.0f}, {sv * 100:.0f}%, {vv * 100:.0f}%)")
-        self.fields["CMJN"].setText("cmjn(" + ", ".join(f"{x * 100:.0f}%" for x in (*cmyk, k)) + ")")
+        self.fields["CMJN"].setText(tr("cmjn(") + ", ".join(f"{x * 100:.0f}%" for x in (*cmyk, k)) + ")")
         self.fields["OKLCH"].setText(f"oklch({L * 100:.1f}% {C:.3f} {H:.1f}{alpha})")
         self.fields["Flottants"].setText(f"{r / 255:.3f}, {g / 255:.3f}, {b / 255:.3f}, {a:.3f}")
         cw, cb = contrast(c, QColor("white")), contrast(c, QColor("black"))
 
         def grade(x):
-            return "AAA" if x >= 7 else "AA" if x >= 4.5 else "AA gros texte" if x >= 3 else "insuffisant"
+            return "AAA" if x >= 7 else "AA" if x >= 4.5 else tr("AA gros texte") if x >= 3 else "insuffisant"
 
-        self.fields["Contraste"].setText(f"sur blanc {cw:.2f}:1 ({grade(cw)}) • sur noir {cb:.2f}:1 ({grade(cb)})")
+        self.fields["Contraste"].setText(tr("sur blanc {cw:.2f}:1 ({grade_cw}) • sur noir {cb:.2f}:1 ({grade_cb})", cw=cw, grade_cw=grade(cw), cb=cb, grade_cb=grade(cb)))
 
     def palette(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Choisir une image", "", "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.heic)")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Choisir une image"), "", tr("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.heic)"))
         if not p:
             return
         from ..images.essentiels import flatten, open_image
@@ -466,8 +467,8 @@ class QrPage(QWidget):
         ])
         left.addWidget(self.form)
         btns = QHBoxLayout()
-        for lab, fn in (("Enregistrer en PNG…", self.save_png), ("Enregistrer en SVG…", self.save_svg),
-                        ("Copier l'image", self.copy)):
+        for lab, fn in ((tr("Enregistrer en PNG…"), self.save_png), (tr("Enregistrer en SVG…"), self.save_svg),
+                        (tr("Copier l'image"), self.copy)):
             b = QPushButton(lab)
             b.clicked.connect(fn)
             btns.addWidget(b)
@@ -537,14 +538,14 @@ class QrPage(QWidget):
     def save_png(self):
         if not self.img:
             return
-        p, _ = QFileDialog.getSaveFileName(self, "Enregistrer", "qrcode.png", "PNG (*.png)")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Enregistrer"), "qrcode.png", tr("PNG (*.png)"))
         if p:
             self.img.resize((self.img.width * 2, self.img.height * 2), 0).save(p)
 
     def save_svg(self):
         import qrcode.image.svg
 
-        p, _ = QFileDialog.getSaveFileName(self, "Enregistrer", "qrcode.svg", "SVG (*.svg)")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Enregistrer"), "qrcode.svg", tr("SVG (*.svg)"))
         if p:
             img = self.build().make_image(image_factory=qrcode.image.svg.SvgPathFillImage)
             img.save(p)
@@ -588,6 +589,6 @@ class HashFiles(BatchTool):
         exp = o["expected"].strip().lower()
         if exp:
             ok = any(h.hexdigest() == exp for h in hs)
-            lines.append("  ✔ Correspond à l'empreinte attendue." if ok else "  ✖ NE correspond PAS à l'empreinte attendue !")
+            lines.append(tr("  ✔ Correspond à l'empreinte attendue.") if ok else tr("  ✖ NE correspond PAS à l'empreinte attendue !"))
         job.log("\n".join(lines))
         return None

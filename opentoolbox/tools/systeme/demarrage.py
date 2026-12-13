@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from ...core import IS_MAC, IS_WINDOWS, Tool, ToolError, error, header, page_problem, panel, reveal, safe_name, unique_path
 from .. import register
+from ...i18n import tr
 
 CAT = "Système"
 
@@ -97,14 +98,14 @@ def linux_entries() -> list[StartupEntry]:
             v = read_desktop(p)
             if v.get("Type", "Application") != "Application":
                 continue
-            res[p.name] = StartupEntry(_desktop_name(v, p), v.get("Exec", ""), _desktop_enabled(v), "Système", True,
+            res[p.name] = StartupEntry(_desktop_name(v, p), v.get("Exec", ""), _desktop_enabled(v), tr("Système"), True,
                                        False, str(p), "xdg-system")
     for p in sorted(xdg_user_dir().glob("*.desktop")):
         v = read_desktop(p)
         sys_entry = res.get(p.name)
         if sys_entry:  # copie utilisateur qui remplace une entrée système (souvent pour la désactiver)
             res[p.name] = StartupEntry(_desktop_name(v, p), v.get("Exec", "") or sys_entry.command, _desktop_enabled(v),
-                                       "Système (réglé pour vous)", True, False, str(p), "xdg-user")
+                                       tr("Système (réglé pour vous)"), True, False, str(p), "xdg-user")
         else:
             res[p.name] = StartupEntry(_desktop_name(v, p), v.get("Exec", ""), _desktop_enabled(v), "Vous", True, True,
                                        str(p), "xdg-user")
@@ -125,8 +126,7 @@ def linux_toggle(e: StartupEntry, on: bool) -> None:
 def linux_add(name: str, command: str) -> Path:
     xdg_user_dir().mkdir(parents=True, exist_ok=True)
     dest = unique_path(xdg_user_dir() / f"{safe_name(name).replace(' ', '-').lower()}.desktop")
-    dest.write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\nX-GNOME-Autostart-enabled=true\n"
-                    "Hidden=false\nComment=Ajouté avec OpenToolbox\n", encoding="utf-8")
+    dest.write_text(tr("[Desktop Entry]\nType=Application\nName={name}\nExec={command}\nX-GNOME-Autostart-enabled=true\nHidden=false\nComment=Ajouté avec OpenToolbox\n", name=name, command=command), encoding="utf-8")
     return dest
 
 
@@ -157,7 +157,7 @@ def windows_entries() -> list[StartupEntry]:
 
     res = []
     for root, label, kind in ((winreg.HKEY_CURRENT_USER, "Vous", "reg-user"),
-                              (winreg.HKEY_LOCAL_MACHINE, "Tous les utilisateurs", "reg-machine")):
+                              (winreg.HKEY_LOCAL_MACHINE, tr("Tous les utilisateurs"), "reg-machine")):
         try:
             with winreg.OpenKey(root, RUN) as k:
                 i = 0
@@ -177,7 +177,7 @@ def windows_entries() -> list[StartupEntry]:
             if p.name.lower() == "desktop.ini":
                 continue
             res.append(StartupEntry(p.stem, str(p), _approved(winreg.HKEY_CURRENT_USER, "StartupFolder", p.name),
-                                    "Dossier Démarrage", True, True, str(p), "folder"))
+                                    tr("Dossier Démarrage"), True, True, str(p), "folder"))
     return sorted(res, key=lambda e: e.name.casefold())
 
 
@@ -204,7 +204,7 @@ def windows_remove(e: StartupEntry) -> None:
             winreg.DeleteValue(k, e.key)
     elif e.kind == "folder":
         if not QFile.moveToTrash(e.key):
-            raise ToolError("impossible de mettre le raccourci à la corbeille : il n'a pas été supprimé.")
+            raise ToolError(tr("impossible de mettre le raccourci à la corbeille : il n'a pas été supprimé."))
 
 
 # --------------------------------------------------------------------------- macOS (LaunchAgents)
@@ -229,7 +229,7 @@ def mac_entries() -> list[StartupEntry]:
                                                                                                     domain))}
     res = []
     for folder, label, kind in ((mac_user_dir(), "Vous", "la-user"), (Path("/Library/LaunchAgents"),
-                                                                       "Tous les utilisateurs", "la-system")):
+                                                                       tr("Tous les utilisateurs"), "la-system")):
         if not folder.is_dir():
             continue
         for f in sorted(folder.glob("*.plist")):
@@ -237,7 +237,7 @@ def mac_entries() -> list[StartupEntry]:
                 with open(f, "rb") as fh:
                     d = plistlib.load(fh)
             except Exception:  # noqa: BLE001 — affiché quand même : un élément de démarrage ne doit pas être caché
-                res.append(StartupEntry(f.stem, "(fichier illisible : ouvrez-le pour vérifier ce qu'il lance)", True,
+                res.append(StartupEntry(f.stem, tr("(fichier illisible : ouvrez-le pour vérifier ce qu'il lance)"), True,
                                         label, False, False, str(f), kind))
                 continue
             lab = str(d.get("Label") or f.stem)
@@ -293,9 +293,9 @@ class StartupPage(QWidget):
         self.tool = tool
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Lancés à l'ouverture de session")
+        box, bl = panel(tr("Lancés à l'ouverture de session"))
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Actif", "Programme", "Commande", "Origine"])
+        self.table.setHorizontalHeaderLabels([tr("Actif"), tr("Programme"), tr("Commande"), tr("Origine")])
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
@@ -309,16 +309,16 @@ class StartupPage(QWidget):
         bl.addWidget(self.table, 1)
         lay.addWidget(box, 1)
         row = QHBoxLayout()
-        for label, fn in (("＋ Ajouter un programme…", self.add), ("Retirer", self.remove),
-                          ("📂 Ouvrir le dossier", self.open_folder), ("↻ Actualiser", self.refresh)):
+        for label, fn in ((tr("＋ Ajouter un programme…"), self.add), (tr("Retirer"), self.remove),
+                          (tr("📂 Ouvrir le dossier"), self.open_folder), (tr("↻ Actualiser"), self.refresh)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             row.addWidget(b)
         row.addStretch()
         lay.addLayout(row)
-        note = QLabel("Les changements prennent effet à la prochaine ouverture de session. Désactiver ne supprime "
-                      "rien : vous pouvez réactiver à tout moment." + (
-                          " Les entrées « Tous les utilisateurs » se modifient en administrateur." if IS_WINDOWS else ""))
+        note = QLabel(tr("Les changements prennent effet à la prochaine ouverture de session. Désactiver ne supprime "
+                      "rien : vous pouvez réactiver à tout moment.") + (
+                          tr(" Les entrées « Tous les utilisateurs » se modifient en administrateur.") if IS_WINDOWS else ""))
         note.setObjectName("Muted")
         note.setWordWrap(True)
         lay.addWidget(note)
@@ -333,7 +333,7 @@ class StartupPage(QWidget):
             self.items = entries()
             page_problem(self)
         except Exception as e:  # noqa: BLE001
-            page_problem(self, f"Lecture impossible : {e}")
+            page_problem(self, tr("Lecture impossible : {e}", e=e))
             self.items = []
         self.table.setRowCount(len(self.items))
         for i, it in enumerate(self.items):
@@ -357,7 +357,7 @@ class StartupPage(QWidget):
         try:
             (windows_toggle if IS_WINDOWS else mac_toggle if IS_MAC else linux_toggle)(it, on)
         except Exception as e:  # noqa: BLE001
-            error(self, f"Modification impossible : {e}")
+            error(self, tr("Modification impossible : {e}", e=e))
         self.refresh()
 
     def selected(self) -> StartupEntry | None:
@@ -365,11 +365,11 @@ class StartupPage(QWidget):
         return self.items[r] if 0 <= r < len(self.items) else None
 
     def add(self):
-        flt = "Programmes (*.exe *.bat *.cmd *.lnk);;Tous les fichiers (*)" if IS_WINDOWS else "Tous les fichiers (*)"
-        p, _ = QFileDialog.getOpenFileName(self, "Programme à lancer au démarrage", "", flt)
+        flt = tr("Programmes (*.exe *.bat *.cmd *.lnk);;Tous les fichiers (*)") if IS_WINDOWS else tr("Tous les fichiers (*)")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Programme à lancer au démarrage"), "", flt)
         if not p:
             return
-        name, ok = QInputDialog.getText(self, self.tool.name, "Nom affiché :", text=Path(p).stem)
+        name, ok = QInputDialog.getText(self, self.tool.name, tr("Nom affiché :"), text=Path(p).stem)
         if not ok or not name.strip():
             return
         try:
@@ -380,27 +380,27 @@ class StartupPage(QWidget):
             else:
                 linux_add(name.strip(), shlex.quote(p))
         except Exception as e:  # noqa: BLE001
-            error(self, f"Ajout impossible : {e}")
+            error(self, tr("Ajout impossible : {e}", e=e))
         self.refresh()
 
     def remove(self):
         it = self.selected()
         if not it:
-            error(self, "Sélectionnez une ligne.")
+            error(self, tr("Sélectionnez une ligne."))
             return
         if not it.removable:
-            error(self, "Cette entrée appartient au système : désactivez-la plutôt (décochez « Actif »).")
+            error(self, tr("Cette entrée appartient au système : désactivez-la plutôt (décochez « Actif »)."))
             return
-        if QMessageBox.question(self, self.tool.name, f"Retirer « {it.name} » du démarrage ?") != \
+        if QMessageBox.question(self, self.tool.name, tr("Retirer « {name} » du démarrage ?", name=it.name)) != \
                 QMessageBox.StandardButton.Yes:
             return
         try:
             if IS_WINDOWS:
                 windows_remove(it)
             elif not QFile.moveToTrash(it.key):
-                raise ToolError("impossible de mettre l'entrée à la corbeille : elle n'a pas été supprimée.")
+                raise ToolError(tr("impossible de mettre l'entrée à la corbeille : elle n'a pas été supprimée."))
         except Exception as e:  # noqa: BLE001
-            error(self, f"Suppression impossible : {e}")
+            error(self, tr("Suppression impossible : {e}", e=e))
         self.refresh()
 
     def open_folder(self):

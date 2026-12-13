@@ -11,13 +11,14 @@ from pathlib import Path
 
 from ...core import BatchTool, Opt, ToolError, csv_safe, from_timestamp, human_size, out_path, safe_name, unique_path
 from .. import register
+from ...i18n import N_, tr
 
 CAT = "Fichiers"
 
 
 def need_dir(p: Path) -> Path:
     if not p.is_dir():
-        raise ToolError(f"{p.name} n'est pas un dossier.")
+        raise ToolError(tr("{name} n'est pas un dossier.", name=p.name))
     return p
 
 
@@ -60,15 +61,15 @@ class CompareFolders(BatchTool):
 
     def process_all(self, job, paths, o, out):
         if len(paths) != 2:
-            raise ToolError("choisissez exactement deux dossiers.")
+            raise ToolError(tr("choisissez exactement deux dossiers."))
         a, b = (need_dir(p) for p in paths)
         ra, rb = a.resolve(), b.resolve()
         if ra == rb:
-            raise ToolError("c'est deux fois le même dossier.")
+            raise ToolError(tr("c'est deux fois le même dossier."))
         if ra.is_relative_to(rb) or rb.is_relative_to(ra):
             # l'un contient l'autre : la comparaison mélangerait les deux et la copie recopierait le dossier en lui-même
-            raise ToolError("un des deux dossiers est à l'intérieur de l'autre : choisissez deux dossiers distincts.")
-        job.log(f"Analyse de {a} et {b}…")
+            raise ToolError(tr("un des deux dossiers est à l'intérieur de l'autre : choisissez deux dossiers distincts."))
+        job.log(tr("Analyse de {a} et {b}…", a=a, b=b))
         fa = {p.relative_to(a): p for p in walk_files(a, o["hidden"])}
         fb = {p.relative_to(b): p for p in walk_files(b, o["hidden"])}
         only_a = sorted(set(fa) - set(fb))
@@ -80,21 +81,21 @@ class CompareFolders(BatchTool):
             job.fraction(i / max(len(common), 1) * (0.8 if o["copy"] else 1))
             sa, sb = fa[rel].stat(), fb[rel].stat()
             if sa.st_size != sb.st_size:
-                diff.append((rel, f"taille {human_size(sa.st_size)} ≠ {human_size(sb.st_size)}"))
+                diff.append((rel, tr("taille {human_size_st_size} ≠ {human_size_st_size2}", human_size_st_size=human_size(sa.st_size), human_size_st_size2=human_size(sb.st_size))))
             elif o["method"] == "hash":
                 if self.digest(fa[rel]) != self.digest(fb[rel]):
-                    diff.append((rel, "contenu différent"))
+                    diff.append((rel, tr("contenu différent")))
             elif abs(sa.st_mtime - sb.st_mtime) > 2:
-                newer = "plus récent dans le 1er" if sa.st_mtime > sb.st_mtime else "plus récent dans le 2e"
-                diff.append((rel, f"dates différentes ({newer})"))
-        job.log(f"\n✔ {len(common) - len(diff)} fichier(s) identique(s)")
-        for title, items in ((f"Seulement dans « {a.name} »", only_a), (f"Seulement dans « {b.name} »", only_b)):
+                newer = tr("plus récent dans le 1er") if sa.st_mtime > sb.st_mtime else tr("plus récent dans le 2e")
+                diff.append((rel, tr("dates différentes ({newer})", newer=newer)))
+        job.log(tr("\n✔ {len_common} fichier(s) identique(s)", len_common=len(common) - len(diff)))
+        for title, items in ((tr("Seulement dans « {name} »", name=a.name), only_a), (tr("Seulement dans « {name} »", name=b.name), only_b)):
             job.log(f"\n{title} : {len(items)}")
             for rel in items[:500]:
                 job.log(f"   {rel}")
             if len(items) > 500:
-                job.log(f"   … et {len(items) - 500} autres")
-        job.log(f"\nDifférents : {len(diff)}")
+                job.log(tr("   … et {len_items} autres", len_items=len(items) - 500))
+        job.log(tr("\nDifférents : {len_diff}", len_diff=len(diff)))
         for rel, why in diff[:500]:
             job.log(f"   {rel}  — {why}")
         if o["copy"] and only_a:
@@ -107,12 +108,12 @@ class CompareFolders(BatchTool):
                 # « photo.jpg » existant ; on ne remplace jamais un fichier du 2e dossier
                 if dest.exists():
                     skipped += 1
-                    job.log(f"   ⚠ non copié (un fichier de même nom existe déjà) : {rel}")
+                    job.log(tr("   ⚠ non copié (un fichier de même nom existe déjà) : {rel}", rel=rel))
                     continue
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(fa[rel], dest)
                 copied += 1
-            job.log(f"\n→ {copied} fichier(s) copié(s) dans {b}" + (f", {skipped} ignoré(s)" if skipped else ""))
+            job.log(tr("\n→ {copied} fichier(s) copié(s) dans {b}", copied=copied, b=b) + (tr(", {skipped} ignoré(s)", skipped=skipped) if skipped else ""))
         return []
 
 
@@ -141,14 +142,14 @@ class EmptyFolders(BatchTool):
             if not files and all((d / x) in empty for x in dirnames) and d != root:
                 empty.add(d)
         tops = sorted(p for p in empty if p.parent not in empty)
-        job.log(f"{root} : {len(empty)} dossier(s) vide(s)")
+        job.log(tr("{root} : {len_empty} dossier(s) vide(s)", root=root, len_empty=len(empty)))
         for p in tops:
             job.log(f"   {p.relative_to(root)}")
         if o["delete"] and tops:
             from .essentiels import move_to_trash
 
             n, errs = move_to_trash(tops)
-            job.log(f"→ {n} dossier(s) mis à la corbeille" + (f" ; échecs : {', '.join(errs)}" if errs else ""))
+            job.log(tr("→ {n} dossier(s) mis à la corbeille", n=n) + (tr(" ; échecs : {join_errs}", join_errs=', '.join(errs)) if errs else ""))
         return []
 
 
@@ -173,11 +174,11 @@ class FolderTree(BatchTool):
         root = need_dir(path)
         maxd = o["depth"] or 10 ** 6
         if o["fmt"] == "csv":
-            dest = out_path(out, root, ".csv", " (inventaire)")
+            dest = out_path(out, root, ".csv", tr(" (inventaire)"))
             n = 0
             with open(dest, "w", newline="", encoding="utf-8-sig") as f:
                 w = csv.writer(f, delimiter=";")
-                w.writerow(["Chemin", "Nom", "Extension", "Taille (octets)", "Taille", "Modifié le", "Dossier"])
+                w.writerow(["Chemin", tr("Nom"), "Extension", tr("Taille (octets)"), tr("Taille"), tr("Modifié le"), tr("Dossier")])
                 for p in walk_files(root, o["hidden"]):
                     rel = p.relative_to(root)
                     if len(rel.parts) > maxd:
@@ -191,7 +192,7 @@ class FolderTree(BatchTool):
                                          from_timestamp(st.st_mtime).strftime("%d/%m/%Y %H:%M"),
                                          str(rel.parent)]))
                     n += 1
-            job.log(f"{root.name} : {n} fichier(s) listé(s)")
+            job.log(tr("{name} : {n} fichier(s) listé(s)", name=root.name, n=n))
             return dest
 
         sizes: dict[Path, int] = {}
@@ -241,30 +242,30 @@ class FolderTree(BatchTool):
                     lines.append(f"{prefix}{branch}{x.name}{sz}")
 
         rec(root, "", 0)
-        lines.append(f"\n{counts[0]} dossier(s), {counts[1]} fichier(s)")
-        dest = out_path(out, root, ".md" if o["fmt"] == "md" else ".txt", " (arborescence)")
+        lines.append(tr("\n{counts} dossier(s), {counts2} fichier(s)", counts=counts[0], counts2=counts[1]))
+        dest = out_path(out, root, ".md" if o["fmt"] == "md" else ".txt", tr(" (arborescence)"))
         dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return dest
 
 
 # (signature, décalage, type, extension)
 MAGIC = [
-    (b"%PDF", 0, "Document PDF", "pdf"), (b"\x89PNG\r\n\x1a\n", 0, "Image PNG", "png"),
-    (b"\xff\xd8\xff", 0, "Image JPEG", "jpg"), (b"GIF8", 0, "Image GIF", "gif"), (b"BM", 0, "Image BMP", "bmp"),
-    (b"II*\x00", 0, "Image TIFF", "tif"), (b"MM\x00*", 0, "Image TIFF", "tif"),
-    (b"RIFF", 0, None, None), (b"8BPS", 0, "Image Photoshop", "psd"), (b"\x00\x00\x01\x00", 0, "Icône Windows", "ico"),
-    (b"PK\x03\x04", 0, None, None), (b"Rar!\x1a\x07", 0, "Archive RAR", "rar"), (b"7z\xbc\xaf\x27\x1c", 0, "Archive 7-Zip", "7z"),
-    (b"\x1f\x8b", 0, "Archive GZip", "gz"), (b"BZh", 0, "Archive BZip2", "bz2"), (b"\xfd7zXZ\x00", 0, "Archive XZ", "xz"),
-    (b"ustar", 257, "Archive TAR", "tar"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", 0, "Document Office ancien (doc/xls/ppt/msg)", "doc"),
-    (b"{\\rtf", 0, "Document RTF", "rtf"), (b"ID3", 0, "Audio MP3", "mp3"), (b"\xff\xfb", 0, "Audio MP3", "mp3"),
-    (b"\xff\xf3", 0, "Audio MP3", "mp3"), (b"fLaC", 0, "Audio FLAC", "flac"), (b"OggS", 0, "Audio/vidéo Ogg", "ogg"),
-    (b"\x1aE\xdf\xa3", 0, "Vidéo Matroska/WebM", "mkv"), (b"ftyp", 4, None, None), (b"MZ", 0, "Programme Windows", "exe"),
-    (b"\x7fELF", 0, "Programme Linux (ELF)", ""), (b"SQLite format 3", 0, "Base SQLite", "sqlite"),
-    (b"wOFF", 0, "Police WOFF", "woff"), (b"wOF2", 0, "Police WOFF2", "woff2"), (b"\x00\x01\x00\x00", 0, "Police TrueType", "ttf"),
-    (b"OTTO", 0, "Police OpenType", "otf"), (b"<?xml", 0, "XML", "xml"), (b"<svg", 0, "Image SVG", "svg"),
-    (b"\xca\xfe\xba\xbe", 0, "Classe Java / binaire macOS", ""), (b"OTBX\x01", 0, "Fichier chiffré OpenToolbox", "otbx"),
-    (b"BEGIN:VCARD", 0, "Contact vCard", "vcf"), (b"BEGIN:VCALENDAR", 0, "Calendrier iCalendar", "ics"),
-    (b"\x25\x21PS", 0, "PostScript", "ps"), (b"Cr24", 0, "Extension Chrome", "crx"), (b"dex\n", 0, "Android DEX", "dex"),
+    (b"%PDF", 0, N_("Document PDF"), "pdf"), (b"\x89PNG\r\n\x1a\n", 0, N_("Image PNG"), "png"),
+    (b"\xff\xd8\xff", 0, N_("Image JPEG"), "jpg"), (b"GIF8", 0, N_("Image GIF"), "gif"), (b"BM", 0, N_("Image BMP"), "bmp"),
+    (b"II*\x00", 0, N_("Image TIFF"), "tif"), (b"MM\x00*", 0, N_("Image TIFF"), "tif"),
+    (b"RIFF", 0, None, None), (b"8BPS", 0, N_("Image Photoshop"), "psd"), (b"\x00\x00\x01\x00", 0, N_("Icône Windows"), "ico"),
+    (b"PK\x03\x04", 0, None, None), (b"Rar!\x1a\x07", 0, N_("Archive RAR"), "rar"), (b"7z\xbc\xaf\x27\x1c", 0, N_("Archive 7-Zip"), "7z"),
+    (b"\x1f\x8b", 0, N_("Archive GZip"), "gz"), (b"BZh", 0, N_("Archive BZip2"), "bz2"), (b"\xfd7zXZ\x00", 0, N_("Archive XZ"), "xz"),
+    (b"ustar", 257, N_("Archive TAR"), "tar"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", 0, N_("Document Office ancien (doc/xls/ppt/msg)"), "doc"),
+    (b"{\\rtf", 0, N_("Document RTF"), "rtf"), (b"ID3", 0, N_("Audio MP3"), "mp3"), (b"\xff\xfb", 0, N_("Audio MP3"), "mp3"),
+    (b"\xff\xf3", 0, N_("Audio MP3"), "mp3"), (b"fLaC", 0, N_("Audio FLAC"), "flac"), (b"OggS", 0, "Audio/vidéo Ogg", "ogg"),
+    (b"\x1aE\xdf\xa3", 0, N_("Vidéo Matroska/WebM"), "mkv"), (b"ftyp", 4, None, None), (b"MZ", 0, N_("Programme Windows"), "exe"),
+    (b"\x7fELF", 0, N_("Programme Linux (ELF)"), ""), (b"SQLite format 3", 0, N_("Base SQLite"), "sqlite"),
+    (b"wOFF", 0, N_("Police WOFF"), "woff"), (b"wOF2", 0, N_("Police WOFF2"), "woff2"), (b"\x00\x01\x00\x00", 0, N_("Police TrueType"), "ttf"),
+    (b"OTTO", 0, N_("Police OpenType"), "otf"), (b"<?xml", 0, "XML", "xml"), (b"<svg", 0, N_("Image SVG"), "svg"),
+    (b"\xca\xfe\xba\xbe", 0, N_("Classe Java / binaire macOS"), ""), (b"OTBX\x01", 0, N_("Fichier chiffré OpenToolbox"), "otbx"),
+    (b"BEGIN:VCARD", 0, N_("Contact vCard"), "vcf"), (b"BEGIN:VCALENDAR", 0, N_("Calendrier iCalendar"), "ics"),
+    (b"\x25\x21PS", 0, "PostScript", "ps"), (b"Cr24", 0, N_("Extension Chrome"), "crx"), (b"dex\n", 0, "Android DEX", "dex"),
 ]
 # Formats qui partagent une signature : leur extension est correcte même si le contenu « ressemble » à une autre
 EQUIV = {"jpg": {"jpg", "jpeg", "jfif", "jpe"},
@@ -301,52 +302,52 @@ def identify(p: Path) -> tuple[str, str]:
             continue
         if sig == b"RIFF":
             kind = head[8:12]
-            return {b"WEBP": ("Image WebP", "webp"), b"WAVE": ("Audio WAV", "wav"), b"AVI ": ("Vidéo AVI", "avi")}.get(
-                kind, ("Fichier RIFF", ""))
+            return {b"WEBP": (N_("Image WebP"), "webp"), b"WAVE": (N_("Audio WAV"), "wav"), b"AVI ": (N_("Vidéo AVI"), "avi")}.get(
+                kind, (N_("Fichier RIFF"), ""))
         if sig == b"ftyp":
             brand = head[8:12]
             if brand in (b"heic", b"heix", b"mif1", b"msf1"):
-                return "Image HEIC", "heic"
+                return N_("Image HEIC"), "heic"
             if brand in (b"avif", b"avis"):
-                return "Image AVIF", "avif"
+                return N_("Image AVIF"), "avif"
             if brand.startswith(b"qt"):
-                return "Vidéo QuickTime", "mov"
+                return tr("Vidéo QuickTime"), "mov"
             if brand in (b"M4A ", b"M4B "):
-                return "Audio M4A", "m4a"
-            return "Vidéo MP4", "mp4"
+                return N_("Audio M4A"), "m4a"
+            return tr("Vidéo MP4"), "mp4"
         if sig == b"PK\x03\x04":
             try:
                 import zipfile
 
                 names = zipfile.ZipFile(p).namelist()
             except Exception:  # noqa: BLE001
-                return "Archive ZIP", "zip"
+                return N_("Archive ZIP"), "zip"
             if "word/document.xml" in names:
-                return "Document Word", "docx"
+                return N_("Document Word"), "docx"
             if "xl/workbook.xml" in names:
-                return "Classeur Excel", "xlsx"
+                return N_("Classeur Excel"), "xlsx"
             if "ppt/presentation.xml" in names:
-                return "Présentation PowerPoint", "pptx"
+                return tr("Présentation PowerPoint"), "pptx"
             if "mimetype" in names:
                 mt = zipfile.ZipFile(p).read("mimetype").decode(errors="ignore")
-                for k, v in (("text", ("Document OpenDocument", "odt")), ("spreadsheet", ("Classeur OpenDocument", "ods")),
-                             ("presentation", ("Présentation OpenDocument", "odp")), ("epub", ("Livre EPUB", "epub"))):
+                for k, v in (("text", (N_("Document OpenDocument"), "odt")), ("spreadsheet", (N_("Classeur OpenDocument"), "ods")),
+                             ("presentation", (tr("Présentation OpenDocument"), "odp")), ("epub", (N_("Livre EPUB"), "epub"))):
                     if k in mt:
                         return v
             if "AndroidManifest.xml" in names:
-                return "Application Android", "apk"
-            return "Archive ZIP", "zip"
+                return N_("Application Android"), "apk"
+            return N_("Archive ZIP"), "zip"
         return name, ext
     try:
         head.decode("utf-8")
         t = head.lstrip()
         if t.startswith((b"{", b"[")):
-            return "Texte JSON", "json"
+            return tr("Texte JSON"), "json"
         if t[:15].lower().startswith((b"<!doctype html", b"<html")):
-            return "Page HTML", "html"
-        return "Texte", "txt"
+            return N_("Page HTML"), "html"
+        return tr("Texte"), "txt"
     except UnicodeDecodeError:
-        return "Type inconnu (binaire)", ""
+        return N_("Type inconnu (binaire)"), ""
 
 
 @register
@@ -367,13 +368,13 @@ class FileType(BatchTool):
         ok = not ext or cur == ext or cur in EQUIV.get(ext, {ext}) or (ext == "txt" and cur) or \
             any(cur in s and ext in s for s in EQUIV.values())
         mark = "✔" if ok else "⚠"
-        msg = f"{mark} {path.name} : {name}" + ("" if ok else f" — l'extension devrait être .{ext}")
+        msg = f"{mark} {path.name} : {tr(name)}" + ("" if ok else tr(" — l'extension devrait être .{ext}", ext=ext))
         if not ok and o["fix"] and ext and cur and cur not in KNOWN_EXT:
-            msg += " (extension inconnue de l'outil : non renommé par prudence)"
+            msg += tr(" (extension inconnue de l'outil : non renommé par prudence)")
         elif not ok and o["fix"] and ext:
             dest = unique_path(path.with_suffix("." + ext) if cur else path.with_name(path.name + "." + ext))
             path.rename(dest)
-            msg += f" → renommé en {dest.name}"
+            msg += tr(" → renommé en {name}", name=dest.name)
         job.log(msg)
         return []
 
@@ -429,8 +430,8 @@ class PhotosByDate(BatchTool):
                                                      ("datename", "Date + nom d'origine"), ("keep", "Garder le nom")]),
         Opt("move", "Déplacer au lieu de copier", "bool", False),
     ]
-    MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
-              "novembre", "décembre"]
+    MONTHS = [N_("janvier"), N_("février"), N_("mars"), N_("avril"), N_("mai"), N_("juin"), N_("juillet"), N_("août"),
+              N_("septembre"), N_("octobre"), N_("novembre"), N_("décembre")]
 
     def process_all(self, job, paths, o, out):
         stats = {"EXIF": 0, "nom": 0, "fichier": 0}
@@ -440,7 +441,7 @@ class PhotosByDate(BatchTool):
             job.fraction(i / len(paths))
             when, src = taken_at(p)
             stats[src] += 1
-            sub = {"ym": f"{when:%Y}/{when:%m} - {self.MONTHS[when.month - 1]}", "y": f"{when:%Y}",
+            sub = {"ym": f"{when:%Y}/{when:%m} - {tr(self.MONTHS[when.month - 1])}", "y": f"{when:%Y}",
                    "day": f"{when:%Y-%m-%d}", "none": ""}[o["folders"]]
             folder = out / sub if sub else out
             folder.mkdir(parents=True, exist_ok=True)
@@ -449,8 +450,7 @@ class PhotosByDate(BatchTool):
             dest = unique_path(folder / name)
             (shutil.move if o["move"] else shutil.copy2)(p, dest)
             res.append(dest)
-        job.log(f"{len(res)} fichier(s) classé(s). Dates : {stats['EXIF']} EXIF, {stats['nom']} d'après le nom, "
-                f"{stats['fichier']} d'après la date du fichier.")
+        job.log(tr("{len_res} fichier(s) classé(s). Dates : {EXIF} EXIF, {nom} d'après le nom, {fichier} d'après la date du fichier.", len_res=len(res), EXIF=stats['EXIF'], nom=stats['nom'], fichier=stats['fichier']))
         # dossiers de premier niveau créés (2026, 2025…) ou fichiers, s'ils sont rangés directement
         return sorted({out / d.relative_to(out).parts[0] for d in res})
 
@@ -467,7 +467,7 @@ def read_text_any(p: Path) -> tuple[str, str]:
             continue
         try:
             text = data.decode(enc)
-            return text, lab + (" (avec BOM)" if enc == "utf-8-sig" and data.startswith(b"\xef\xbb\xbf") else "")
+            return text, lab + (tr(" (avec BOM)") if enc == "utf-8-sig" and data.startswith(b"\xef\xbb\xbf") else "")
         except UnicodeDecodeError:
             continue
     return data.decode("latin-1"), "ISO-8859-1"
@@ -537,8 +537,8 @@ class TextEncoding(BatchTool):
             dest.write_bytes(text.encode(o["enc"]))
         except UnicodeEncodeError as e:
             dest.unlink(missing_ok=True)
-            raise ToolError(f"caractère impossible à écrire en {o['enc']} : « {text[e.start]} ». Choisissez UTF-8.")
-        job.log(f"{path.name} : {enc} → {o['enc'].upper()}" + (" (accents réparés)" if fixed else ""))
+            raise ToolError(tr("caractère impossible à écrire en {enc} : « {text} ». Choisissez UTF-8.", enc=o['enc'], text=text[e.start]))
+        job.log(f"{path.name} : {enc} → {o['enc'].upper()}" + (tr(" (accents réparés)") if fixed else ""))
         return dest
 
 
@@ -560,12 +560,12 @@ class ReplaceInFiles(BatchTool):
 
     def validate(self, o):
         if not o["find"]:
-            return "Saisissez le texte à rechercher."
+            return tr("Saisissez le texte à rechercher.")
         if o["regex"]:
             try:
                 re.compile(o["find"])
             except re.error as e:
-                return f"Expression invalide : {e}"
+                return tr("Expression invalide : {e}", e=e)
         return None
 
     def process(self, job, path, o, out):
@@ -573,7 +573,7 @@ class ReplaceInFiles(BatchTool):
         pat = re.compile(o["find"] if o["regex"] else re.escape(o["find"]), 0 if o["case"] else re.I)
         repl = o["repl"] if o["regex"] else o["repl"].replace("\\", "\\\\")
         new, n = pat.subn(repl, text)
-        job.log(f"{path.name} : {n} occurrence(s)")
+        job.log(tr("{name} : {n} occurrence(s)", name=path.name, n=n))
         if o["dry"] or not n:
             return []
         dest = out_path(out, path, path.suffix)
@@ -614,7 +614,7 @@ class MergeTextFiles(BatchTool):
                     header = lines[0]
                     parts.append(header)
                 elif lines and lines[0].strip() != header.strip():
-                    job.log(f"⚠ {p.name} : en-tête différent, conservé tel quel.")
+                    job.log(tr("⚠ {name} : en-tête différent, conservé tel quel.", name=p.name))
                     parts.append(lines[0])
                 lines = lines[1:]
             if o["sep"]:
@@ -623,5 +623,5 @@ class MergeTextFiles(BatchTool):
         ext = paths[0].suffix.lower() if len({p.suffix.lower() for p in paths}) == 1 else ".txt"
         dest = unique_path(out / f"{safe_name(o['name'] or 'Fusion')}{ext}")
         dest.write_text("\n".join(parts) + "\n", encoding="utf-8")
-        job.log(f"{len(paths)} fichiers, {len(parts)} lignes")
+        job.log(tr("{len_paths} fichiers, {len_parts} lignes", len_paths=len(paths), len_parts=len(parts)))
         return dest

@@ -50,7 +50,7 @@ version = { attr = "opentoolbox.__version__" }
 include = ["opentoolbox*"]  # sous-paquets (core, tools.*) compris : « pip install . » non éditable
 
 [tool.setuptools.package-data]
-opentoolbox = ["assets/*"]
+opentoolbox = ["assets/*", "i18n/*.json"]
 
 [tool.mypy]
 # progressif : les modules les plus sensibles d'abord (mise à jour, serveur MCP, cœur), informatif en CI

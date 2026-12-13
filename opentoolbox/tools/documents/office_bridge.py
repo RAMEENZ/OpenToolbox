@@ -14,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ...core import IS_WINDOWS, ToolError, _popen_kwargs
+from ...i18n import tr
 
 TIMEOUT = 300  # secondes par fichier
 
@@ -130,17 +131,16 @@ def ms_office_convert(job, path: Path, target: str, dest: Path) -> Path:
                         _kill(pidfile.read_text(encoding="utf-8-sig").strip())
                     if job is not None:
                         job.check()
-                    raise ToolError(f"{NAMES[app]} ne répond plus (plus de {TIMEOUT // 60} min) : conversion "
-                                    "abandonnée.")
+                    raise ToolError(tr("{NAMES} ne répond plus (plus de {TIMEOUT} min) : conversion abandonnée.", NAMES=NAMES[app], TIMEOUT=TIMEOUT // 60))
                 time.sleep(0.2)
             err.seek(0)
             msg = err.read().decode("utf-8", "replace").strip()
         if proc.returncode != 0 or not out.is_file():
             low = msg.lower()
             if "password" in low or "mot de passe" in low:
-                raise ToolError("document protégé par un mot de passe.")
-            raise ToolError(f"{NAMES[app]} n'a pas pu convertir ce fichier : {msg.splitlines()[-1] if msg else '?'}")
+                raise ToolError(tr("document protégé par un mot de passe."))
+            raise ToolError(tr("{NAMES} n'a pas pu convertir ce fichier : {v}", NAMES=NAMES[app], v=msg.splitlines()[-1] if msg else '?'))
         dest.write_bytes(out.read_bytes())
     if job is not None:
-        job.log(f"{path.name} : converti avec Microsoft {NAMES[app]}.")
+        job.log(tr("{name} : converti avec Microsoft {NAMES}.", name=path.name, NAMES=NAMES[app]))
     return dest

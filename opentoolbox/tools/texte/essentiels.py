@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from ...core import Opt, OptionsForm, Tool, ToolError, copy_text, header, mono_font, panel, utc_from_timestamp
 from .. import register
+from ...i18n import N_, tr
 
 CAT = "Texte et développement"
 
@@ -50,7 +51,7 @@ def _guarded(fn):
         try:
             return fn(self, *args)
         except RecursionError:
-            raise ToolError("texte trop imbriqué ou trop complexe pour être traité.") from None
+            raise ToolError(tr("texte trop imbriqué ou trop complexe pour être traité.")) from None
     run._guarded = True
     return run
 
@@ -88,7 +89,7 @@ class TransformPage(QWidget):
         lay.addWidget(header(tool))
         self.form = OptionsForm(tool.options, memory_key=tool.id) if tool.options else None
         if self.form:
-            box, bl = panel("Réglages", self.form)
+            box, bl = panel(tr("Réglages"), self.form)
             lay.addWidget(box)
             self.form.changed.connect(self.schedule)
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -110,13 +111,13 @@ class TransformPage(QWidget):
         self.status = QLabel()
         self.status.setWordWrap(True)
         row = QHBoxLayout()
-        for label, fn in (("Coller", self.paste), ("Ouvrir un fichier…", self.open_file), ("Effacer", self.inp.clear),
-                          ("↺ Utiliser le résultat comme entrée", self.swap), ("Copier le résultat", self.copy),
-                          ("Enregistrer…", self.save)):
+        for label, fn in ((tr("Coller"), self.paste), (tr("Ouvrir un fichier…"), self.open_file), (tr("Effacer"), self.inp.clear),
+                          (tr("↺ Utiliser le résultat comme entrée"), self.swap), (tr("Copier le résultat"), self.copy),
+                          (tr("Enregistrer…"), self.save)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             row.addWidget(b)
-            if label == "Effacer":
+            if fn == self.inp.clear:
                 row.addStretch()
         lay.addWidget(self.status)
         lay.addLayout(row)
@@ -145,14 +146,14 @@ class TransformPage(QWidget):
 
     def copy(self):
         QGuiApplication.clipboard().setText(self.out.toPlainText())
-        self.status.setText("Copié dans le presse-papiers.")
+        self.status.setText(tr("Copié dans le presse-papiers."))
         self.status.setStyleSheet("")
 
     def swap(self):
         self.inp.setPlainText(self.out.toPlainText())
 
     def open_file(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Ouvrir un fichier texte")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Ouvrir un fichier texte"))
         if p:
             from pathlib import Path
 
@@ -161,7 +162,7 @@ class TransformPage(QWidget):
             self.inp.setPlainText(read_text_any(Path(p))[0])  # UTF-8, UTF-16 ou ANSI (Bloc-notes, exports Excel…)
 
     def save(self):
-        p, _ = QFileDialog.getSaveFileName(self, "Enregistrer le résultat")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Enregistrer le résultat"))
         if p:
             with open(p, "w", encoding="utf-8") as f:
                 f.write(self.out.toPlainText())
@@ -185,14 +186,14 @@ class GeneratorPage(QWidget):
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
         self.form = OptionsForm(tool.options, memory_key=tool.id)
-        box, bl = panel("Réglages", self.form)
+        box, bl = panel(tr("Réglages"), self.form)
         lay.addWidget(box)
         row = QHBoxLayout()
-        gen = QPushButton("↻  Générer")
+        gen = QPushButton(tr("↻  Générer"))
         gen.setProperty("primary", True)
         gen.setDefault(True)
         gen.clicked.connect(self.generate)
-        cp = QPushButton("📋  Copier")
+        cp = QPushButton(tr("📋  Copier"))
         cp.clicked.connect(lambda: copy_text(self.out.toPlainText(), secret=tool.sensitive))
         row.addWidget(gen)
         row.addWidget(cp)
@@ -235,7 +236,7 @@ class JsonFormatter(TransformTool):
         try:
             data = json.loads(text)
         except json.JSONDecodeError as e:
-            raise ToolError(f"JSON invalide ligne {e.lineno}, colonne {e.colno} : {e.msg}")
+            raise ToolError(tr("JSON invalide ligne {lineno}, colonne {colno} : {msg}", lineno=e.lineno, colno=e.colno, msg=e.msg))
         if o["mode"] == "min":
             return json.dumps(data, separators=(",", ":"), sort_keys=o["sort"], ensure_ascii=o["ascii"])
         return json.dumps(data, indent=o["indent"], sort_keys=o["sort"], ensure_ascii=o["ascii"])
@@ -265,11 +266,11 @@ class Base64Tool(TransformTool):
             raw = (base64.urlsafe_b64decode(s) if o["url"] or "-" in s or "_" in s
                    else base64.b64decode(s, validate=True))
         except (ValueError, binascii.Error):  # caractères hors Base64 (accents, ponctuation…)
-            raise ToolError("ce texte n'est pas du Base64 valide.")
+            raise ToolError(tr("ce texte n'est pas du Base64 valide."))
         try:
             return raw.decode("utf-8")
         except UnicodeDecodeError:
-            return f"(données binaires, {len(raw)} octets)\n" + raw.hex(" ", 1)
+            return tr("(données binaires, {len_raw} octets)\n", len_raw=len(raw)) + raw.hex(" ", 1)
 
 
 @register
@@ -290,7 +291,7 @@ class UrlTool(TransformTool):
         lines = []
         for url in text.split():
             u = urllib.parse.urlsplit(url)
-            lines += [f"URL : {url}", f"  Schéma : {u.scheme}", f"  Hôte : {u.hostname or ''}"]
+            lines += [f"URL : {url}", tr("  Schéma : {scheme}", scheme=u.scheme), tr("  Hôte : {v}", v=u.hostname or '')]
             if u.port:
                 lines.append(f"  Port : {u.port}")
             if u.username:
@@ -517,18 +518,18 @@ class WordCounter(TransformTool):
                    "the of and to in is it that for on with as are be this was".split())
         top = Counter(w.lower() for w in words if len(w) > 2 and w.lower() not in stop).most_common(10)
         lines = [
-            f"Mots : {n}",
-            f"Caractères : {len(text)}",
-            f"Caractères sans espaces : {len(''.join(text.split()))}",
-            f"Phrases : {len(sentences)}",
-            f"Paragraphes : {len(paragraphs)}",
-            f"Lignes : {len(text.splitlines())}",
-            f"Mots uniques : {len(set(w.lower() for w in words))}",
-            f"Longueur moyenne des mots : {sum(map(len, words)) / n:.1f}" if n else "Longueur moyenne des mots : 0",
-            f"Temps de lecture (230 mots/min) : {minutes(230)}",
-            f"Temps de parole (130 mots/min) : {minutes(130)}",
+            tr("Mots : {n}", n=n),
+            tr("Caractères : {len_text}", len_text=len(text)),
+            tr("Caractères sans espaces : {len}", len=len(''.join(text.split()))),
+            tr("Phrases : {n}", n=len(sentences)),
+            tr("Paragraphes : {n}", n=len(paragraphs)),
+            tr("Lignes : {len}", len=len(text.splitlines())),
+            tr("Mots uniques : {len}", len=len(set(w.lower() for w in words))),
+            tr("Longueur moyenne des mots : {sum:.1f}", sum=sum(map(len, words)) / n) if n else tr("Longueur moyenne des mots : 0"),
+            tr("Temps de lecture (230 mots/min) : {minutes}", minutes=minutes(230)),
+            tr("Temps de parole (130 mots/min) : {minutes}", minutes=minutes(130)),
             "",
-            "Mots les plus fréquents :",
+            tr("Mots les plus fréquents :"),
         ]
         lines += [f"  {w} × {c}" for w, c in top]
         return "\n".join(lines)
@@ -554,7 +555,7 @@ class UnicodeInspector(TransformTool):
             shown = ch if cat[0] not in "CZ" else " "
             lines.append(f"{shown}  U+{cp:04X}  {cat}  {name}{flag}  utf-8: {ch.encode('utf-8').hex(' ')}")
         if len(text) > 5000:
-            lines.append("… (limité aux 5000 premiers caractères)")
+            lines.append(tr("… (limité aux 5000 premiers caractères)"))
         return "\n".join(lines)
 
 
@@ -587,7 +588,7 @@ def b64url_json(part: str):
         raw = base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
         return json.loads(raw)
     except (ValueError, binascii.Error) as e:  # UnicodeDecodeError et JSONDecodeError sont des ValueError
-        raise ToolError(f"jeton mal formé : {e}") from None
+        raise ToolError(tr("jeton mal formé : {e}", e=e)) from None
 
 
 @register
@@ -608,36 +609,36 @@ class JwtDecoder(TransformTool):
         parts = tok.split(".")
         if len(parts) == 5:
             hdr = b64url_json(parts[0])
-            return "JWE (chiffré) — seul l'en-tête est lisible :\n" + json.dumps(hdr, indent=2, ensure_ascii=False)
+            return tr("JWE (chiffré) — seul l'en-tête est lisible :\n") + json.dumps(hdr, indent=2, ensure_ascii=False)
         if len(parts) != 3:
-            raise ToolError("un JWT contient 3 parties séparées par des points.")
+            raise ToolError(tr("un JWT contient 3 parties séparées par des points."))
         try:
             hdr, payload = b64url_json(parts[0]), b64url_json(parts[1])
         except (ValueError, binascii.Error) as e:
-            raise ToolError(f"jeton mal formé : {e}")
-        lines = ["En-tête :", json.dumps(hdr, indent=2, ensure_ascii=False), "", "Contenu :",
+            raise ToolError(tr("jeton mal formé : {e}", e=e))
+        lines = [tr("En-tête :"), json.dumps(hdr, indent=2, ensure_ascii=False), "", tr("Contenu :"),
                  json.dumps(payload, indent=2, ensure_ascii=False), ""]
         now = dt.datetime.now(dt.timezone.utc)
         claims = payload if isinstance(payload, dict) else {}  # le contenu d'un JWT peut être un texte ou une liste
-        for k, lab in (("iat", "Émis le"), ("nbf", "Valide à partir du"), ("exp", "Expire le")):
+        for k, lab in (("iat", tr("Émis le")), ("nbf", tr("Valide à partir du")), ("exp", tr("Expire le"))):
             if isinstance(claims.get(k), (int, float)) and not isinstance(claims.get(k), bool):
                 try:
                     d = utc_from_timestamp(claims[k])
                     shown = _to_local(d)
                 except (OSError, OverflowError, ValueError):
-                    lines.append(f"{lab} : date invalide ({claims[k]})")
+                    lines.append(tr("{lab} : date invalide ({v})", lab=lab, v=claims[k]))
                     continue
                 lines.append(f"{lab} : {shown:%d/%m/%Y %H:%M:%S}")
                 if k == "exp":
-                    lines.append("⚠ Jeton expiré" if d < now else f"✓ Encore valide ({_duration(d - now)} restant)")
+                    lines.append(tr("⚠ Jeton expiré") if d < now else tr("✓ Encore valide ({d} restant)", d=_duration(d - now)))
         alg = hdr.get("alg", "?") if isinstance(hdr, dict) else "?"
-        lines.append(f"Algorithme : {alg}  —  signature non vérifiée")
+        lines.append(tr("Algorithme : {alg}  —  signature non vérifiée", alg=alg))
         return "\n".join(lines)
 
 
-_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-_MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
-         "novembre", "décembre")  # %A et %B suivraient la langue du système (souvent l'anglais)
+_JOURS = (N_("lundi"), N_("mardi"), N_("mercredi"), N_("jeudi"), N_("vendredi"), N_("samedi"), N_("dimanche"))
+_MOIS = (N_("janvier"), N_("février"), N_("mars"), N_("avril"), N_("mai"), N_("juin"), N_("juillet"), N_("août"), N_("septembre"), N_("octobre"),
+         N_("novembre"), N_("décembre"))  # %A et %B suivraient la langue du système (souvent l'anglais)
 
 
 def _duration(td: dt.timedelta) -> str:
@@ -647,7 +648,7 @@ def _duration(td: dt.timedelta) -> str:
     h, s = divmod(s, 3600)
     m = s // 60
     parts = ([f"{d:,} jour{'s' if d > 1 else ''}".replace(",", " ")] if d else []) + ([f"{h} h"] if h else [])
-    return ", ".join(parts + [f"{m} min"]) if (parts or m) else "moins d'une minute"
+    return ", ".join(parts + [f"{m} min"]) if (parts or m) else tr("moins d'une minute")
 
 
 def _to_local(d: dt.datetime) -> dt.datetime:
@@ -686,8 +687,8 @@ class TimestampConverter(TransformTool):
             try:
                 d = utc_from_timestamp(v)
             except (OverflowError, OSError, ValueError):
-                raise ToolError("horodatage hors des limites représentables (an 1 à 9999).") from None
-            s = f"{s} (détecté : {unit})"
+                raise ToolError(tr("horodatage hors des limites représentables (an 1 à 9999).")) from None
+            s = tr("{s} (détecté : {unit})", s=s, unit=unit)
         else:
             d = None
             try:
@@ -705,7 +706,7 @@ class TimestampConverter(TransformTool):
                     try:
                         d = parsedate_to_datetime(s)
                     except (TypeError, ValueError):
-                        raise ToolError("format de date non reconnu.")
+                        raise ToolError(tr("format de date non reconnu."))
             if d.tzinfo is None:
                 d = _to_local(d)
         try:
@@ -713,30 +714,31 @@ class TimestampConverter(TransformTool):
             utc = d.astimezone(dt.timezone.utc)
             d.timestamp()
         except (OverflowError, OSError, ValueError):
-            raise ToolError("date hors des limites représentables (an 1 à 9999).") from None
+            raise ToolError(tr("date hors des limites représentables (an 1 à 9999).")) from None
         delta = d - dt.datetime.now(dt.timezone.utc)
         secs = abs(delta.total_seconds())
         if secs < 60:
-            rel = "maintenant"
+            rel = tr("maintenant")
         else:
-            for unit, n in (("an(s)", 31557600), ("jour(s)", 86400), ("heure(s)", 3600), ("minute(s)", 60)):
+            for unit, n in ((tr("an(s)"), 31557600), (tr("jour(s)"), 86400), (tr("heure(s)"), 3600), (tr("minute(s)"), 60)):
                 if secs >= n:
-                    rel = f"{'dans' if delta.total_seconds() > 0 else 'il y a'} {int(secs // n)} {unit}"
+                    fmt = N_("dans {n} {unit}") if delta.total_seconds() > 0 else N_("il y a {n} {unit}")
+                    rel = tr(fmt, n=int(secs // n), unit=unit)
                     break
         from email.utils import format_datetime
 
         return "\n".join([
-            f"Entrée : {s or 'maintenant'}",
+            tr("Entrée : {v}", v=s or tr("maintenant")),
             "",
-            f"Unix (secondes) : {int(d.timestamp())}",
-            f"Unix (millisecondes) : {int(d.timestamp() * 1000)}",
+            tr("Unix (secondes) : {v}", v=int(d.timestamp())),
+            tr("Unix (millisecondes) : {v}", v=int(d.timestamp() * 1000)),
             f"ISO 8601 UTC : {utc.isoformat().replace('+00:00', 'Z')}",
             f"ISO 8601 local : {local.isoformat()}",
-            f"Heure locale : {_JOURS[local.weekday()]} {local.day} {_MOIS[local.month - 1]} {local.year}, "
-            f"{local:%H:%M:%S} ({local.tzname()})",
+            tr("Heure locale : {wd} {d} {month} {y}, {t:%H:%M:%S} ({tz})", wd=tr(_JOURS[local.weekday()]), d=local.day,
+               month=tr(_MOIS[local.month - 1]), y=local.year, t=local, tz=local.tzname()),
             f"RFC 2822 : {format_datetime(utc, usegmt=True)}",
-            f"Jour de l'année : {local.timetuple().tm_yday}  •  Semaine ISO : {local.isocalendar().week}",
-            f"Relatif : {rel}",
+            tr("Jour de l'année : {d}  •  Semaine ISO : {w}", d=local.timetuple().tm_yday, w=local.isocalendar().week),
+            tr("Relatif : {v}", v=rel),
         ])
 
 
@@ -767,7 +769,7 @@ class PasswordGenerator(GeneratorTool):
         if o["ambig"]:
             sets = ["".join(c for c in s if c not in "0Ol1I|") for s in sets]
         if not sets:
-            raise ToolError("cochez au moins un type de caractères.")
+            raise ToolError(tr("cochez au moins un type de caractères."))
         alphabet = "".join(sets)
         res = []
         for _ in range(o["count"]):
@@ -777,7 +779,7 @@ class PasswordGenerator(GeneratorTool):
                     break
             res.append(pw)
         bits = o["len"] * math.log2(len(alphabet))
-        force = "faible" if bits < 50 else "correcte" if bits < 80 else "forte" if bits < 120 else "très forte"
+        force = "faible" if bits < 50 else "correcte" if bits < 80 else "forte" if bits < 120 else tr("très forte")
         return "\n".join(res) + f"\n\n— Entropie : {bits:.0f} bits ({force})"
 
 
@@ -881,7 +883,7 @@ def _sniff_rows(text: str, delim: str):
     try:
         return list(csv.reader(io.StringIO(text), delimiter="\t" if delim == "\\t" else delim)), delim
     except csv.Error as e:
-        raise ToolError(f"CSV illisible : {e}")
+        raise ToolError(tr("CSV illisible : {e}", e=e))
 
 
 def _scalar(v: str):
@@ -946,18 +948,18 @@ class DataConverter(TransformTool):
             try:
                 pretty = minidom.parseString(text.strip().encode("utf-8")).toprettyxml(indent="  ")
             except ExpatError as e:
-                raise ToolError(f"XML invalide : {e}")
+                raise ToolError(tr("XML invalide : {e}", e=e))
             return "\n".join(line for line in pretty.splitlines() if line.strip())
         if m in ("json2csv", "json2md"):
             try:
                 data = json.loads(text)
             except json.JSONDecodeError as e:
-                raise ToolError(f"JSON invalide ligne {e.lineno}, colonne {e.colno} : {e.msg}")
+                raise ToolError(tr("JSON invalide ligne {lineno}, colonne {colno} : {msg}", lineno=e.lineno, colno=e.colno, msg=e.msg))
             if isinstance(data, dict):
                 inner = next((v for v in data.values() if isinstance(v, list)), None)
                 data = inner if inner is not None else [data]
             if not isinstance(data, list):
-                raise ToolError("le JSON doit être une liste d'objets (ou un objet).")
+                raise ToolError(tr("le JSON doit être une liste d'objets (ou un objet)."))
             rows = [_flatten(r) if isinstance(r, dict) else {"valeur": r} for r in data]
             cols: list[str] = []
             for r in rows:
@@ -974,7 +976,7 @@ class DataConverter(TransformTool):
         if not rows:
             return ""
         if m == "csv2md":
-            return _markdown(rows if o["header"] else [[f"Colonne {i + 1}" for i in range(len(rows[0]))]] + rows)
+            return _markdown(rows if o["header"] else [[tr("Colonne {n}", n=i + 1) for i in range(len(rows[0]))]] + rows)
         if o["header"]:
             head, body = rows[0], rows[1:]
         else:

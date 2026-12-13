@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from .base import APP_NAME, IS_MAC, IS_WINDOWS, child_env, human_size, make_output_dir, open_file, output_root, reveal
 from .jobs import Job
 from .model import BatchTool, Opt, Tool, run_batch
+from ..i18n import N_, tr
 
 
 class OptionsForm(QWidget):
@@ -91,7 +92,7 @@ class OptionsForm(QWidget):
             lay.setContentsMargins(0, 0, 0, 0)
             edit = QLineEdit(str(o.default or ""))
             edit.setPlaceholderText(o.placeholder)
-            btn = QPushButton("Choisir…")
+            btn = QPushButton(tr("Choisir…"))
 
             def pick():
                 if o.kind == "file":
@@ -235,7 +236,7 @@ class StarButton(QPushButton):
 
         fav = prefs().is_favorite(self.tool.id)
         self.setText("★" if fav else "☆")
-        self.setToolTip("Retirer des favoris" if fav else "Ajouter aux favoris")
+        self.setToolTip(tr("Retirer des favoris") if fav else tr("Ajouter aux favoris"))
 
 
 def header(tool: Tool) -> QWidget:
@@ -347,7 +348,7 @@ def output_mode() -> str:
 
 def output_label() -> str:
     if output_mode() == "beside":
-        return "à côté des fichiers d'origine"
+        return tr("à côté des fichiers d'origine")
     root = str(output_root())
     home = str(Path.home())
     if root.startswith(home):
@@ -362,7 +363,7 @@ IMAGE_THUMB_EXT = {"png", "jpg", "jpeg", "jfif", "webp", "bmp", "gif", "tif", "t
 
 def describe_extensions(exts: tuple[str, ...]) -> str:
     if not exts:
-        return "Tous types de fichiers"
+        return tr("Tous types de fichiers")
     shown = [e.upper() for e in exts[:6]]
     return ", ".join(shown) + ("…" if len(exts) > 6 else "")
 
@@ -371,11 +372,11 @@ class FileList(QWidget):
     changed = Signal()
 
     def __init__(self, extensions: tuple[str, ...] = (), accept_dirs: bool = False,
-                 placeholder: str = "Déposez des fichiers ici", parent=None):
+                 placeholder: str = N_("Déposez des fichiers ici"), parent=None):
         super().__init__(parent)
         self.extensions = tuple(e.lower().lstrip(".") for e in extensions)
         self.accept_dirs = accept_dirs
-        self.placeholder = placeholder
+        self.placeholder = tr(placeholder)
         self._icons = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -392,15 +393,15 @@ class FileList(QWidget):
         lay.addWidget(self.list)
         btns = QHBoxLayout()
         btns.setSpacing(4)
-        add = QPushButton("＋  Ajouter des fichiers")
+        add = QPushButton(tr("＋  Ajouter des fichiers"))
         add.clicked.connect(self._add_dialog)
         btns.addWidget(add)
         if accept_dirs:
-            addd = QPushButton("＋  Dossier")
+            addd = QPushButton(tr("＋  Dossier"))
             addd.clicked.connect(self._add_dir_dialog)
             btns.addWidget(addd)
-        for label, fn, tip in (("Retirer", self._remove_selected, "Retirer la sélection (Suppr)"),
-                               ("Tout retirer", self.clear, "Vider la liste")):
+        for label, fn, tip in ((tr("Retirer"), self._remove_selected, tr("Retirer la sélection (Suppr)")),
+                               (tr("Tout retirer"), self.clear, tr("Vider la liste"))):
             b = QPushButton(label)
             b.setProperty("flat", True)
             b.setToolTip(tip)
@@ -428,21 +429,21 @@ class FileList(QWidget):
                 total += p.stat().st_size if p.is_file() else 0
             except OSError:
                 pass
-        self.count_label.setText("" if n == 0 else f"{n} élément{'s' if n > 1 else ''} · {human_size(total)}")
+        self.count_label.setText("" if n == 0 else tr("{n} élément{v} · {human_size_total}", n=n, v='s' if n > 1 else '', human_size_total=human_size(total)))
         self.changed.emit()
 
     def _filter(self) -> str:
         if not self.extensions:
-            return "Tous les fichiers (*)"
+            return tr("Tous les fichiers (*)")
         pats = " ".join(f"*.{e} *.{e.upper()}" for e in self.extensions)
-        return f"Fichiers pris en charge ({pats});;Tous les fichiers (*)"
+        return tr("Fichiers pris en charge ({pats});;Tous les fichiers (*)", pats=pats)
 
     def _add_dialog(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Ajouter des fichiers", "", self._filter())
+        files, _ = QFileDialog.getOpenFileNames(self, tr("Ajouter des fichiers"), "", self._filter())
         self.add_paths(files)
 
     def _add_dir_dialog(self):
-        d = QFileDialog.getExistingDirectory(self, "Ajouter un dossier")
+        d = QFileDialog.getExistingDirectory(self, tr("Ajouter un dossier"))
         if d:
             self.add_paths([d])
 
@@ -496,7 +497,7 @@ class FileList(QWidget):
                     continue
                 existing.add(c)
                 try:
-                    size = "dossier" if c.is_dir() else human_size(c.stat().st_size)
+                    size = tr("dossier") if c.is_dir() else human_size(c.stat().st_size)
                 except OSError:
                     size = "?"
                 folder = str(c.parent)
@@ -514,7 +515,7 @@ class FileList(QWidget):
                     pass
                 self.list.addItem(it)
         if rejected:
-            self.count_label.setText(f"{rejected} fichier(s) ignoré(s) : format non pris en charge")
+            self.count_label.setText(tr("{rejected} fichier(s) ignoré(s) : format non pris en charge", rejected=rejected))
 
     def _remove_selected(self):
         for it in self.list.selectedItems():
@@ -590,7 +591,7 @@ class _DropList(QListWidget):
             p.setFont(f)
             p.setPen(self.palette().placeholderText().color())
             p.drawText(r.adjusted(0, 44, 0, 0), Qt.AlignmentFlag.AlignCenter,
-                       f"ou cliquez pour choisir  ·  {describe_extensions(self.owner.extensions)}")
+                       tr("ou cliquez pour choisir  ·  {describe_extensions_extensions}", describe_extensions_extensions=describe_extensions(self.owner.extensions)))
 
 
 # --------------------------------------------------------------------------- panneau d'exécution
@@ -599,19 +600,19 @@ class _DropList(QListWidget):
 class RunPanel(QWidget):
     """Lancer/Annuler, progression, état, résultats cliquables et journal repliable."""
 
-    def __init__(self, run_label: str = "Lancer", parent=None, show_log: bool = True):
+    def __init__(self, run_label: str = N_("Lancer"), parent=None, show_log: bool = True):
         super().__init__(parent)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
         row = QHBoxLayout()
-        self.run_btn = QPushButton(f"▶  {run_label}")
+        self.run_btn = QPushButton(f"▶  {tr(run_label)}")
         self.run_btn.setProperty("primary", True)
         self.run_btn.setDefault(True)
         self.run_btn.setMinimumWidth(170)
         self.run_btn.setMinimumHeight(38)
-        self.run_btn.setToolTip("Ctrl+Entrée")
-        self.cancel_btn = QPushButton("Annuler")
+        self.run_btn.setToolTip(tr("Ctrl+Entrée"))
+        self.cancel_btn = QPushButton(tr("Annuler"))
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.setMinimumHeight(38)
         self.bar = QProgressBar()
@@ -620,10 +621,10 @@ class RunPanel(QWidget):
         self.status = QLabel()
         self.status.setObjectName("Muted")
         self.log_toggle = QToolButton()
-        self.log_toggle.setText("Détails")
+        self.log_toggle.setText(tr("Détails"))
         self.log_toggle.setCheckable(True)
         self.log_toggle.setProperty("flat", True)
-        self.open_btn = QPushButton("📂  Dossier de résultats")
+        self.open_btn = QPushButton(tr("📂  Dossier de résultats"))
         self.open_btn.setEnabled(False)
         row.addWidget(self.run_btn)
         row.addWidget(self.cancel_btn)
@@ -639,7 +640,7 @@ class RunPanel(QWidget):
         self.results.setObjectName("Results")
         self.results.setIconSize(QSize(28, 28))
         self.results.setMaximumHeight(170)
-        self.results.setToolTip("Double-cliquez pour ouvrir le fichier")
+        self.results.setToolTip(tr("Double-cliquez pour ouvrir le fichier"))
         self.results.itemDoubleClicked.connect(lambda it: open_file(it.data(Qt.ItemDataRole.UserRole)))
         self.results.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.results.customContextMenuRequested.connect(self._results_menu)
@@ -648,7 +649,7 @@ class RunPanel(QWidget):
         self.logbox = QPlainTextEdit()
         self.logbox.setReadOnly(True)
         self.logbox.setMaximumBlockCount(5000)
-        self.logbox.setPlaceholderText("Le journal des opérations s'affichera ici.")
+        self.logbox.setPlaceholderText(tr("Le journal des opérations s'affichera ici."))
         lay.addWidget(self.logbox, 1)
         self.log_toggle.toggled.connect(self.logbox.setVisible)
         self.log_toggle.setChecked(show_log)
@@ -657,7 +658,7 @@ class RunPanel(QWidget):
         self.out_dir: Path | None = None
         self.cancel_btn.clicked.connect(self.cancel)
         self.open_btn.clicked.connect(lambda: self.out_dir and reveal(self.out_dir / "x"))
-        self.set_status("Prêt.")
+        self.set_status(tr("Prêt."))
 
     def set_status(self, text: str, kind: str = "muted"):
         self.status.setText(text)
@@ -677,9 +678,9 @@ class RunPanel(QWidget):
             return
         path = Path(it.data(Qt.ItemDataRole.UserRole))
         m = QMenu(self)
-        m.addAction("Ouvrir", lambda: open_file(path))
-        m.addAction("Afficher dans le dossier", lambda: reveal(path if path.is_dir() else path))
-        m.addAction("Copier le chemin", lambda: QGuiApplication.clipboard().setText(str(path)))
+        m.addAction(tr("Ouvrir"), lambda: open_file(path))
+        m.addAction(tr("Afficher dans le dossier"), lambda: reveal(path if path.is_dir() else path))
+        m.addAction(tr("Copier le chemin"), lambda: QGuiApplication.clipboard().setText(str(path)))
         m.exec(self.results.mapToGlobal(pos))
 
     def show_results(self, paths: list[Path]):
@@ -709,7 +710,7 @@ class RunPanel(QWidget):
         self.run_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.open_btn.setEnabled(False)
-        self.set_status("En cours…")
+        self.set_status(tr("En cours…"))
         self.job = Job(fn, self)
         self.job.logged.connect(self.log)
         self.job.progressed.connect(self._progress)
@@ -726,7 +727,7 @@ class RunPanel(QWidget):
                 paths = [p for p in paths if p.exists()]
                 self.show_results(paths)
                 n = len(paths)
-                msg = f"✔ Terminé en {elapsed:.1f} s" + (f" — {n} résultat{'s' if n > 1 else ''}" if n else "")
+                msg = tr("✔ Terminé en {elapsed:.1f} s", elapsed=elapsed) + (tr(" — {n} résultat{v}", n=n, v='s' if n > 1 else '') if n else "")
                 self.set_status(msg, "ok")
                 self.log(msg)
                 from ..theme import prefs
@@ -737,7 +738,7 @@ class RunPanel(QWidget):
                     on_done(payload)
             else:
                 self.bar.setValue(0)
-                first = str(payload).strip().splitlines()[0] if str(payload).strip() else "Erreur"
+                first = str(payload).strip().splitlines()[0] if str(payload).strip() else tr("Erreur")
                 self.set_status(f"✖ {first[:160]}", "err")
                 self.log(f"✖ {payload}")
                 if "Traceback" in str(payload) or len(str(payload).splitlines()) > 1:
@@ -756,7 +757,7 @@ class RunPanel(QWidget):
     def _progress(self, v: int):
         self.bar.setValue(v)
         if 0 < v < 1000:
-            self.set_status(f"En cours… {v // 10} %")
+            self.set_status(tr("En cours… {v} %", v=v // 10))
 
     def cancel(self):
         if self.job:
@@ -774,14 +775,14 @@ class BatchPage(QWidget):
         body.setSpacing(12)
         self.files = FileList(tool.extensions, tool.accept_dirs, tool.drop_text)
         body.addWidget(self.files, 3)
-        side, side_lay = panel("Réglages")
+        side, side_lay = panel(tr("Réglages"))
         side.setMinimumWidth(300)
         side.setMaximumWidth(440)
         self.form = OptionsForm(tool.options, memory_key=tool.id) if tool.options else None
         if self.form:
             side_lay.addWidget(self.form)
         else:
-            none = QLabel("Aucun réglage nécessaire :\najoutez vos fichiers et lancez.")
+            none = QLabel(tr("Aucun réglage nécessaire :\najoutez vos fichiers et lancez."))
             none.setObjectName("Muted")
             side_lay.addWidget(none)
         side_lay.addStretch()
@@ -800,7 +801,7 @@ class BatchPage(QWidget):
         QShortcut(QKeySequence("Ctrl+O"), self, activated=self.files._add_dialog)
 
     def _refresh_out_info(self):
-        self.out_info.setText(f"📁 Résultats : {output_label()}")
+        self.out_info.setText(tr("📁 Résultats : {output_label}", output_label=output_label()))
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -812,7 +813,7 @@ class BatchPage(QWidget):
             return
         paths = self.files.paths()
         if len(paths) < self.tool.min_files:
-            error(self, f"Ajoutez au moins {self.tool.min_files} fichier{'s' if self.tool.min_files > 1 else ''}.")
+            error(self, tr("Ajoutez au moins {min_files} fichier{v}.", min_files=self.tool.min_files, v='s' if self.tool.min_files > 1 else ''))
             return
         opts = self.form.values() if self.form else {}
         msg = self.tool.validate(opts)
@@ -825,9 +826,7 @@ class BatchPage(QWidget):
         if install:
             names = ", ".join(f"{c.name} ({c.size})" for c in install)
             if QMessageBox.question(
-                    self, APP_NAME, f"Pour ces fichiers, « {self.tool.name} » a besoin de {names}.\n\n"
-                    "Le télécharger et l'installer maintenant ? C'est fait une seule fois, sans droits administrateur, "
-                    "dans votre dossier utilisateur.") != QMessageBox.StandardButton.Yes:
+                    self, APP_NAME, tr("Pour ces fichiers, « {name} » a besoin de {names}.\n\nLe télécharger et l'installer maintenant ? C'est fait une seule fois, sans droits administrateur, dans votre dossier utilisateur.", name=self.tool.name, names=names)) != QMessageBox.StandardButton.Yes:
                 return
         beside = output_mode() == "beside"
         if not self.tool.writes_output:
@@ -842,5 +841,5 @@ class BatchPage(QWidget):
             return run_batch(job, tool, paths, opts, out, beside, install)
 
         if out:
-            self.panel.log(f"Dossier de résultats : {out}")
+            self.panel.log(tr("Dossier de résultats : {out}", out=out))
         self.panel.start(work, out)

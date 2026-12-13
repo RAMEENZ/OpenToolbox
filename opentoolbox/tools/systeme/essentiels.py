@@ -24,6 +24,7 @@ from ...core import (
     header, human_size, mono_font,
 )
 from .. import register
+from ...i18n import tr
 
 CAT = "Système"
 
@@ -50,7 +51,7 @@ class Inhibitor:
             ES_CONTINUOUS, ES_SYSTEM, ES_DISPLAY = 0x80000000, 0x00000001, 0x00000002
             flags = ES_CONTINUOUS | ES_SYSTEM | (ES_DISPLAY if display else 0)
             if not ctypes.windll.kernel32.SetThreadExecutionState(flags):  # type: ignore[attr-defined]
-                raise ToolError("Windows a refusé la demande.")
+                raise ToolError(tr("Windows a refusé la demande."))
         elif IS_MAC:  # caffeinate : -i bloque la mise en veille, -d garde l'écran allumé
             self.proc = subprocess.Popen(["/usr/bin/caffeinate", "-i"] + (["-d"] if display else []),
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -61,7 +62,7 @@ class Inhibitor:
                                               "--why=Rester éveillé", "--mode=block", "sleep", "infinity"],
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_popen_kwargs())
             else:
-                notes.append("systemd-inhibit absent : la mise en veille système n'est pas bloquée.")
+                notes.append(tr("systemd-inhibit absent : la mise en veille système n'est pas bloquée."))
             if display:
                 try:
                     from PySide6.QtDBus import QDBusConnection, QDBusInterface
@@ -75,9 +76,9 @@ class Inhibitor:
                     args = reply.arguments()
                     self.cookie = args[0] if args else None
                     if self.cookie is None:
-                        notes.append("le bureau n'accepte pas la demande de garder l'écran allumé.")
+                        notes.append(tr("le bureau n'accepte pas la demande de garder l'écran allumé."))
                 except ImportError:
-                    notes.append("QtDBus indisponible : l'écran peut s'éteindre.")
+                    notes.append(tr("QtDBus indisponible : l'écran peut s'éteindre."))
         self.active = True
         return " ".join(notes)
 
@@ -148,11 +149,11 @@ class KeepAwakePage(QWidget):
             Opt("display", "Garder aussi l'écran allumé", "bool", True),
         ])
         lay.addWidget(self.form)
-        self.btn = QPushButton("Activer")
+        self.btn = QPushButton(tr("Activer"))
         self.btn.setMinimumHeight(48)
         self.btn.clicked.connect(self.toggle)
         lay.addWidget(self.btn)
-        self.status = QLabel("Inactif.")
+        self.status = QLabel(tr("Inactif."))
         self.status.setWordWrap(True)
         lay.addWidget(self.status)
         lay.addStretch()
@@ -172,7 +173,7 @@ class KeepAwakePage(QWidget):
             return
         mins = o["custom"] if o["dur"] == -1 else o["dur"]
         self.until = dt.datetime.now() + dt.timedelta(minutes=mins) if mins else None
-        self.btn.setText("Arrêter")
+        self.btn.setText(tr("Arrêter"))
         self.note = note
         self.timer.start()
         self.tick()
@@ -181,14 +182,14 @@ class KeepAwakePage(QWidget):
         if self.until and dt.datetime.now() >= self.until:
             self.stop()
             return
-        rest = f" — encore {str(self.until - dt.datetime.now()).split('.')[0]}" if self.until else " — sans limite"
-        self.status.setText(f"☕ Votre ordinateur reste éveillé{rest}.\n{self.note}")
+        rest = f" — encore {str(self.until - dt.datetime.now()).split('.')[0]}" if self.until else tr(" — sans limite")
+        self.status.setText(tr("☕ Votre ordinateur reste éveillé{rest}.\n{note}", rest=rest, note=self.note))
 
     def stop(self):
         INHIBITOR.stop()
         self.timer.stop()
-        self.btn.setText("Activer")
-        self.status.setText("Inactif : la mise en veille fonctionne normalement.")
+        self.btn.setText(tr("Activer"))
+        self.status.setText(tr("Inactif : la mise en veille fonctionne normalement."))
 
 
 # --------------------------------------------------------------------------- tests d'écran et clavier
@@ -210,8 +211,8 @@ class FullScreenColors(QWidget):
         if self.hint:
             p.setPen(QColor("#888888"))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
-                       "Clic, Espace ou → : couleur suivante  •  ← : précédente  •  Échap : quitter\n"
-                       "Cherchez les points qui ne changent pas de couleur.")
+                       tr("Clic, Espace ou → : couleur suivante  •  ← : précédente  •  Échap : quitter\n"
+                       "Cherchez les points qui ne changent pas de couleur."))
 
     def step(self, d):
         self.hint = False
@@ -244,7 +245,7 @@ class KeyboardLock(QWidget):
         f.setPointSize(f.pointSize() + 8)
         self.label.setFont(f)
         lay.addWidget(self.label)
-        self.btn = QPushButton("Cliquez 3 fois ici pour déverrouiller")
+        self.btn = QPushButton(tr("Cliquez 3 fois ici pour déverrouiller"))
         self.btn.setStyleSheet("padding:16px; font-size:16px; background:#333; color:#fff;")
         self.btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn.clicked.connect(self.click)
@@ -253,7 +254,7 @@ class KeyboardLock(QWidget):
         self.refresh()
 
     def refresh(self):
-        self.label.setText(f"🧽 Clavier bloqué : vous pouvez le nettoyer.\n\nTouches ignorées : {self.count}")
+        self.label.setText(tr("🧽 Clavier bloqué : vous pouvez le nettoyer.\n\nTouches ignorées : {count}", count=self.count))
 
     def click(self):
         self.clicks += 1
@@ -261,7 +262,7 @@ class KeyboardLock(QWidget):
             self.releaseKeyboard()
             self.close()
         else:
-            self.btn.setText(f"Encore {3 - self.clicks} clic(s)")
+            self.btn.setText(tr("Encore {v} clic(s)", v=3 - self.clicks))
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -291,13 +292,13 @@ class ScreenTests(Tool):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.addWidget(header(self))
-        b1 = QPushButton("Lancer le test de pixels morts")
-        b2 = QPushButton("Bloquer le clavier pour le nettoyer")
+        b1 = QPushButton(tr("Lancer le test de pixels morts"))
+        b2 = QPushButton(tr("Bloquer le clavier pour le nettoyer"))
         for b in (b1, b2):
             b.setMinimumHeight(44)
             lay.addWidget(b)
-        note = QLabel("Certains raccourcis système (Ctrl+Alt+Suppr, touche Windows/Super) restent actifs pendant "
-                      "le nettoyage : leur blocage dépend du système.")
+        note = QLabel(tr("Certains raccourcis système (Ctrl+Alt+Suppr, touche Windows/Super) restent actifs pendant "
+                      "le nettoyage : leur blocage dépend du système."))
         note.setWordWrap(True)
         lay.addWidget(note)
         lay.addStretch()
@@ -322,7 +323,7 @@ def disk_speed(job: Job, folder: Path, size_mb: int) -> dict:
     fd, name = tempfile.mkstemp(prefix=".otb-speedtest-", dir=folder)
     path = Path(name)
     try:
-        job.log(f"Écriture de {n * 8} Mo…")
+        job.log(tr("Écriture de {n} Mo…", n=n * 8))
         t0 = time.perf_counter()
         with os.fdopen(fd, "wb", buffering=0) as f:
             for i in range(n):
@@ -332,11 +333,11 @@ def disk_speed(job: Job, folder: Path, size_mb: int) -> dict:
             f.flush()
             os.fsync(f.fileno())
         write = n * 8 / (time.perf_counter() - t0)
-        job.log(f"Écriture : {write:.0f} Mo/s")
+        job.log(tr("Écriture : {write:.0f} Mo/s", write=write))
         rfd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0))
         if hasattr(os, "posix_fadvise"):
             os.posix_fadvise(rfd, 0, 0, os.POSIX_FADV_DONTNEED)  # vide le cache pour mesurer le disque
-        job.log("Lecture…")
+        job.log(tr("Lecture…"))
         t0 = time.perf_counter()
         read_bytes = 0
         with os.fdopen(rfd, "rb", buffering=0) as f:
@@ -345,7 +346,7 @@ def disk_speed(job: Job, folder: Path, size_mb: int) -> dict:
                 read_bytes += len(chunk)
                 job.fraction(0.5 + read_bytes / (n * 8 << 20) / 2)
         read = read_bytes / (1 << 20) / (time.perf_counter() - t0)
-        job.log(f"Lecture : {read:.0f} Mo/s" + (" (peut être surestimée par le cache de Windows)" if IS_WINDOWS else ""))
+        job.log(tr("Lecture : {read:.0f} Mo/s", read=read) + (tr(" (peut être surestimée par le cache de Windows)") if IS_WINDOWS else ""))
         return {"write": write, "read": read}
     finally:
         try:
@@ -371,7 +372,7 @@ class DiskSpeed(Tool):
             Opt("size", "Taille du test", "choice", 1024, [(256, "256 Mo"), (1024, "1 Go"), (4096, "4 Go")]),
         ])
         lay.addWidget(form)
-        panel = RunPanel("Démarrer le test")
+        panel = RunPanel(tr("Démarrer le test"))
         panel.open_btn.hide()
         lay.addWidget(panel, 1)
 
@@ -379,13 +380,13 @@ class DiskSpeed(Tool):
             o = form.values()
             folder = Path(o["folder"])
             if not folder.is_dir():
-                error(w, "Choisissez un dossier existant.")
+                error(w, tr("Choisissez un dossier existant."))
                 return
             if shutil.disk_usage(folder).free < (o["size"] + 200) << 20:
-                error(w, "Pas assez d'espace libre pour ce test.")
+                error(w, tr("Pas assez d'espace libre pour ce test."))
                 return
             panel.start(lambda job: disk_speed(job, folder, o["size"]), None,
-                        lambda r: panel.log(f"\n⬆ Écriture {r['write']:.0f} Mo/s   ⬇ Lecture {r['read']:.0f} Mo/s"))
+                        lambda r: panel.log(tr("\n⬆ Écriture {write:.0f} Mo/s   ⬇ Lecture {read:.0f} Mo/s", write=r['write'], read=r['read'])))
 
         panel.run_btn.clicked.connect(run)
         return w
@@ -408,7 +409,7 @@ def net_speed(job: Job) -> dict:
 
     c = conn()
     lat = []
-    job.log("Latence…")
+    job.log(tr("Latence…"))
     for _ in range(8):
         job.check()
         t0 = time.perf_counter()
@@ -417,10 +418,10 @@ def net_speed(job: Job) -> dict:
         lat.append((time.perf_counter() - t0) * 1000)
     ping = statistics.median(lat[1:])
     jitter = statistics.mean(abs(a - b) for a, b in zip(lat[1:], lat[2:]))
-    job.log(f"Latence : {ping:.0f} ms (gigue {jitter:.0f} ms)")
+    job.log(tr("Latence : {ping:.0f} ms (gigue {jitter:.0f} ms)", ping=ping, jitter=jitter))
     job.fraction(0.1)
 
-    job.log("Téléchargement…")
+    job.log(tr("Téléchargement…"))
     total, t0 = 0, time.perf_counter()
     while time.perf_counter() - t0 < 8:
         job.check()
@@ -438,9 +439,9 @@ def net_speed(job: Job) -> dict:
             c = conn()
             break
     down = total * 8 / (time.perf_counter() - t0) / 1e6
-    job.log(f"Téléchargement : {down:.1f} Mb/s")
+    job.log(tr("Téléchargement : {down:.1f} Mb/s", down=down))
 
-    job.log("Envoi…")
+    job.log(tr("Envoi…"))
     payload = os.urandom(4 << 20)
     total, t0 = 0, time.perf_counter()
     c = conn()
@@ -451,7 +452,7 @@ def net_speed(job: Job) -> dict:
         total += len(payload)
         job.fraction(0.55 + min((time.perf_counter() - t0) / 8, 1) * 0.45)
     up = total * 8 / (time.perf_counter() - t0) / 1e6
-    job.log(f"Envoi : {up:.1f} Mb/s")
+    job.log(tr("Envoi : {up:.1f} Mb/s", up=up))
     return {"ping": ping, "jitter": jitter, "down": down, "up": up}
 
 
@@ -467,7 +468,7 @@ class NetworkSpeed(Tool):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.addWidget(header(self))
-        panel = RunPanel("Démarrer le test")
+        panel = RunPanel(tr("Démarrer le test"))
         panel.open_btn.hide()
         lay.addWidget(panel, 1)
         big = QLabel()
@@ -477,7 +478,7 @@ class NetworkSpeed(Tool):
         lay.addWidget(big)
 
         def done(r):
-            big.setText(f"⬇ {r['down']:.1f} Mb/s    ⬆ {r['up']:.1f} Mb/s    ⏱ {r['ping']:.0f} ms")
+            big.setText(tr("⬇ {down:.1f} Mb/s    ⬆ {up:.1f} Mb/s    ⏱ {ping:.0f} ms", down=r['down'], up=r['up'], ping=r['ping']))
 
         panel.run_btn.clicked.connect(lambda: panel.start(net_speed, None, done))
         return w
@@ -498,7 +499,7 @@ def battery_info() -> list[str]:
         import re
 
         if b:
-            lines.append(f"Charge : {b.percent:.0f} % — {'sur secteur' if b.power_plugged else 'sur batterie'}")
+            lines.append(_charge(b))
         try:
             out = subprocess.run(["/usr/sbin/ioreg", "-r", "-c", "AppleSmartBattery"], capture_output=True, text=True, errors="replace",
                                  timeout=10).stdout
@@ -508,14 +509,14 @@ def battery_info() -> list[str]:
         design = int(vals.get("DesignCapacity") or 0)
         full = int(vals.get("AppleRawMaxCapacity") or vals.get("NominalChargeCapacity") or 0)
         if design and full:
-            lines += [f"Capacité d'origine : {design} mAh", f"Capacité actuelle maximale : {full} mAh",
-                      f"Santé : {full * 100 / design:.0f} %"]
+            lines += [tr("Capacité d'origine : {design} mAh", design=design), tr("Capacité actuelle maximale : {full} mAh", full=full),
+                      tr("Santé : {full:.0f} %", full=full * 100 / design)]
         if vals.get("CycleCount"):
-            lines.append(f"Cycles de charge : {vals['CycleCount']}")
-        return lines or ["Aucune batterie détectée."]
+            lines.append(tr("Cycles de charge : {CycleCount}", CycleCount=vals['CycleCount']))
+        return lines or [tr("Aucune batterie détectée.")]
     if IS_WINDOWS:
         if b:
-            lines.append(f"Charge : {b.percent:.0f} % — {'sur secteur' if b.power_plugged else 'sur batterie'}")
+            lines.append(_charge(b))
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "battery.xml"
             r = subprocess.run(["powercfg", "/batteryreport", "/xml", "/output", str(out)], capture_output=True,
@@ -530,13 +531,13 @@ def battery_info() -> list[str]:
                         design = int(vals.get("DesignCapacity") or 0)
                         full = int(vals.get("FullChargeCapacity") or 0)
                         lines += [f"Batterie : {vals.get('Manufacturer', '')} {vals.get('Id', '')}".strip(),
-                                  f"Capacité d'origine : {design / 1000:.1f} Wh",
-                                  f"Capacité actuelle maximale : {full / 1000:.1f} Wh"]
+                                  tr("Capacité d'origine : {design:.1f} Wh", design=design / 1000),
+                                  tr("Capacité actuelle maximale : {full:.1f} Wh", full=full / 1000)]
                         if design:
-                            lines.append(f"Santé : {full * 100 / design:.0f} %")
+                            lines.append(tr("Santé : {full:.0f} %", full=full * 100 / design))
                         if vals.get("CycleCount"):
-                            lines.append(f"Cycles de charge : {vals['CycleCount']}")
-        return lines or ["Aucune batterie détectée."]
+                            lines.append(tr("Cycles de charge : {CycleCount}", CycleCount=vals['CycleCount']))
+        return lines or [tr("Aucune batterie détectée.")]
     base = Path("/sys/class/power_supply")
     for bat in sorted(base.glob("BAT*")) if base.exists() else []:
         def rd(name):
@@ -551,53 +552,57 @@ def battery_info() -> list[str]:
         lines.append(f"■ {bat.name} : {rd('manufacturer')} {rd('model_name')} ({rd('technology')})")
         lines.append(f"  Charge : {rd('capacity')} % — {rd('status')}")
         if full and design:
-            lines.append(f"  Capacité d'origine : {int(design) / 1e6:.1f} {unit}")
-            lines.append(f"  Capacité actuelle maximale : {int(full) / 1e6:.1f} {unit}")
-            lines.append(f"  Santé : {int(full) * 100 / int(design):.0f} %")
+            lines.append(tr("  Capacité d'origine : {int_design:.1f} {unit}", int_design=int(design) / 1e6, unit=unit))
+            lines.append(tr("  Capacité actuelle maximale : {int_full:.1f} {unit}", int_full=int(full) / 1e6, unit=unit))
+            lines.append(tr("  Santé : {int_full:.0f} %", int_full=int(full) * 100 / int(design)))
         if rd("cycle_count") and rd("cycle_count") != "0":
-            lines.append(f"  Cycles de charge : {rd('cycle_count')}")
+            lines.append(tr("  Cycles de charge : {rd}", rd=rd('cycle_count')))
         if rd("power_now") and int(rd("power_now")):
-            lines.append(f"  Consommation instantanée : {int(rd('power_now')) / 1e6:.1f} W")
+            lines.append(tr("  Consommation instantanée : {int:.1f} W", int=int(rd('power_now')) / 1e6))
         if b and b.secsleft not in (None, -1, -2) and b.secsleft > 0:
-            lines.append(f"  Autonomie estimée : {b.secsleft // 3600} h {b.secsleft % 3600 // 60:02d}")
-    return lines or ["Aucune batterie détectée."]
+            lines.append(tr("  Autonomie estimée : {secsleft} h {secsleft2:02d}", secsleft=b.secsleft // 3600, secsleft2=b.secsleft % 3600 // 60))
+    return lines or [tr("Aucune batterie détectée.")]
+
+
+def _charge(b) -> str:
+    return tr("Charge : {p:.0f} % — {src}", p=b.percent, src=tr("sur secteur") if b.power_plugged else tr("sur batterie"))
 
 
 def system_info() -> list[str]:
-    lines = [f"Système : {platform.system()} {platform.release()} ({platform.version()})",
-             f"Machine : {platform.node()} — {platform.machine()}"]
+    lines = [tr("Système : {system} {release} ({version})", system=platform.system(), release=platform.release(), version=platform.version()),
+             tr("Machine : {node} — {arch}", node=platform.node(), arch=platform.machine())]
     if IS_MAC:
-        lines[0] = f"Système : macOS {platform.mac_ver()[0]}"
+        lines[0] = tr("Système : macOS {mac_ver}", mac_ver=platform.mac_ver()[0])
         try:
             cpu = subprocess.run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True,
                                  text=True, errors="replace", timeout=5).stdout.strip()
-            lines.append(f"Processeur : {cpu or platform.machine()}")
+            lines.append(tr("Processeur : {cpu}", cpu=cpu or platform.machine()))
         except (OSError, subprocess.TimeoutExpired):
             pass
     elif sys.platform.startswith("linux"):
         try:
             osr = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text(encoding="utf-8", errors="replace").splitlines() if "=" in line)
-            lines.append(f"Distribution : {osr.get('PRETTY_NAME', '').strip(chr(34))}")
+            lines.append(tr("Distribution : {name}", name=osr.get('PRETTY_NAME', '').strip(chr(34))))
         except OSError:
             pass
         try:
             cpu = next(line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace").splitlines()
                        if line.startswith("model name"))
-            lines.append(f"Processeur : {cpu}")
+            lines.append(tr("Processeur : {cpu}", cpu=cpu))
         except (OSError, StopIteration):
             pass
     else:
-        lines.append(f"Processeur : {platform.processor()}")
+        lines.append(tr("Processeur : {cpu}", cpu=platform.processor()))
     try:
         import psutil
 
-        lines.append(f"Cœurs : {psutil.cpu_count(logical=False)} physiques / {psutil.cpu_count()} logiques")
+        lines.append(tr("Cœurs : {cpu_count} physiques / {cpu_count2} logiques", cpu_count=psutil.cpu_count(logical=False), cpu_count2=psutil.cpu_count()))
         vm = psutil.virtual_memory()
-        lines.append(f"Mémoire : {human_size(vm.used)} utilisés sur {human_size(vm.total)} ({vm.percent:.0f} %)")
+        lines.append(tr("Mémoire : {human_size_used} utilisés sur {human_size_total} ({percent:.0f} %)", human_size_used=human_size(vm.used), human_size_total=human_size(vm.total), percent=vm.percent))
         boot = dt.datetime.fromtimestamp(psutil.boot_time())
         up = dt.datetime.now() - boot
-        lines.append(f"Démarré depuis : {up.days} j {up.seconds // 3600} h {up.seconds % 3600 // 60} min")
-        lines.append("Disques :")
+        lines.append(tr("Démarré depuis : {days} j {seconds} h {seconds2} min", days=up.days, seconds=up.seconds // 3600, seconds2=up.seconds % 3600 // 60))
+        lines.append(tr("Disques :"))
         for part in psutil.disk_partitions(all=False):
             if "snap" in part.mountpoint or part.fstype in ("squashfs", "tmpfs"):
                 continue
@@ -605,14 +610,13 @@ def system_info() -> list[str]:
                 u = psutil.disk_usage(part.mountpoint)
             except OSError:
                 continue
-            lines.append(f"  {part.mountpoint} ({part.fstype}) : {human_size(u.free)} libres sur {human_size(u.total)}")
+            lines.append(tr("  {mountpoint} ({fstype}) : {human_size_free} libres sur {human_size_total}", mountpoint=part.mountpoint, fstype=part.fstype, human_size_free=human_size(u.free), human_size_total=human_size(u.total)))
     except ImportError:
         pass
     scr = QGuiApplication.screens()
     for s in scr:
         g = s.geometry()
-        lines.append(f"Écran {s.name()} : {g.width()}×{g.height()} @ {s.refreshRate():.0f} Hz, "
-                     f"échelle {s.devicePixelRatio():g}")
+        lines.append(tr("Écran {name} : {width}×{height} @ {refreshRate:.0f} Hz, échelle {devicePixelRatio:g}", name=s.name(), width=g.width(), height=g.height(), refreshRate=s.refreshRate(), devicePixelRatio=s.devicePixelRatio()))
     lines.append(f"{APP_NAME} {APP_VERSION} — Python {platform.python_version()}")
     return lines
 
@@ -634,8 +638,8 @@ class SystemInfo(Tool):
         txt.setFont(mono_font())
         lay.addWidget(txt, 1)
         row = QHBoxLayout()
-        ref = QPushButton("Actualiser")
-        cp = QPushButton("Copier")
+        ref = QPushButton(tr("Actualiser"))
+        cp = QPushButton(tr("Copier"))
         row.addWidget(ref)
         row.addWidget(cp)
         row.addStretch()
@@ -732,9 +736,9 @@ class ClipboardPage(QWidget):
         self.toggle = QPushButton()
         self.toggle.clicked.connect(self.flip)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Rechercher…")
+        self.search.setPlaceholderText(tr("Rechercher…"))
         self.search.textChanged.connect(self.refresh)
-        clear = QPushButton("Tout effacer (sauf épinglés)")
+        clear = QPushButton(tr("Tout effacer (sauf épinglés)"))
         clear.clicked.connect(self.clear)
         row.addWidget(self.toggle)
         row.addWidget(self.search, 1)
@@ -745,17 +749,17 @@ class ClipboardPage(QWidget):
         self.list.itemDoubleClicked.connect(self.use)
         lay.addWidget(self.list, 1)
         row2 = QHBoxLayout()
-        pin = QPushButton("Épingler / désépingler")
+        pin = QPushButton(tr("Épingler / désépingler"))
         pin.clicked.connect(self.pin)
-        rm = QPushButton("Supprimer")
+        rm = QPushButton(tr("Supprimer"))
         rm.clicked.connect(self.remove)
-        row2.addWidget(QLabel("Double-cliquez sur un élément pour le recopier."))
+        row2.addWidget(QLabel(tr("Double-cliquez sur un élément pour le recopier.")))
         row2.addStretch()
         row2.addWidget(pin)
         row2.addWidget(rm)
         lay.addLayout(row2)
         if QGuiApplication.platformName() == "wayland":
-            n = QLabel("ℹ Sous Wayland, les copies ne sont détectées que lorsque OpenToolbox a le focus.")
+            n = QLabel(tr("ℹ Sous Wayland, les copies ne sont détectées que lorsque OpenToolbox a le focus."))
             n.setWordWrap(True)
             lay.addWidget(n)
         self.hist.listeners.append(self.refresh)
@@ -766,7 +770,7 @@ class ClipboardPage(QWidget):
         self.refresh()
 
     def refresh(self):
-        self.toggle.setText("⏸ Mettre en pause" if self.hist.enabled else "▶ Activer l'historique")
+        self.toggle.setText(tr("⏸ Mettre en pause") if self.hist.enabled else tr("▶ Activer l'historique"))
         q = self.search.text().casefold()
         self.list.clear()
         for item in sorted(self.hist.items, key=lambda i: not i["pinned"]):
@@ -827,32 +831,32 @@ class TtsPage(QWidget):
         try:
             from PySide6.QtTextToSpeech import QTextToSpeech
         except ImportError:
-            lay.addWidget(QLabel("Le module QtTextToSpeech n'est pas disponible."))
+            lay.addWidget(QLabel(tr("Le module QtTextToSpeech n'est pas disponible.")))
             lay.addStretch()
             return
         self.QTTS = QTextToSpeech
         engines = [e for e in QTextToSpeech.availableEngines() if e != "mock"]
         form = QFormLayout()
         self.engine = QComboBox()
-        self.engine.addItems(engines or ["(aucun moteur)"])
+        self.engine.addItems(engines or [tr("(aucun moteur)")])
         self.voice = QComboBox()
         self.rate = QSlider(Qt.Orientation.Horizontal)
         self.rate.setRange(-10, 10)
         self.pitch = QSlider(Qt.Orientation.Horizontal)
         self.pitch.setRange(-10, 10)
-        form.addRow("Moteur", self.engine)
-        form.addRow("Voix", self.voice)
-        form.addRow("Vitesse", self.rate)
-        form.addRow("Hauteur", self.pitch)
+        form.addRow(tr("Moteur"), self.engine)
+        form.addRow(tr("Voix"), self.voice)
+        form.addRow(tr("Vitesse"), self.rate)
+        form.addRow(tr("Hauteur"), self.pitch)
         lay.addLayout(form)
         self.text = QPlainTextEdit()
-        self.text.setPlaceholderText("Texte à lire…")
+        self.text.setPlaceholderText(tr("Texte à lire…"))
         lay.addWidget(self.text, 1)
         row = QHBoxLayout()
-        self.play = QPushButton("▶ Lire")
-        self.pause = QPushButton("⏸ Pause")
-        stop = QPushButton("⏹ Arrêter")
-        self.save = QPushButton("Enregistrer en WAV…")
+        self.play = QPushButton(tr("▶ Lire"))
+        self.pause = QPushButton(tr("⏸ Pause"))
+        stop = QPushButton(tr("⏹ Arrêter"))
+        self.save = QPushButton(tr("Enregistrer en WAV…"))
         for b in (self.play, self.pause, stop, self.save):
             row.addWidget(b)
         row.addStretch()
@@ -860,9 +864,9 @@ class TtsPage(QWidget):
         row.addWidget(self.status)
         lay.addLayout(row)
         if not engines:
-            hint = ("Linux : installez speech-dispatcher et espeak-ng (ou une voix Piper/RHVoice)."
-                    if not IS_WINDOWS else "Ajoutez des voix dans Paramètres › Heure et langue › Voix.")
-            lay.addWidget(QLabel(f"Aucun moteur de synthèse vocale trouvé. {hint}"))
+            hint = (tr("Linux : installez speech-dispatcher et espeak-ng (ou une voix Piper/RHVoice).")
+                    if not IS_WINDOWS else tr("Ajoutez des voix dans Paramètres › Heure et langue › Voix."))
+            lay.addWidget(QLabel(tr("Aucun moteur de synthèse vocale trouvé. {hint}", hint=hint)))
         self.tts = None
         self.engine.currentTextChanged.connect(self.load_engine)
         self.play.clicked.connect(self.say)
@@ -880,7 +884,7 @@ class TtsPage(QWidget):
             return
         self.tts = self.QTTS(name, self)
         if self.tts.state() == self.QTTS.State.Error:
-            self.status.setText(f"⚠ Le moteur « {name} » n'a pas pu démarrer : {self.tts.errorString()}")
+            self.status.setText(tr("⚠ Le moteur « {name} » n'a pas pu démarrer : {errorString}", name=name, errorString=self.tts.errorString()))
             self.play.setEnabled(False)
             self.save.setEnabled(False)
             return
@@ -922,7 +926,7 @@ class TtsPage(QWidget):
     def save_wav(self):
         if not self.tts or not self.text.toPlainText().strip():
             return
-        p, _ = QFileDialog.getSaveFileName(self, "Enregistrer", "lecture.wav", "WAV (*.wav)")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Enregistrer"), "lecture.wav", tr("WAV (*.wav)"))
         if not p:
             return
         chunks = []
@@ -941,7 +945,7 @@ class TtsPage(QWidget):
                     wv.setsampwidth(fmt.bytesPerSample())
                     wv.setframerate(fmt.sampleRate())
                     wv.writeframes(b"".join(chunks))
-                self.status.setText("✔ Fichier enregistré.")
+                self.status.setText(tr("✔ Fichier enregistré."))
                 try:
                     self.tts.stateChanged.disconnect(finished)
                 except (RuntimeError, TypeError):

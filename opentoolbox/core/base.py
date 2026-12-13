@@ -15,6 +15,7 @@ from PySide6.QtCore import QStandardPaths, QUrl
 from PySide6.QtGui import QDesktopServices, QFont
 
 from .. import __version__
+from ..i18n import N_, tr
 
 if TYPE_CHECKING:  # annotation seulement : pas d'import circulaire avec jobs
     from .jobs import Job
@@ -117,7 +118,7 @@ def utc_from_timestamp(ts: float) -> datetime.datetime:
     try:
         return epoch + datetime.timedelta(seconds=ts)
     except (OverflowError, ValueError) as e:
-        raise OverflowError(f"horodatage hors des années 1 à 9999 : {ts}") from e
+        raise OverflowError(tr("horodatage hors des années 1 à 9999 : {ts}", ts=ts)) from e
 
 
 def existing_dir(text: str) -> Path | None:
@@ -162,11 +163,11 @@ def fold(s: str) -> str:
 
 
 def human_size(n: float) -> str:
-    for unit in ("o", "Ko", "Mo", "Go", "To"):
+    for unit in (N_("o"), N_("Ko"), N_("Mo"), N_("Go"), N_("To")):
         if abs(n) < 1024 or unit == "To":
-            return f"{n:.0f} {unit}" if unit == "o" else f"{n:.1f} {unit}"
+            return f"{n:.0f} {tr(unit)}" if unit == "o" else f"{n:.1f} {tr(unit)}"
         n /= 1024
-    return f"{n:.1f} To"
+    return f"{n:.1f} {tr('To')}"
 
 
 def app_dir() -> Path:
@@ -192,13 +193,13 @@ def bundle_root() -> Path:
 
 # --------------------------------------------------------------------------- programmes externes
 
-FFMPEG_HINT = (
+FFMPEG_HINT = N_(
     "FFmpeg est introuvable et n'a pas pu être installé automatiquement.\n"
     "Vérifiez la connexion Internet puis réessayez, ou installez-le depuis le menu Aide › Composants…"
 )
 
 
-LIBREOFFICE_HINT = (
+LIBREOFFICE_HINT = N_(
     "Ce format a besoin de LibreOffice, qui n'est pas encore installé.\n"
     "Installez-le en un clic : menu Aide › Composants… (≈ 300 Mo, sans droits administrateur)."
 )
@@ -275,7 +276,7 @@ def require_exe(name: str, hint: str) -> str:
 
     exe = ensure(name, current_job())
     if not exe:
-        raise ToolError(hint)
+        raise ToolError(tr(hint))
     return exe
 
 
@@ -386,7 +387,7 @@ def parse_time(s: str) -> float | None:
     try:
         parts = [float(x) for x in s.split(":")]
     except ValueError:
-        raise ToolError(f"Temps invalide : « {s} » (ex. 1:30 ou 00:01:30.5)")
+        raise ToolError(tr("Temps invalide : « {s} » (ex. 1:30 ou 00:01:30.5)", s=s))
     total = 0.0
     for x in parts:
         total = total * 60 + x

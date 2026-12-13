@@ -43,6 +43,7 @@ Avant d'ouvrir une pull request :
 2. régénérez la liste des outils : `python packaging/tool_list.py` (la CI lance `--check`) ;
 3. lancez les tests ci-dessous ;
 4. pour un bug corrigé, ajoutez un cas dans `tests/regress_test.py`.
+5. un texte affiché ajouté ou modifié : entourez-le de `tr("…")` (ou `N_("…")` pour une constante de module, traduite à l'affichage), lancez `python packaging/i18n_catalog.py --update` puis complétez sa traduction dans `opentoolbox/i18n/en.json` (la CI lance `--check`).
 
 ## Tests
 

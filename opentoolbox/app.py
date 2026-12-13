@@ -19,6 +19,7 @@ from .core import (
 )
 from .theme import CATEGORY_COLORS, apply_theme, prefs, tint
 from .tools import CATEGORIES, icon_for, load_all
+from .i18n import LANGUAGES, N_, init_language, language, saved_language, tr
 
 ROLE = Qt.ItemDataRole.UserRole
 
@@ -36,9 +37,9 @@ def dependency_status() -> list[tuple[str, bool, str]]:
     from .tools.documents.office_bridge import office_apps
 
     res = [(c.name, ok, c.use) for c, ok, _ in status()]
-    res.insert(2, ("OCR", bool(embedded()), "reconnaissance de texte (intégrée)"))
+    res.insert(2, ("OCR", bool(embedded()), tr("reconnaissance de texte (intégrée)")))
     if office_apps():
-        res.append(("Microsoft Office", True, "détecté : utilisé en priorité pour Word, Excel et PowerPoint"))
+        res.append(("Microsoft Office", True, tr("détecté : utilisé en priorité pour Word, Excel et PowerPoint")))
     return res
 
 
@@ -50,15 +51,13 @@ class ComponentsDialog(QDialog):
         from .components import COMPONENTS, available_langs, data_dir
         from .tools.pdf.ocr import LANG_NAMES
 
-        self.setWindowTitle("Composants")
+        self.setWindowTitle(tr("Composants"))
         self.setMinimumWidth(620)
         lay = QVBoxLayout(self)
         where = str(data_dir())
         if where.startswith(str(Path.home())):
             where = "~" + where[len(str(Path.home())):]
-        intro = QLabel("Les outils téléchargent automatiquement ce dont ils ont besoin à la première utilisation. "
-                       "Vous pouvez aussi tout installer à l'avance ici. Rien n'est modifié sur le système : "
-                       f"tout va dans « {where} ».")
+        intro = QLabel(tr("Les outils téléchargent automatiquement ce dont ils ont besoin à la première utilisation. Vous pouvez aussi tout installer à l'avance ici. Rien n'est modifié sur le système : tout va dans « {where} ».", where=where))
         intro.setWordWrap(True)
         intro.setObjectName("Muted")
         lay.addWidget(intro)
@@ -66,27 +65,27 @@ class ComponentsDialog(QDialog):
         grid.setHorizontalSpacing(14)
         self.rows = {}
         for i, c in enumerate(COMPONENTS.values()):
-            name = QLabel(f"<b>{c.name}</b><br><span style='color:gray'>{c.use}</span>")
+            name = QLabel(f"<b>{c.name}</b><br><span style='color:gray'>{tr(c.use)}</span>")
             state = QLabel()
-            btn = QPushButton(f"Installer ({c.size})")
+            btn = QPushButton(tr("Installer ({size})", size=c.size))
             btn.clicked.connect(lambda _=False, comp=c: self.install(comp))
             grid.addWidget(name, i, 0)
             grid.addWidget(state, i, 1)
             grid.addWidget(btn, i, 2)
             self.rows[c.key] = (state, btn)
         row = len(COMPONENTS)
-        grid.addWidget(QLabel("<b>Langues de l'OCR</b><br><span style='color:gray'>reconnaissance de texte</span>"),
+        grid.addWidget(QLabel(tr("<b>Langues de l'OCR</b><br><span style='color:gray'>reconnaissance de texte</span>")),
                        row, 0)
         self.langs = QLabel()
         self.langs.setWordWrap(True)
         grid.addWidget(self.langs, row, 1)
         box = QHBoxLayout()
         self.lang = QComboBox()
-        for k, v in sorted(LANG_NAMES.items(), key=lambda kv: kv[1]):
-            self.lang.addItem(v, k)
+        for k, v in sorted(LANG_NAMES.items(), key=lambda kv: tr(kv[1])):
+            self.lang.addItem(tr(v), k)
         have = available_langs()
         self.lang.setCurrentIndex(next((i for i in range(self.lang.count()) if self.lang.itemData(i) not in have), 0))
-        self.lang_btn = QPushButton("Ajouter")
+        self.lang_btn = QPushButton(tr("Ajouter"))
         self.lang_btn.clicked.connect(self.add_lang)
         box.addWidget(self.lang)
         box.addWidget(self.lang_btn)
@@ -96,8 +95,8 @@ class ComponentsDialog(QDialog):
         # modèles d'IA : téléchargés à la première utilisation, supprimables pour libérer de la place
         from .ai_models import MODELS
 
-        lay.addWidget(QLabel("<b>Modèles d'IA</b> <span style='color:gray'>— téléchargés à la première utilisation, "
-                             "puis utilisés hors ligne</span>"))
+        lay.addWidget(QLabel(tr("<b>Modèles d'IA</b> <span style='color:gray'>— téléchargés à la première utilisation, "
+                                "puis utilisés hors ligne</span>")))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -110,9 +109,9 @@ class ComponentsDialog(QDialog):
             name = QLabel(f"<b>{m.name}</b><br><span style='color:gray'>{m.use}</span>")
             name.setToolTip(m.credit)
             state = QLabel()
-            inst = QPushButton(f"Installer ({m.size})")
+            inst = QPushButton(tr("Installer ({size})", size=m.size))
             inst.clicked.connect(lambda _=False, mm=m: self.install(mm))
-            rm = QPushButton("Supprimer")
+            rm = QPushButton(tr("Supprimer"))
             rm.setProperty("flat", True)
             rm.clicked.connect(lambda _=False, mm=m: self.remove_model(mm))
             mgrid.addWidget(name, i, 0)
@@ -124,7 +123,7 @@ class ComponentsDialog(QDialog):
         scroll.setWidget(inner)
         scroll.setMinimumHeight(220)
         lay.addWidget(scroll, 1)
-        self.panel = core.RunPanel("Installer", show_log=True)
+        self.panel = core.RunPanel(tr("Installer"), show_log=True)
         self.panel.run_btn.hide()
         self.panel.open_btn.hide()
         lay.addWidget(self.panel)
@@ -141,21 +140,21 @@ class ComponentsDialog(QDialog):
         busy = bool(self.panel.job and self.panel.job.isRunning())
         for c, ok, where in status():
             state, btn = self.rows[c.key]
-            state.setText(f"✅ {where}" if ok else "⚠️ non installé")
+            state.setText(f"✅ {where}" if ok else tr("⚠️ non installé"))
             btn.setVisible(not ok)
             btn.setEnabled(not busy)
         from .core import human_size
 
         for m, state, inst, rm in self.model_rows.values():
             ok = m.installed()
-            state.setText(("✅ intégré à OpenToolbox" if m.bundled else f"✅ {human_size(m.disk_size())}") if ok
+            state.setText((tr("✅ intégré à OpenToolbox") if m.bundled else f"✅ {human_size(m.disk_size())}") if ok
                           else "—")
             inst.setVisible(not ok)
             rm.setVisible(ok and not m.bundled)
             inst.setEnabled(not busy)
             rm.setEnabled(not busy)
         langs = sorted(self._available())
-        self.langs.setText(", ".join(self._names.get(x, x) for x in langs) or "français et anglais au premier usage")
+        self.langs.setText(", ".join(tr(self._names.get(x, x)) for x in langs) or tr("français et anglais au premier usage"))
         self.lang_btn.setEnabled(not busy)
         if isinstance(self.parent(), MainWindow):
             self.parent().home.refresh_deps()
@@ -168,18 +167,17 @@ class ComponentsDialog(QDialog):
     def install(self, comp):
         def work(job):
             comp.installer(job)
-            job.log(f"✔ {comp.name} installé.")
+            job.log(tr("✔ {name} installé.", name=comp.name))
             return []
 
         self._run(work)
 
     def remove_model(self, m):
-        if QMessageBox.question(self, "Composants", f"Supprimer le modèle « {m.name} » ? Il sera de nouveau "
-                                "téléchargé si un outil en a besoin.") == QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(self, tr("Composants"), tr("Supprimer le modèle « {name} » ? Il sera de nouveau téléchargé si un outil en a besoin.", name=m.name)) == QMessageBox.StandardButton.Yes:
             try:
                 m.remove()
             except Exception as e:  # noqa: BLE001 — fichier verrouillé, modèle intégré…
-                QMessageBox.warning(self, "Composants", str(e))
+                QMessageBox.warning(self, tr("Composants"), str(e))
             self.refresh()
 
     def add_lang(self):
@@ -189,14 +187,14 @@ class ComponentsDialog(QDialog):
 
         def work(job):
             prepare_tessdata(job, [code])
-            job.log(f"✔ Langue ajoutée : {self._names.get(code, code)}.")
+            job.log(tr("✔ Langue ajoutée : {get_code}.", get_code=tr(self._names.get(code, code))))
             return []
 
         self._run(work)
 
     def reject(self):
         if self.panel.job and self.panel.job.isRunning():
-            if QMessageBox.question(self, "Composants", "Une installation est en cours. L'annuler ?") != \
+            if QMessageBox.question(self, tr("Composants"), tr("Une installation est en cours. L'annuler ?")) != \
                     QMessageBox.StandardButton.Yes:
                 return
             self.panel.cancel()
@@ -206,7 +204,7 @@ class ComponentsDialog(QDialog):
 
 def matches(tool: Tool, query: str) -> bool:
     """Tous les mots de la recherche figurent dans l'outil, sans tenir compte des accents ni de la casse."""
-    hay = fold(f"{tool.name} {tool.description} {tool.keywords} {tool.category}")
+    hay = fold(f"{tool.name} {tool.description} {tool.keywords} {tool.category} {tr(tool.category)}")
     return all(w in hay for w in fold(query).split())
 
 
@@ -355,17 +353,16 @@ class HomePage(QWidget):
         self.lay.setContentsMargins(28, 22, 28, 28)
         self.lay.setSpacing(8)
 
-        title = QLabel("Que voulez-vous faire ?")
+        title = QLabel(tr("Que voulez-vous faire ?"))
         title.setObjectName("HeroTitle")
         self.lay.addWidget(title)
-        sub = QLabel(f"{len(tools)} outils pour vos PDF, images, vidéos, documents, textes et fichiers — tout est "
-                     "traité sur votre ordinateur. Astuce : déposez des fichiers n'importe où dans la fenêtre.")
+        sub = QLabel(tr("{len_tools} outils pour vos PDF, images, vidéos, documents, textes et fichiers — tout est traité sur votre ordinateur. Astuce : déposez des fichiers n'importe où dans la fenêtre.", len_tools=len(tools)))
         sub.setObjectName("HeroSub")
         sub.setWordWrap(True)
         self.lay.addWidget(sub)
         self.search = QLineEdit()
         self.search.setObjectName("HeroSearch")
-        self.search.setPlaceholderText("🔍  Rechercher un outil : compresser, pdf, mp3, renommer…")
+        self.search.setPlaceholderText(tr("🔍  Rechercher un outil : compresser, pdf, mp3, renommer…"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.filter)
         self.search.returnPressed.connect(self.open_first)
@@ -391,13 +388,13 @@ class HomePage(QWidget):
             if not items:
                 continue
             color = CATEGORY_COLORS.get(cat, "#888")
-            h = section_title(f"{icon}  {cat}")
+            h = section_title(f"{icon}  {tr(cat)}")
             h.setStyleSheet(f"border-bottom: 2px solid {tint(color, 0.35)}; padding-bottom: 4px; margin-bottom: 4px;")
             g = CardGrid(items, open_tool)
             self.lay.addWidget(h)
             self.lay.addWidget(g)
             self.sections.append((h, g))
-        self.empty = QLabel("Aucun outil ne correspond à cette recherche.")
+        self.empty = QLabel(tr("Aucun outil ne correspond à cette recherche."))
         self.empty.setObjectName("HeroSub")
         self.empty.hide()
         self.lay.addWidget(self.empty)
@@ -416,19 +413,19 @@ class HomePage(QWidget):
 
     def rebuild_quick(self):
         q = self.search.text().strip()
-        self.fav_box.setVisible(self._quick(self.fav_lay, "⭐  Favoris", prefs().favorites()) and not q)
+        self.fav_box.setVisible(self._quick(self.fav_lay, tr("⭐  Favoris"), prefs().favorites()) and not q)
         favs = set(prefs().favorites())
         recents = [r for r in prefs().recents() if r not in favs][:6]
-        self.rec_box.setVisible(self._quick(self.rec_lay, "🕘  Récemment utilisés", recents) and not q)
+        self.rec_box.setVisible(self._quick(self.rec_lay, tr("🕘  Récemment utilisés"), recents) and not q)
 
     def refresh_deps(self):
         clear_layout(self.deps)
         for name, ok, use in dependency_status():
             chip = QLabel(f"{'✅' if ok else '⚠️'}  {name}")
             chip.setObjectName("Chip")
-            chip.setToolTip(f"{name} : {use}" + ("" if ok else " — s'installe automatiquement au premier besoin"))
+            chip.setToolTip(f"{name} : {use}" + ("" if ok else tr(" — s'installe automatiquement au premier besoin")))
             self.deps.addWidget(chip)
-        more = QPushButton("Gérer…")
+        more = QPushButton(tr("Gérer…"))
         more.setFlat(True)
         more.setCursor(Qt.CursorShape.PointingHandCursor)
         more.clicked.connect(lambda: self.window().show_deps())
@@ -462,19 +459,19 @@ class DropDialog(QDialog):
 
     def __init__(self, parent, tools: list[Tool], paths: list[Path]):
         super().__init__(parent)
-        self.setWindowTitle("Que faire avec ces fichiers ?")
+        self.setWindowTitle(tr("Que faire avec ces fichiers ?"))
         self.resize(720, 520)
         self.chosen: Tool | None = None
         lay = QVBoxLayout(self)
         import html
 
         names = html.escape(", ".join(p.name for p in paths[:3]) + ("…" if len(paths) > 3 else ""))
-        t = QLabel(f"<b>{len(paths)} élément(s)</b> : {names}")
+        t = QLabel(tr("<b>{len_paths} élément(s)</b> : {names}", len_paths=len(paths), names=names))
         t.setWordWrap(True)
         lay.addWidget(t)
         cands = compatible_tools(tools, paths)
         if not cands:
-            lay.addWidget(QLabel("Aucun outil ne prend en charge ce type de fichier."))
+            lay.addWidget(QLabel(tr("Aucun outil ne prend en charge ce type de fichier.")))
         else:
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
@@ -494,43 +491,48 @@ class DropDialog(QDialog):
 class PrefsDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setWindowTitle("Préférences")
+        self.setWindowTitle(tr("Préférences"))
         self.setMinimumWidth(520)
         p = prefs()
         lay = QVBoxLayout(self)
         form = QFormLayout()
         self.theme = QComboBox()
-        for v, lab in (("system", "Comme le système"), ("light", "Clair"), ("dark", "Sombre")):
+        for v, lab in (("system", tr("Comme le système")), ("light", tr("Clair")), ("dark", tr("Sombre"))):
             self.theme.addItem(lab, v)
         self.theme.setCurrentIndex(max(0, self.theme.findData(p.get("theme", "system"))))
-        form.addRow("Apparence", self.theme)
+        form.addRow(tr("Apparence"), self.theme)
+        self.lang = QComboBox()
+        for code, name in LANGUAGES.items():
+            self.lang.addItem(name, code)
+        self.lang.setCurrentIndex(max(0, self.lang.findData(saved_language())))
+        form.addRow(tr("Langue / Language"), self.lang)
         self.mode = QComboBox()
-        self.mode.addItem("Dans un dossier daté (un dossier par outil et par jour)", "dated")
-        self.mode.addItem("À côté des fichiers d'origine", "beside")
+        self.mode.addItem(tr("Dans un dossier daté (un dossier par outil et par jour)"), "dated")
+        self.mode.addItem(tr("À côté des fichiers d'origine"), "beside")
         self.mode.setCurrentIndex(max(0, self.mode.findData(p.get("output/mode", "dated"))))
-        form.addRow("Enregistrer les résultats", self.mode)
+        form.addRow(tr("Enregistrer les résultats"), self.mode)
         row = QHBoxLayout()
         self.root = QLineEdit(str(output_root()))
-        btn = QPushButton("Choisir…")
+        btn = QPushButton(tr("Choisir…"))
         btn.clicked.connect(self.pick_root)
         row.addWidget(self.root, 1)
         row.addWidget(btn)
         self.root_row = QWidget()
         self.root_row.setLayout(row)
         row.setContentsMargins(0, 0, 0, 0)
-        form.addRow("Dossier des résultats", self.root_row)
-        self.open_done = QCheckBox("Ouvrir le dossier des résultats à la fin d'un traitement")
+        form.addRow(tr("Dossier des résultats"), self.root_row)
+        self.open_done = QCheckBox(tr("Ouvrir le dossier des résultats à la fin d'un traitement"))
         self.open_done.setChecked(p.get("open_when_done", False, bool))
         form.addRow("", self.open_done)
-        self.to_tray = QCheckBox("Fermer la fenêtre garde OpenToolbox dans la zone de notification\n"
-                                 "(historique du presse-papiers et « Rester éveillé » continuent)")
+        self.to_tray = QCheckBox(tr("Fermer la fenêtre garde OpenToolbox dans la zone de notification\n"
+                                 "(historique du presse-papiers et « Rester éveillé » continuent)"))
         self.to_tray.setChecked(p.get("close_to_tray", False, bool))
         from PySide6.QtWidgets import QSystemTrayIcon
 
         self.to_tray.setEnabled(QSystemTrayIcon.isSystemTrayAvailable())
         form.addRow("", self.to_tray)
         lay.addLayout(form)
-        reset = QPushButton("Effacer les réglages mémorisés des outils")
+        reset = QPushButton(tr("Effacer les réglages mémorisés des outils"))
         reset.setProperty("flat", True)
         reset.clicked.connect(self.reset_options)
         lay.addWidget(reset, 0, Qt.AlignmentFlag.AlignLeft)
@@ -542,7 +544,7 @@ class PrefsDialog(QDialog):
         self.root_row.setEnabled(self.mode.currentData() == "dated")
 
     def pick_root(self):
-        d = QFileDialog.getExistingDirectory(self, "Dossier des résultats", self.root.text())
+        d = QFileDialog.getExistingDirectory(self, tr("Dossier des résultats"), self.root.text())
         if d:
             self.root.setText(d)
 
@@ -551,8 +553,8 @@ class PrefsDialog(QDialog):
         s.beginGroup("options")
         s.remove("")
         s.endGroup()
-        QMessageBox.information(self, APP_NAME, "Réglages effacés : ils reprendront leurs valeurs par défaut "
-                                                "au prochain démarrage.")
+        QMessageBox.information(self, APP_NAME, tr("Réglages effacés : ils reprendront leurs valeurs par défaut "
+                                                "au prochain démarrage."))
 
     def save(self):
         p = prefs()
@@ -564,16 +566,30 @@ class PrefsDialog(QDialog):
             path = Path(root).expanduser()
             try:
                 if not path.is_absolute():
-                    raise OSError("indiquez un chemin complet (par exemple C:\\Users\\vous\\Documents\\Résultats).")
+                    raise OSError(tr("indiquez un chemin complet (par exemple C:\\Users\\vous\\Documents\\Résultats)."))
                 path.mkdir(parents=True, exist_ok=True)
             except OSError as e:
-                QMessageBox.warning(self, "Préférences", f"Dossier des résultats inutilisable : {e}")
+                QMessageBox.warning(self, tr("Préférences"), tr("Dossier des résultats inutilisable : {e}", e=e))
                 return
             set_output_root(path)
             p.set("output_root", str(path))
         if self.theme.currentData() != p.get("theme", "system"):
             p.set("theme", self.theme.currentData())
+        if self.lang.currentData() != saved_language():
+            p.set("language", self.lang.currentData())
+            ask_restart(self)
         self.accept()
+
+
+def ask_restart(parent) -> None:
+    """Message dans la langue choisie (celle que l'utilisateur sait lire) : appliquée au prochain lancement."""
+    from .i18n import load_catalog
+
+    msg = load_catalog(saved_language()).get(_RESTART_MSG, _RESTART_MSG)
+    QMessageBox.information(parent, APP_NAME, msg)
+
+
+_RESTART_MSG = N_("La nouvelle langue s'appliquera au prochain lancement d'OpenToolbox.")
 
 
 # --------------------------------------------------------------------------- fenêtre
@@ -587,11 +603,11 @@ def unavailable_page(tool: Tool, e: Exception) -> QWidget:
     lay = QVBoxLayout(w)
     lay.addWidget(header(tool))
     if isinstance(e, ImportError):
-        msg = ("Cet outil a besoin des bibliothèques multimédia du système, introuvables ici"
-               + (" (sous Linux : installez les paquets « libva » et « gstreamer » de votre distribution)"
-                  if sys.platform.startswith("linux") else "") + f".\n\nDétail : {e}")
+        msg = (tr("Cet outil a besoin des bibliothèques multimédia du système, introuvables ici")
+               + (tr(" (sous Linux : installez les paquets « libva » et « gstreamer » de votre distribution)")
+                  if sys.platform.startswith("linux") else "") + tr(".\n\nDétail : {e}", e=e))
     else:
-        msg = f"Cet outil n'a pas pu s'afficher : {type(e).__name__} : {e}"
+        msg = tr("Cet outil n'a pas pu s'afficher : {__name__} : {e}", __name__=type(e).__name__, e=e)
     lab = QLabel(msg)
     lab.setWordWrap(True)
     lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -638,19 +654,19 @@ class MainWindow(QMainWindow):
         self.update_btn = QPushButton()  # « nouvelle version disponible » (masqué sinon)
         self.update_btn.setObjectName("UpdateButton")
         self.update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.update_btn.setToolTip("Voir les nouveautés et installer la mise à jour")
+        self.update_btn.setToolTip(tr("Voir les nouveautés et installer la mise à jour"))
         self.update_btn.hide()
         self._update_release = None
         self.update_btn.clicked.connect(lambda: self.show_updates(self._update_release))
         sl.addWidget(self.update_btn)
-        self.home_btn = QPushButton("🏠   Accueil")
+        self.home_btn = QPushButton(tr("🏠   Accueil"))
         self.home_btn.setObjectName("NavButton")
         self.home_btn.setCheckable(True)
         self.home_btn.clicked.connect(self.go_home)
         sl.addWidget(self.home_btn)
         self.search = QLineEdit()
         self.search.setObjectName("Search")
-        self.search.setPlaceholderText("🔍  Rechercher  (Ctrl+K)")
+        self.search.setPlaceholderText(tr("🔍  Rechercher  (Ctrl+K)"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.filter)
         self.search.returnPressed.connect(self.open_first_match)
@@ -663,7 +679,7 @@ class MainWindow(QMainWindow):
         self.tree.itemCollapsed.connect(self._save_collapsed)
         self.tree.itemExpanded.connect(self._save_collapsed)
         sl.addWidget(self.tree, 1)
-        prefs_btn = QPushButton("⚙️   Préférences")
+        prefs_btn = QPushButton(tr("⚙️   Préférences"))
         prefs_btn.setObjectName("NavButton")
         prefs_btn.clicked.connect(self.open_prefs)
         sl.addWidget(prefs_btn)
@@ -710,7 +726,7 @@ class MainWindow(QMainWindow):
             groups.append((icon, cat, [t for t in self.tools if t.category == cat]))
         collapsed = set(self.settings.value("collapsed", [], type=list) or [])
         for icon, name, tools in groups:
-            top = QTreeWidgetItem([f"{icon}  {name}"])
+            top = QTreeWidgetItem([f"{icon}  {tr(name)}"])
             top.setFlags(Qt.ItemFlag.ItemIsEnabled)
             top.setData(0, ROLE + 1, name)
             f = top.font(0)
@@ -875,51 +891,46 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ menus
 
     def build_menu(self):
-        m = self.menuBar().addMenu("&Fichier")
-        a = QAction("Ouvrir des fichiers…", self)
+        m = self.menuBar().addMenu(tr("&Fichier"))
+        a = QAction(tr("Ouvrir des fichiers…"), self)
         a.setShortcut(QKeySequence("Ctrl+Shift+O"))
         a.triggered.connect(self.open_files)
         m.addAction(a)
-        a = QAction("Ouvrir le dossier des résultats", self)
+        a = QAction(tr("Ouvrir le dossier des résultats"), self)
         a.triggered.connect(self.open_results)
         m.addAction(a)
         m.addSeparator()
-        a = QAction("Préférences…", self)
+        a = QAction(tr("Préférences…"), self)
         a.setShortcut(QKeySequence("Ctrl+,"))
         a.triggered.connect(self.open_prefs)
         m.addAction(a)
         m.addSeparator()
-        a = QAction("Quitter", self)
+        a = QAction(tr("Quitter"), self)
         a.setShortcut(QKeySequence.StandardKey.Quit)
         a.triggered.connect(self.quit_app)
         m.addAction(a)
-        v = self.menuBar().addMenu("&Affichage")
-        for label, val in (("Thème du système", "system"), ("Thème clair", "light"), ("Thème sombre", "dark")):
+        v = self.menuBar().addMenu(tr("&Affichage"))
+        for label, val in ((tr("Thème du système"), "system"), (tr("Thème clair"), "light"), (tr("Thème sombre"), "dark")):
             a = QAction(label, self)
             a.triggered.connect(lambda _=False, val=val: prefs().set("theme", val))
             v.addAction(a)
-        h = self.menuBar().addMenu("&Aide")
-        a = QAction("Raccourcis clavier", self)
+        h = self.menuBar().addMenu(tr("&Aide"))
+        a = QAction(tr("Raccourcis clavier"), self)
         a.triggered.connect(self.show_shortcuts)
         h.addAction(a)
-        a = QAction("Composants…", self)
+        a = QAction(tr("Composants…"), self)
         a.triggered.connect(self.show_deps)
         h.addAction(a)
-        a = QAction("Connecter à une IA (MCP)…", self)
+        a = QAction(tr("Connecter à une IA (MCP)…"), self)
         a.triggered.connect(self.show_mcp)
         h.addAction(a)
-        a = QAction("Mises à jour…", self)
+        a = QAction(tr("Mises à jour…"), self)
         a.triggered.connect(lambda: self.show_updates())
         h.addAction(a)
-        a = QAction(f"À propos d'{APP_NAME}", self)
+        a = QAction(tr("À propos d'{APP_NAME}", APP_NAME=APP_NAME), self)
         a.triggered.connect(lambda: QMessageBox.about(
             self, APP_NAME,
-            f"<h3>{APP_NAME} {APP_VERSION}</h3><p>Boîte à outils multiplateforme (Windows, macOS, Linux) : "
-            f"{len(self.tools)} outils, tout est traité localement.</p>"
-            "<p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p>"
-            "<p>Code sous licence MIT. Les logiciels et modèles tiers inclus gardent leur propre licence (GPL, LGPL, "
-            "MPL, Apache…) : liste complète, textes et adresses des sources dans le dossier "
-            "<b>THIRD_PARTY_LICENSES</b> de l'application.</p>"))
+            tr("<h3>{APP_NAME} {APP_VERSION}</h3><p>Boîte à outils multiplateforme (Windows, macOS, Linux) : {len_tools} outils, tout est traité localement.</p><p>S'appuie sur Qt/PySide6, pypdf, PDFium, Pillow, FFmpeg, yt-dlp et LibreOffice.</p><p>Code sous licence MIT. Les logiciels et modèles tiers inclus gardent leur propre licence (GPL, LGPL, MPL, Apache…) : liste complète, textes et adresses des sources dans le dossier <b>THIRD_PARTY_LICENSES</b> de l'application.</p>", APP_NAME=APP_NAME, APP_VERSION=APP_VERSION, len_tools=len(self.tools))))
         h.addAction(a)
 
     # ------------------------------------------------------------------ mises à jour
@@ -935,7 +946,7 @@ class MainWindow(QMainWindow):
         ask_consent(self)
         stage = updater.pending_stage()
         if stage is not None:
-            self.show_update_button(f"⬆️  Installer la version {stage.name.rsplit('-', 1)[-1]}", None)
+            self.show_update_button(tr("⬆️  Installer la version {rsplit}", rsplit=stage.name.rsplit('-', 1)[-1]), None)
             return
         self._checker = AutoChecker(self)
         self._checker.found.connect(lambda rel: self.show_update_button(f"⬆️  Version {rel.version} disponible", rel))
@@ -960,12 +971,12 @@ class MainWindow(QMainWindow):
         try:
             output_root().mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            QMessageBox.warning(self, APP_NAME, f"Dossier des résultats inaccessible : {e}")
+            QMessageBox.warning(self, APP_NAME, tr("Dossier des résultats inaccessible : {e}", e=e))
             return
         reveal(output_root() / "x")
 
     def open_files(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "Ouvrir des fichiers")
+        files, _ = QFileDialog.getOpenFileNames(self, tr("Ouvrir des fichiers"))
         if files:
             self.suggest([Path(f) for f in files])
 
@@ -977,16 +988,16 @@ class MainWindow(QMainWindow):
                 page._refresh_out_info()
 
     def show_shortcuts(self):
-        QMessageBox.information(self, "Raccourcis clavier", "\n".join([
-            "Ctrl+K / Ctrl+F   Rechercher un outil",
-            "Entrée                 Ouvrir le premier résultat",
-            "Alt+Début            Accueil",
-            "Ctrl+O                 Ajouter des fichiers (outil ouvert)",
-            "Ctrl+Entrée         Lancer le traitement",
-            "Suppr                  Retirer les fichiers sélectionnés",
-            "Ctrl+D                 Ajouter / retirer des favoris",
-            "Ctrl+Maj+O         Ouvrir des fichiers et choisir un outil",
-            "Ctrl+,                  Préférences",
+        QMessageBox.information(self, tr("Raccourcis clavier"), "\n".join([
+            tr("Ctrl+K / Ctrl+F   Rechercher un outil"),
+            tr("Entrée                 Ouvrir le premier résultat"),
+            tr("Alt+Début            Accueil"),
+            tr("Ctrl+O                 Ajouter des fichiers (outil ouvert)"),
+            tr("Ctrl+Entrée         Lancer le traitement"),
+            tr("Suppr                  Retirer les fichiers sélectionnés"),
+            tr("Ctrl+D                 Ajouter / retirer des favoris"),
+            tr("Ctrl+Maj+O         Ouvrir des fichiers et choisir un outil"),
+            tr("Ctrl+,                  Préférences"),
         ]))
 
     def show_deps(self):
@@ -1020,10 +1031,10 @@ class MainWindow(QMainWindow):
         from .tools.systeme.essentiels import INHIBITOR
 
         menu.clear()
-        menu.addAction("Afficher OpenToolbox", self.bring_to_front)
+        menu.addAction(tr("Afficher OpenToolbox"), self.bring_to_front)
         favs = [t for i in prefs().favorites() for t in self.tools if t.id == i]
         if favs:
-            sub = menu.addMenu("⭐  Favoris")
+            sub = menu.addMenu(tr("⭐  Favoris"))
             for t in favs:
                 sub.addAction(f"{icon_for(t)}  {t.name}", lambda t=t: (self.bring_to_front(), self.open_tool(t)))
         menu.addSeparator()
@@ -1032,12 +1043,12 @@ class MainWindow(QMainWindow):
             if t:
                 menu.addAction(f"{icon_for(t)}  {t.name}", lambda t=t: (self.bring_to_front(), self.open_tool(t)))
         menu.addSeparator()
-        a = menu.addAction("☕  Rester éveillé")
+        a = menu.addAction(tr("☕  Rester éveillé"))
         a.setCheckable(True)
         a.setChecked(INHIBITOR.active)
         a.triggered.connect(self.toggle_keep_awake)
         menu.addSeparator()
-        menu.addAction("Quitter", self.quit_app)
+        menu.addAction(tr("Quitter"), self.quit_app)
 
     def toggle_keep_awake(self):
         t = self.tool_by_id("keep-awake")
@@ -1046,8 +1057,8 @@ class MainWindow(QMainWindow):
         from .tools.systeme.essentiels import INHIBITOR
 
         if self.tray:
-            self.tray.showMessage(APP_NAME, "Votre ordinateur reste éveillé." if INHIBITOR.active
-                                  else "Mise en veille normale rétablie.", QApplication.windowIcon(), 3000)
+            self.tray.showMessage(APP_NAME, tr("Votre ordinateur reste éveillé.") if INHIBITOR.active
+                                  else tr("Mise en veille normale rétablie."), QApplication.windowIcon(), 3000)
 
     def bring_to_front(self):
         self.show()
@@ -1073,8 +1084,8 @@ class MainWindow(QMainWindow):
             self.hide()
             if not prefs().get("tray_hint_shown", False, bool):
                 prefs().set("tray_hint_shown", True)
-                self.tray.showMessage(APP_NAME, "OpenToolbox continue de fonctionner dans la zone de notification. "
-                                      "Clic droit sur l'icône → Quitter pour le fermer.", QApplication.windowIcon(), 5000)
+                self.tray.showMessage(APP_NAME, tr("OpenToolbox continue de fonctionner dans la zone de notification. "
+                                      "Clic droit sur l'icône → Quitter pour le fermer."), QApplication.windowIcon(), 5000)
             e.ignore()
             return
         running = self.running_panels()
@@ -1112,14 +1123,19 @@ class MainWindow(QMainWindow):
 
 
 def install_translations(app: QApplication) -> None:
-    """Boutons standard de Qt (Fermer, Oui, Annuler…) dans la langue du système, à défaut en français."""
+    """Boutons standard de Qt (Fermer, Oui, Annuler…) dans la langue de l'interface."""
     from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
 
     path = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
-    tr = QTranslator(app)
-    if tr.load(QLocale(), "qtbase", "_", path) or tr.load("qtbase_fr", path):
-        app.installTranslator(tr)
-        app._otb_translator = tr  # garde une référence
+    qt = QTranslator(app)
+    if language() != "fr":  # Qt est en anglais d'origine
+        ok = language() != "en" and qt.load(f"qtbase_{language()}", path)
+    else:
+        ok = (QLocale().language() == QLocale.Language.French and qt.load(QLocale(), "qtbase", "_", path)) \
+            or qt.load("qtbase_fr", path)
+    if ok:
+        app.installTranslator(qt)
+        app._otb_translator = qt  # garde une référence
 
 
 def _selftest_bundled(lines: list[str], res: Path) -> bool:
@@ -1143,10 +1159,10 @@ def _selftest_bundled(lines: list[str], res: Path) -> bool:
             out = ""
         good = inside and check in out
         ok &= good
-        lines.append(f"{'✔' if good else '✖'} {name} intégré exécuté ({exe or 'introuvable'})")
+        lines.append(tr("{v} {name} intégré exécuté ({v2})", v='✔' if good else '✖', name=name, v2=exe or 'introuvable'))
     missing = [k for k in BUNDLED if not model(k).bundled]
     ok &= not missing
-    lines.append(f"{'✔' if not missing else '✖'} modèles intégrés trouvés" + (f" (manquent : {missing})" if missing
+    lines.append(tr("{v} modèles intégrés trouvés", v='✔' if not missing else '✖') + (f" (manquent : {missing})" if missing
                                                                             else ""))
     soffice = bundled_soffice()
     good = bool(soffice) and Path(soffice).resolve().is_relative_to(res.resolve())
@@ -1156,7 +1172,7 @@ def _selftest_bundled(lines: list[str], res: Path) -> bool:
 
         with tempfile.TemporaryDirectory(prefix="otb-selftest-") as tmp:
             src = Path(tmp) / "essai.txt"
-            src.write_text("Essai de conversion : été, Noël, cœur.\n", encoding="utf-8")
+            src.write_text(tr("Essai de conversion : été, Noël, cœur.\n"), encoding="utf-8")
             try:
                 pdf = soffice_convert(core.Job(lambda j: None), src, "pdf", Path(tmp))
                 good = pdf.is_file() and pdf.stat().st_size > 1000
@@ -1164,7 +1180,7 @@ def _selftest_bundled(lines: list[str], res: Path) -> bool:
                 lines.append(f"  LibreOffice : {e}")
                 good = False
     ok &= good
-    lines.append(f"{'✔' if good else '✖'} LibreOffice intégré : conversion en PDF")
+    lines.append(tr("{v} LibreOffice intégré : conversion en PDF", v='✔' if good else '✖'))
     return ok
 
 
@@ -1182,10 +1198,15 @@ def selftest() -> int:
         n = len(load_all())
         lines.append(f"outils : {n}")
         ok &= n > 150
+        from .i18n import load_catalog
+
+        n_en = len(load_catalog("en"))  # fichier de données : oublié par PyInstaller, l'anglais disparaîtrait sans erreur
+        lines.append(f"traduction anglaise : {n_en} textes")
+        ok &= n_en > 1000
         from PySide6.QtGui import QFont, QFontInfo
 
         fam = QFontInfo(QFont("Helvetica")).family()
-        lines.append(f"police sans fenêtre (Helvetica) : {fam or 'aucune'}")
+        lines.append(tr("police sans fenêtre (Helvetica) : {v}", v=fam or 'aucune'))
         ok &= bool(fam)  # sinon tout texte dessiné hors interface (MCP) sortirait en carrés vides
         import ctranslate2
         import numpy
@@ -1209,11 +1230,10 @@ def selftest() -> int:
 
         xsd = Path(facturx.__file__).parent / "xsd_and_schematron"
         ok &= xsd.is_dir() and iban.is_valid("FR7630006000011234567890189")
-        lines.append(f"Factur-X {facturx.__version__ if hasattr(facturx, '__version__') else ''}: schémas "
-                     f"{'présents' if xsd.is_dir() else 'ABSENTS'}")
+        lines.append(tr("Factur-X {v}: schémas {v2}", v=facturx.__version__ if hasattr(facturx, '__version__') else '', v2='présents' if xsd.is_dir() else 'ABSENTS'))
         from . import updater
 
-        lines.append(f"mise à jour : {updater.ASSET}, {updater.can_self_update() or 'possible'}")
+        lines.append(tr("mise à jour : {ASSET}, {v}", ASSET=updater.ASSET, v=updater.can_self_update() or 'possible'))
         res = core.resources_dir()
         if getattr(sys, "frozen", False) and (res / "libreoffice").is_dir():
             ok &= _selftest_bundled(lines, res)
@@ -1258,6 +1278,7 @@ def main() -> int:
     app.setOrganizationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
     app.setDesktopFileName("opentoolbox")
+    init_language()  # avant toute page : chaque texte est traduit à sa création
     install_translations(app)
     icon = resource("icon.png")
     if icon.exists():

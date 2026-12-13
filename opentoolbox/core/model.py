@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from .base import STAGE_PREFIX, Cancelled, ToolError, human_size, unique_path
 from .jobs import Job
+from ..i18n import tr
 
 if TYPE_CHECKING:  # annotation seulement : ce module ne dépend pas des widgets
     from PySide6.QtWidgets import QWidget
@@ -109,9 +110,9 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
     results: list[Path] = []
     failures = 0
     for comp in install or []:
-        job.log(f"Installation de {comp.name} ({comp.size}), une seule fois…")
+        job.log(tr("Installation de {name} ({size}), une seule fois…", name=comp.name, size=comp.size))
         comp.installer(job)
-        job.log(f"✔ {comp.name} installé.")
+        job.log(tr("✔ {name} installé.", name=comp.name))
     job.segment(0, 1)  # la progression repart de zéro pour le traitement
     # Un outil qui déplace ses fichiers d'entrée (ex. photos classées) : en cas d'échec, ce qui a déjà été déplacé
     # est gardé, sinon des originaux seraient perdus.
@@ -121,7 +122,7 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         if keep_partial:
             if stage is not None and any(stage.iterdir()):
                 _publish(stage, t, [])
-                job.log("Résultats partiels conservés (des fichiers d'origine y ont été déplacés).")
+                job.log(tr("Résultats partiels conservés (des fichiers d'origine y ont été déplacés)."))
             elif stage is not None:
                 shutil.rmtree(stage, ignore_errors=True)
         else:
@@ -135,7 +136,7 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         except BaseException as e:
             discard(stage, t)
             if isinstance(e, Exception) and corrupt_input(e):
-                raise ToolError(f"un des fichiers est vide, incomplet ou abîmé ({e}).") from e
+                raise ToolError(tr("un des fichiers est vide, incomplet ou abîmé ({e}).", e=e)) from e
             raise
         results += _publish(stage, t, _as_list(r))
     else:
@@ -159,7 +160,7 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
                 discard(stage, t)
                 failures += 1
                 if corrupt_input(e):
-                    job.log(f"✖ {p.name} : fichier vide, incomplet ou abîmé ({e})")
+                    job.log(tr("✖ {name} : fichier vide, incomplet ou abîmé ({e})", name=p.name, e=e))
                 else:
                     job.unexpected.append(f"{p.name} : {traceback.format_exc()}")
                     job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
@@ -167,10 +168,9 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         size = f" ({human_size(r.stat().st_size)})" if r.is_file() else ""
         job.log(f"→ {r}{size}")
     if failures:
-        job.log(f"{failures} fichier(s) en échec.")
+        job.log(tr("{failures} fichier(s) en échec.", failures=failures))
         if not results:
-            raise ToolError(f"Aucun fichier traité ({failures} échec{'s' if failures > 1 else ''}) — "
-                            "voir les détails.")
+            raise ToolError(tr("Aucun fichier traité ({failures} échec{v}) — voir les détails.", failures=failures, v='s' if failures > 1 else ''))
     return results
 
 
@@ -189,7 +189,7 @@ def _discard(stage: Path | None, job: Job) -> None:
         return
     try:
         if any(stage.iterdir()):
-            job.log("Fichiers incomplets supprimés.")
+            job.log(tr("Fichiers incomplets supprimés."))
     except OSError:
         pass
     shutil.rmtree(stage, ignore_errors=True)

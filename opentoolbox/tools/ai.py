@@ -27,6 +27,7 @@ from ..core import (
 from . import register
 from .images.essentiels import open_image, save_image
 from .media.essentiels import MEDIA_EXT
+from ..i18n import tr
 
 THREADS = max(1, min(8, (os.cpu_count() or 2) - 1))
 _LOCK = threading.Lock()  # chargement des modèles (partagés entre les tâches)
@@ -81,7 +82,7 @@ def pcm_chunks(job, path: Path, rate: int = 16000, seconds: float = 5.0):
         job.check()
         if code != 0:
             err.seek(0)
-            raise ToolError("lecture audio impossible : " + err.read().decode("utf-8", "replace").strip()[-300:])
+            raise ToolError(tr("lecture audio impossible : ") + err.read().decode("utf-8", "replace").strip()[-300:])
 
 
 # hallucinations classiques de Whisper sur des passages sans parole
@@ -231,11 +232,11 @@ class Transcribe(BatchTool):
 
         total = duration(probe(path))
         if total:
-            job.log(f"{path.name} : {total / 60:.1f} min à transcrire…")
+            job.log(tr("{name} : {total:.1f} min à transcrire…", name=path.name, total=total / 60))
         segs = transcribe(job, path, f"whisper-{o['model']}", o["lang"], "translate" if o["task"] else "transcribe",
                           8.0 if o["fmt"] in ("srt", "vtt") else 20.0, total)
         if not segs:
-            raise ToolError("aucune parole détectée.")
+            raise ToolError(tr("aucune parole détectée."))
         return write_transcript(segs, out / path.stem, o["fmt"])
 
 
@@ -277,7 +278,7 @@ def parse_color(s: str) -> tuple[int, int, int]:
     if re.fullmatch(r"[0-9a-fA-F]{3}", s):
         s = "".join(c * 2 for c in s)
     if not re.fullmatch(r"[0-9a-fA-F]{6}", s):
-        raise ToolError("couleur invalide : utilisez le format #RRGGBB (ex. #FFFFFF).")
+        raise ToolError(tr("couleur invalide : utilisez le format #RRGGBB (ex. #FFFFFF)."))
     return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))  # type: ignore[return-value]
 
 
@@ -337,7 +338,7 @@ class RemoveBackground(BatchTool):
                 pad = int(max(im.size) * 0.02)
                 res = res.crop((max(box[0] - pad, 0), max(box[1] - pad, 0), min(box[2] + pad, im.width),
                                 min(box[3] + pad, im.height)))
-        return save_image(res, out_path(out, path, ext, " (détouré)"), quality=93)
+        return save_image(res, out_path(out, path, ext, tr(" (détouré)")), quality=93)
 
 
 # --------------------------------------------------------------------------- agrandissement
@@ -389,10 +390,9 @@ class Upscale(BatchTool):
         im = open_image(path)
         mp = im.width * im.height / 1e6
         if mp > 16:
-            raise ToolError(f"image trop grande ({im.width}×{im.height}) : l'agrandissement par IA est prévu pour des "
-                            "images de moins de 16 mégapixels.")
+            raise ToolError(tr("image trop grande ({width}×{height}) : l'agrandissement par IA est prévu pour des images de moins de 16 mégapixels.", width=im.width, height=im.height))
         if mp > 2:
-            job.log(f"{path.name} : grande image, cela peut prendre plusieurs minutes.")
+            job.log(tr("{name} : grande image, cela peut prendre plusieurs minutes.", name=path.name))
         big = upscale_x4(job, im, o["model"])
         if o["scale"] == 2:
             big = big.resize((im.width * 2, im.height * 2), Image.Resampling.LANCZOS)
@@ -401,7 +401,7 @@ class Upscale(BatchTool):
             big.putalpha(im.getchannel("A").resize(big.size, Image.Resampling.LANCZOS))
         ext = path.suffix.lower() if path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") else ".png"
         dest = out_path(out, path, ext, f" (x{o['scale']})")
-        job.log(f"{path.name} : {im.width}×{im.height} → {big.width}×{big.height}")
+        job.log(tr("{name} : {width}×{height} → {width2}×{height2}", name=path.name, width=im.width, height=im.height, width2=big.width, height2=big.height))
         return save_image(big, dest, quality=95, keep_meta_from=im)
 
 
@@ -411,14 +411,14 @@ class Upscale(BatchTool):
 def route(src: str, dst: str) -> list[str]:
     """Modèles à enchaîner (passage par l'anglais si pas de modèle direct)."""
     if src == dst:
-        raise ToolError("choisissez deux langues différentes.")
+        raise ToolError(tr("choisissez deux langues différentes."))
     direct = f"argos-{src}-{dst}"
     if direct in MODELS:
         return [direct]
     keys = [f"argos-{src}-en", f"argos-en-{dst}"]
     for k in keys:
         if k not in MODELS:
-            raise ToolError(f"traduction {LANGS.get(src, src)} → {LANGS.get(dst, dst)} non disponible.")
+            raise ToolError(tr("traduction {get_src} → {get_dst} non disponible.", get_src=LANGS.get(src, src), get_dst=LANGS.get(dst, dst)))
     return keys
 
 
@@ -540,7 +540,7 @@ class TranslatePage(QWidget):
         self.src.setCurrentIndex(self.src.findData("fr"))
         self.dst.setCurrentIndex(self.dst.findData("en"))
         swap = QPushButton("⇄")
-        swap.setToolTip("Inverser les langues")
+        swap.setToolTip(tr("Inverser les langues"))
         swap.clicked.connect(self.swap)
         row.addWidget(self.src)
         row.addWidget(swap)
@@ -549,25 +549,25 @@ class TranslatePage(QWidget):
         lay.addLayout(row)
         split = QSplitter()
         self.inp = QPlainTextEdit()
-        self.inp.setPlaceholderText("Saisissez ou collez le texte à traduire…")
+        self.inp.setPlaceholderText(tr("Saisissez ou collez le texte à traduire…"))
         self.out = QPlainTextEdit()
         self.out.setReadOnly(True)
         split.addWidget(self.inp)
         split.addWidget(self.out)
         lay.addWidget(split, 1)
         btns = QHBoxLayout()
-        cp = QPushButton("📋 Copier la traduction")
+        cp = QPushButton(tr("📋 Copier la traduction"))
         cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.out.toPlainText()))
         btns.addStretch()
         btns.addWidget(cp)
         lay.addLayout(btns)
-        self.panel = RunPanel("Traduire", show_log=False)
+        self.panel = RunPanel(tr("Traduire"), show_log=False)
         self.panel.open_btn.hide()
         self.panel.log_toggle.hide()
         self.panel.run_btn.clicked.connect(self.run)
         lay.addWidget(self.panel)
-        note = QLabel("Première utilisation d'une langue : le modèle (≈ 100 Mo) est téléchargé une fois. Pour d'autres "
-                      "paires que celles avec l'anglais, la traduction passe par l'anglais.")
+        note = QLabel(tr("Première utilisation d'une langue : le modèle (≈ 100 Mo) est téléchargé une fois. Pour d'autres "
+                      "paires que celles avec l'anglais, la traduction passe par l'anglais."))
         note.setObjectName("Muted")
         note.setWordWrap(True)
         lay.addWidget(note)
@@ -592,14 +592,14 @@ class TranslatePage(QWidget):
             return
         missing = [model(k) for k in keys if not model(k).installed()]
         if missing and QMessageBox.question(
-                self, self.tool.name, "Modèles à télécharger une seule fois :\n" +
-                "\n".join(f"• {m.name} ({m.size})" for m in missing) + "\n\nContinuer ?") != \
+                self, self.tool.name, tr("Modèles à télécharger une seule fois :\n") +
+                "\n".join(f"• {m.name} ({m.size})" for m in missing) + tr("\n\nContinuer ?")) != \
                 QMessageBox.StandardButton.Yes:
             return
 
         def work(job):
             for m in missing:
-                job.log(f"Téléchargement : {m.name}…")
+                job.log(tr("Téléchargement : {name}…", name=m.name))
                 m.installer(job)
             job.segment(0, 1)
             return translate_text(job, text, src, dst)

@@ -15,6 +15,7 @@ from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObjec
 from ...core import BatchTool, Opt, ToolError, out_path, safe_name, unique_path
 from .. import register
 from .essentiels import PAGES_HELP, apply_overlay, open_pdf, parse_ranges
+from ...i18n import N_, tr
 
 CAT = "PDF"
 
@@ -55,11 +56,11 @@ class PdfInsert(BatchTool):
                 added += 1
         for i in range(at, n):
             w.add_page(base.pages[i])
-        name = safe_name(o["name"].strip()) if o["name"].strip() else f"{paths[0].stem} (complété)"
+        name = safe_name(o["name"].strip()) if o["name"].strip() else tr("{stem} (complété)", stem=paths[0].stem)
         dest = unique_path(out / f"{name}.pdf")
         w.write(str(dest))
-        where = "au début" if at == 0 else "à la fin" if at == n else f"après la page {at}"
-        job.log(f"{added} page(s) insérée(s) {where} : {len(w.pages)} pages au total.")
+        where = tr("au début") if at == 0 else tr("à la fin") if at == n else tr("après la page {at}", at=at)
+        job.log(tr("{added} page(s) insérée(s) {where} : {len_pages} pages au total.", added=added, where=where, len_pages=len(w.pages)))
         return dest
 
 
@@ -96,7 +97,7 @@ class PdfHeaderFooter(BatchTool):
 
     def validate(self, o):
         if not any(o[k].strip() for k in ("hl", "hc", "hr", "fl", "fc", "fr")):
-            return "Saisissez au moins un texte d'en-tête ou de pied de page."
+            return tr("Saisissez au moins un texte d'en-tête ou de pied de page.")
         return None
 
     def process(self, job, path, o, out):
@@ -127,13 +128,14 @@ class PdfHeaderFooter(BatchTool):
                     p.drawLine(QLineF(m, ly, w - m, ly))
                     p.setPen(QColor(70, 70, 70))
 
-        return apply_overlay(job, path, out_path(out, path, tag=" (en-têtes)"), draw, sel)
+        return apply_overlay(job, path, out_path(out, path, tag=tr(" (en-têtes)")), draw, sel)
 
 
 # --------------------------------------------------------------------------- annoter
 
 
-STAMPS = [("PAYÉ", "PAYÉ"), ("COPIE", "COPIE"), ("REÇU LE {date}", "REÇU LE <date>"), ("BROUILLON", "BROUILLON"),
+# valeur = texte apposé (traduit au moment d'apposer), libellé = choix affiché
+STAMPS = [("PAYÉ", "PAYÉ"), ("COPIE", "COPIE"), (N_("REÇU LE {date}"), "REÇU LE <date>"), ("BROUILLON", "BROUILLON"),
           ("VALIDÉ", "VALIDÉ"), ("ANNULÉ", "ANNULÉ"), ("CONFIDENTIEL", "CONFIDENTIEL"), ("custom", "Texte libre…")]
 
 
@@ -196,11 +198,11 @@ class PdfAnnotate(BatchTool):
 
     def validate(self, o):
         if o["mode"] == "highlight" and not [t for t in o["terms"].split(",") if t.strip()]:
-            return "Indiquez les mots à surligner."
+            return tr("Indiquez les mots à surligner.")
         if o["mode"] == "stamp" and o["stamp"] == "custom" and not o["stamp_text"].strip():
-            return "Saisissez le texte du tampon."
+            return tr("Saisissez le texte du tampon.")
         if o["mode"] == "note" and not o["note"].strip():
-            return "Saisissez le texte de la note."
+            return tr("Saisissez le texte de la note.")
         return None
 
     def process(self, job, path, o, out):
@@ -217,9 +219,9 @@ class PdfAnnotate(BatchTool):
             hits = find_text_rects(path, terms, o["whole"])
             if not hits:
                 if not any((pg.extract_text() or "").strip() for pg in r.pages[:5]):
-                    raise ToolError("ce PDF ne contient pas de texte (document scanné ?) : passez-le d'abord dans "
-                                    "« Rendre un PDF consultable (OCR) ».")
-                job.log(f"{path.name} : aucun des mots cherchés n'a été trouvé.")
+                    raise ToolError(tr("ce PDF ne contient pas de texte (document scanné ?) : passez-le d'abord dans "
+                                    "« Rendre un PDF consultable (OCR) »."))
+                job.log(tr("{name} : aucun des mots cherchés n'a été trouvé.", name=path.name))
                 return None
             c = QColor(o["hcolor"])
             color = f"{c.red():02x}{c.green():02x}{c.blue():02x}"
@@ -232,8 +234,8 @@ class PdfAnnotate(BatchTool):
                            max(x[3] for x in rects))
                     w.add_annotation(i, Highlight(rect=box, quad_points=quads, highlight_color=color))
                     added += 1
-            job.log(f"{path.name} : {added} passage(s) surligné(s) sur {len(hits)} page(s).")
-            dest = out_path(out, path, tag=" (surligné)")
+            job.log(tr("{name} : {added} passage(s) surligné(s) sur {len_hits} page(s).", name=path.name, added=added, len_hits=len(hits)))
+            dest = out_path(out, path, tag=tr(" (surligné)"))
         else:
             sel = parse_ranges(o["pages"], len(r.pages))
             for i in sel:
@@ -245,8 +247,8 @@ class PdfAnnotate(BatchTool):
                 annot[NameObject("/F")] = NumberObject(4)  # imprimable
                 w.add_annotation(i, annot)
                 added += 1
-            job.log(f"{path.name} : note ajoutée sur {added} page(s).")
-            dest = out_path(out, path, tag=" (annoté)")
+            job.log(tr("{name} : note ajoutée sur {added} page(s).", name=path.name, added=added))
+            dest = out_path(out, path, tag=tr(" (annoté)"))
         w.write(str(dest))
         return dest
 
@@ -256,7 +258,7 @@ class PdfAnnotate(BatchTool):
 
         total = len(open_pdf(path).pages)
         sel = set(parse_ranges(o["pages"], total))
-        raw = o["stamp_text"].strip() if o["stamp"] == "custom" else o["stamp"]
+        raw = o["stamp_text"].strip() if o["stamp"] == "custom" else tr(o["stamp"])
         text = raw.replace("{date}", dt.date.today().strftime("%d/%m/%Y"))
 
         def draw(p, i, w, h):
@@ -280,8 +282,8 @@ class PdfAnnotate(BatchTool):
             p.drawRoundedRect(rect, th * 0.18, th * 0.18)
             p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
-        job.log(f"{path.name} : tampon « {text} » sur {len(sel)} page(s).")
-        return apply_overlay(job, path, out_path(out, path, tag=" (tamponné)"), draw, sel)
+        job.log(tr("{name} : tampon « {text} » sur {len_sel} page(s).", name=path.name, text=text, len_sel=len(sel)))
+        return apply_overlay(job, path, out_path(out, path, tag=tr(" (tamponné)")), draw, sel)
 
 
 def _num(v: float):
@@ -302,7 +304,7 @@ def _text(s: str):
 def _der_length(data: bytes) -> int:
     """Longueur totale d'une structure DER (le champ /Contents est complété par des zéros)."""
     if len(data) < 2:
-        raise ValueError("signature vide")
+        raise ValueError(tr("signature vide"))
     first = data[1]
     if first == 0x80:  # longueur indéfinie (BER) : l'analyseur s'arrête de lui-même à la fin de la structure
         return len(data)
@@ -432,7 +434,7 @@ def _verify_cms(sig_bytes: bytes, signed_data_bytes: bytes) -> dict:
         elif c.key_identifier == sid.chosen.native:
             signer_a = c
     if signer_a is None:
-        raise ToolError("certificat du signataire absent de la signature.")
+        raise ToolError(tr("certificat du signataire absent de la signature."))
     issuer = signer_a.issuer.native
     res = {"signer": _name(signer_a), "issuer": issuer.get("common_name") or issuer.get("organization_name")
            or signer_a.issuer.human_friendly,
@@ -468,7 +470,7 @@ def _verify_cms(sig_bytes: bytes, signed_data_bytes: bytes) -> dict:
         elif isinstance(key, ec.EllipticCurvePublicKey):
             key.verify(sig, to_verify, ec.ECDSA(h))
         else:
-            raise ToolError(f"type de clé non pris en charge : {type(key).__name__}")
+            raise ToolError(tr("type de clé non pris en charge : {__name__}", __name__=type(key).__name__))
         res["sig_ok"] = True
     except ToolError:
         raise
@@ -504,7 +506,7 @@ def _fmt_time(t) -> str:
     if isinstance(t, dt.datetime):
         if t.tzinfo:
             t = t.astimezone()
-        return t.strftime("%d/%m/%Y à %H:%M")
+        return t.strftime(tr("%d/%m/%Y à %H:%M"))
     return str(t)
 
 
@@ -525,29 +527,29 @@ class PdfVerifySignature(BatchTool):
         try:
             reader = PdfReader(io.BytesIO(data))
         except Exception as e:  # noqa: BLE001
-            raise ToolError(f"PDF illisible : {e}")
+            raise ToolError(tr("PDF illisible : {e}", e=e))
         sigs = signature_fields(reader)
         job.log(f"■ {path.name}")
         if not sigs:
-            job.log("  Aucune signature électronique dans ce document (une image de signature n'en est pas une).")
+            job.log(tr("  Aucune signature électronique dans ce document (une image de signature n'en est pas une)."))
             return []
         for k, (field, v) in enumerate(sigs, 1):
-            job.log(f"  Signature {k}/{len(sigs)} ({field or 'sans nom'})")
+            job.log(tr("  Signature {k}/{len_sigs} ({v})", k=k, len_sigs=len(sigs), v=field or 'sans nom'))
             sub = str(v.get("/SubFilter", ""))
             try:
                 br = [int(x) for x in v["/ByteRange"]]
                 content = bytes(v["/Contents"])
             except (KeyError, TypeError, ValueError):
-                job.log("    ✖ signature incomplète ou illisible.")
+                job.log(tr("    ✖ signature incomplète ou illisible."))
                 continue
             if sub not in ("/adbe.pkcs7.detached", "/ETSI.CAdES.detached"):
-                job.log(f"    ⚠ format de signature {sub or 'inconnu'} non pris en charge par cette vérification.")
+                job.log(tr("    ⚠ format de signature {v} non pris en charge par cette vérification.", v=sub or 'inconnu'))
                 continue
             gap_ok = (br[0] == 0 and data[br[1]:br[1] + 1] == b"<" and data[br[2] - 1:br[2]] == b">"
                       and br[2] - br[1] - 2 == 2 * len(content))
             if not gap_ok:
-                job.log("    ✖ plage signée anormale : une partie du fichier n'est couverte par aucune signature "
-                        "(document possiblement falsifié).")
+                job.log(tr("    ✖ plage signée anormale : une partie du fichier n'est couverte par aucune signature "
+                        "(document possiblement falsifié)."))
                 continue
             signed = data[br[0]:br[0] + br[1]] + data[br[2]:br[2] + br[3]]
             try:
@@ -556,42 +558,42 @@ class PdfVerifySignature(BatchTool):
                 job.log(f"    ✖ {e}")
                 continue
             except Exception as e:  # noqa: BLE001
-                job.log(f"    ✖ signature illisible : {type(e).__name__}: {e}")
+                job.log(tr("    ✖ signature illisible : {__name__}: {e}", __name__=type(e).__name__, e=e))
                 continue
             whole = br[2] + br[3] == len(data)
             ok = r["sig_ok"] and r["digest_ok"]
-            job.log(f"    Signataire : {r['signer']}" + (f" ({v['/Name']})" if v.get("/Name") else ""))
-            job.log(f"    Émis par : {r['issuer']}")
+            job.log(tr("    Signataire : {signer}", signer=r['signer']) + (f" ({v['/Name']})" if v.get("/Name") else ""))
+            job.log(tr("    Émis par : {issuer}", issuer=r['issuer']))
             when = r["time"] or _pdf_date(v.get("/M"))
             if when:
-                job.log(f"    Date de signature : {_fmt_time(when)}"
-                        + (" (horodatage certifié)" if r["timestamp"] else " (déclarée par l'ordinateur du signataire)"))
-            for key, label in (("/Reason", "Motif"), ("/Location", "Lieu")):
+                job.log(tr("    Date de signature : {_fmt_time_when}", _fmt_time_when=_fmt_time(when))
+                        + (tr(" (horodatage certifié)") if r["timestamp"] else tr(" (déclarée par l'ordinateur du signataire)")))
+            for key, label in (("/Reason", tr("Motif")), ("/Location", tr("Lieu"))):
                 if v.get(key):
                     job.log(f"    {label} : {v[key]}")
-            job.log(f"    {'✔' if ok else '✖'} Intégrité : " + ("la signature correspond au contenu signé."
-                                                                if ok else "SIGNATURE INVALIDE : le contenu signé a "
-                                                                           "été altéré ou la signature est corrompue."))
+            job.log(tr("    {v} Intégrité : ", v='✔' if ok else '✖') + (tr("la signature correspond au contenu signé.")
+                                                                if ok else tr("SIGNATURE INVALIDE : le contenu signé a "
+                                                                           "été altéré ou la signature est corrompue.")))
             if ok:
-                job.log("    ✔ Aucune modification après la signature." if whole else
-                        "    ⚠ Le document a été complété après cette signature (autre signature, formulaire rempli, "
-                        "annotation…) : ce qui a été ajouté ensuite n'est pas couvert par elle.")
+                job.log(tr("    ✔ Aucune modification après la signature.") if whole else
+                        tr("    ⚠ Le document a été complété après cette signature (autre signature, formulaire rempli, "
+                        "annotation…) : ce qui a été ajouté ensuite n'est pas couvert par elle."))
             nb, na = r["not_before"], r["not_after"]
             ref = when if isinstance(when, dt.datetime) else dt.datetime.now(dt.timezone.utc)
             if ref.tzinfo is None:
                 ref = ref.replace(tzinfo=dt.timezone.utc)
             valid_then = nb <= ref <= na
-            job.log(f"    {'✔' if valid_then else '⚠'} Certificat valable du {nb:%d/%m/%Y} au {na:%d/%m/%Y}"
-                    + ("" if valid_then else " : la signature a été faite en dehors de cette période."))
+            job.log(tr("    {v} Certificat valable du {nb:%d/%m/%Y} au {na:%d/%m/%Y}", v='✔' if valid_then else '⚠', nb=nb, na=na)
+                    + ("" if valid_then else tr(" : la signature a été faite en dehors de cette période.")))
             if r["self_signed"]:
-                job.log("    ⚠ Certificat auto-signé : n'importe qui peut en créer un à ce nom, l'identité n'est pas "
-                        "garantie.")
+                job.log(tr("    ⚠ Certificat auto-signé : n'importe qui peut en créer un à ce nom, l'identité n'est pas "
+                        "garantie."))
             elif r["trusted"]:
-                job.log("    ✔ Autorité de certification reconnue par le système.")
+                job.log(tr("    ✔ Autorité de certification reconnue par le système."))
             else:
-                job.log("    ℹ Autorité non reconnue par le système : fréquent pour les signatures européennes "
-                        "qualifiées (Adobe Reader consulte une liste de confiance dédiée, en ligne).")
-            job.log(f"    Algorithme : {r['algo']} · format {sub.lstrip('/')}")
+                job.log(tr("    ℹ Autorité non reconnue par le système : fréquent pour les signatures européennes "
+                        "qualifiées (Adobe Reader consulte une liste de confiance dédiée, en ligne)."))
+            job.log(tr("    Algorithme : {algo} · format {lstrip}", algo=r['algo'], lstrip=sub.lstrip('/')))
         return []
 
 
@@ -775,7 +777,7 @@ def rasterized_writer(job, path: Path, dpi: int, lang: str | None) -> PdfWriter:
             from .ocr import embedded, open_api
 
             if not embedded():
-                raise ToolError("moteur OCR indisponible.")
+                raise ToolError(tr("moteur OCR indisponible."))
             api = open_api(job, lang)
         import tempfile
 
@@ -792,7 +794,7 @@ def rasterized_writer(job, path: Path, dpi: int, lang: str | None) -> PdfWriter:
                     api.SetVariable("user_defined_dpi", str(dpi))
                     base = Path(tmp) / f"p{i}"
                     if not api.ProcessPages(str(base), str(jpg)):
-                        raise ToolError(f"échec de la reconnaissance sur la page {i + 1}.")
+                        raise ToolError(tr("échec de la reconnaissance sur la page {i}.", i=i + 1))
                     page = PdfReader(str(base) + ".pdf").pages[0]
                 else:
                     buf = io.BytesIO()
@@ -828,12 +830,11 @@ class PdfToPdfA(BatchTool):
     def process(self, job, path, o, out):
         r = open_pdf(path)
         if r.is_encrypted:
-            raise ToolError("PDF protégé : retirez d'abord le mot de passe (le PDF/A interdit le chiffrement).")
+            raise ToolError(tr("PDF protégé : retirez d'abord le mot de passe (le PDF/A interdit le chiffrement)."))
         missing = _fonts_embedded(r) if o["mode"] == "auto" else []
         raster = o["mode"] == "image" or bool(missing)
         if missing:
-            job.log(f"{path.name} : polices non incluses ({', '.join(missing[:4])}{'…' if len(missing) > 4 else ''}) "
-                    "→ pages rendues en images" + (" avec OCR." if o["ocr"] else "."))
+            job.log(tr("{name} : polices non incluses ({join}{v}) → pages rendues en images", name=path.name, join=', '.join(missing[:4]), v='…' if len(missing) > 4 else '') + (tr(" avec OCR.") if o["ocr"] else "."))
         if raster:
             w = rasterized_writer(job, path, 300 if o["ocr"] else 200, "fra+eng" if o["ocr"] else None)
         else:
@@ -841,9 +842,9 @@ class PdfToPdfA(BatchTool):
         title = o["title"].strip() or str((r.metadata or {}).get("/Title") or "").strip() or path.stem
         author = o["author"].strip() or str((r.metadata or {}).get("/Author") or "").strip()
         make_pdfa(w, title, author)
-        dest = out_path(out, path, tag=" (PDF-A)")
+        dest = out_path(out, path, tag=tr(" (PDF-A)"))
         w.write(str(dest))
-        job.log(f"{path.name} : PDF/A-2b {'(pages en images)' if raster else '(texte conservé)'}.")
+        job.log(tr("{name} : PDF/A-2b {v}.", name=path.name, v='(pages en images)' if raster else '(texte conservé)'))
         return dest
 
 
@@ -967,7 +968,7 @@ class DocumentScanner(BatchTool):
 
         api = open_api(job, o["lang"]) if o["ocr"] and embedded() else None
         if o["ocr"] and api is None:
-            job.log("⚠ moteur OCR indisponible : PDF sans texte consultable.")
+            job.log(tr("⚠ moteur OCR indisponible : PDF sans texte consultable."))
         pages: list[tuple[Path, object, tuple]] = []
         dpi = 200
         with tempfile.TemporaryDirectory(prefix="otb-scan-") as tmp:
@@ -981,7 +982,7 @@ class DocumentScanner(BatchTool):
                 if found:
                     im = straighten(im, found)
                 elif o["crop"]:
-                    job.log(f"{p.name} : feuille non détectée, photo gardée entière.")
+                    job.log(tr("{name} : feuille non détectée, photo gardée entière.", name=p.name))
                 im = clean_scan(im, o["mode"])
                 if o["page"] == "fit":
                     size = (im.width * 72 / dpi, im.height * 72 / dpi)
@@ -997,7 +998,7 @@ class DocumentScanner(BatchTool):
                     api.SetVariable("user_defined_dpi", str(dpi))
                     base = Path(tmp) / f"p{i}"
                     if not api.ProcessPages(str(base), str(img)):
-                        raise ToolError(f"échec de la reconnaissance du texte : {p.name}")
+                        raise ToolError(tr("échec de la reconnaissance du texte : {name}", name=p.name))
                     page = PdfReader(str(base) + ".pdf").pages[0]
                 else:
                     buf = io.BytesIO()
@@ -1013,11 +1014,11 @@ class DocumentScanner(BatchTool):
                 for _, pg, size in g:
                     _fit(w.add_page(pg), size)
                 w.add_metadata({"/Producer": "OpenToolbox"})
-                name = g[0][0].stem if o["split"] else (safe_name(o["name"].strip()) or "Document numérisé")
+                name = g[0][0].stem if o["split"] else (safe_name(o["name"].strip()) or tr("Document numérisé"))
                 dest = unique_path(out / f"{name}.pdf")
                 w.write(str(dest))
                 results.append(dest)
-        job.log(f"{len(pages)} page(s) numérisée(s).")
+        job.log(tr("{len_pages} page(s) numérisée(s).", len_pages=len(pages)))
         return results
 
 

@@ -31,6 +31,7 @@ from .checksums import COMPONENT_DIRS
 from .core import (
     APP_NAME, APP_VERSION, IS_MAC, IS_WINDOWS, Job, ToolError, _popen_kwargs, bundle_root, data_dir, resources_dir,
 )
+from .i18n import tr
 
 REPO = "RAMEENZ/OpenToolbox"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -70,16 +71,15 @@ class Release:
 def can_self_update() -> str | None:
     """None si la mise à jour intégrée est possible, sinon la raison."""
     if not getattr(sys, "frozen", False):
-        return "vous utilisez la version de développement : mettez-la à jour avec « git pull »."
+        return tr("vous utilisez la version de développement : mettez-la à jour avec « git pull ».")
     if not (IS_WINDOWS or IS_MAC or sys.platform.startswith("linux")):
-        return "mise à jour intégrée disponible seulement sous Windows, macOS et Linux."
+        return tr("mise à jour intégrée disponible seulement sous Windows, macOS et Linux.")
     # vrai essai d'écriture : sous Windows, os.access ignore les droits (ACL) et répond « oui » pour Program Files
     for d in (bundle_root().parent, bundle_root()):
         try:
             tempfile.TemporaryFile(dir=d).close()
         except OSError:
-            return (f"le dossier d'installation ({bundle_root()}) est protégé en écriture : téléchargez la nouvelle "
-                    "version depuis la page GitHub.")
+            return (tr("le dossier d'installation ({bundle_root}) est protégé en écriture : téléchargez la nouvelle version depuis la page GitHub.", bundle_root=bundle_root()))
     return None
 
 
@@ -92,9 +92,9 @@ def _get(url: str, limit: int = 1 << 20) -> bytes:
         with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (adresses https de GitHub)
             data = r.read(limit + 1)
     except OSError as e:
-        raise ToolError(f"impossible de joindre GitHub : {e}. Vérifiez la connexion Internet.")
+        raise ToolError(tr("impossible de joindre GitHub : {e}. Vérifiez la connexion Internet.", e=e))
     if len(data) > limit:
-        raise ToolError("réponse de GitHub trop volumineuse : mise à jour refusée.")
+        raise ToolError(tr("réponse de GitHub trop volumineuse : mise à jour refusée."))
     return data
 
 
@@ -130,14 +130,14 @@ def local_components() -> dict | None:
 def latest_release() -> Release:
     from .components import check_online
 
-    check_online("La vérification des mises à jour")
+    check_online(tr("La vérification des mises à jour"))
     try:
         data = json.loads(_get(API, 4 << 20))
     except ValueError:
-        raise ToolError("réponse de GitHub illisible : réessayez plus tard.")
+        raise ToolError(tr("réponse de GitHub illisible : réessayez plus tard."))
     version = str(data.get("tag_name", "")).lstrip("v")
     if not re.fullmatch(r"\d+(\.\d+){0,3}", version):  # sert aussi à nommer un dossier : rien d'autre que 1.2.3
-        raise ToolError(f"numéro de version inattendu ({version[:40]!r}) : mise à jour refusée.")
+        raise ToolError(tr("numéro de version inattendu ({version!r}) : mise à jour refusée.", version=version[:40]))
     assets = {}
     for a in data.get("assets", []):
         url, digest = str(a.get("browser_download_url", "")), str(a.get("digest") or "")
@@ -145,7 +145,7 @@ def latest_release() -> Release:
             assets[str(a.get("name"))] = (url, int(a.get("size") or 0),
                                           digest.split(":", 1)[1].lower() if digest.startswith("sha256:") else "")
     if ASSET not in assets:
-        raise ToolError(f"la version {version} ne contient pas de fichier pour ce système ({ASSET}).")
+        raise ToolError(tr("la version {version} ne contient pas de fichier pour ce système ({ASSET}).", version=version, ASSET=ASSET))
     rel = Release(version=version, notes=str(data.get("body") or ""),
                   page=str(data.get("html_url") or f"https://github.com/{REPO}/releases"), url=assets[ASSET][0],
                   size=assets[ASSET][1], sha256=assets[ASSET][2])
@@ -208,7 +208,7 @@ def _extract(job: Job, archive: Path, dest: Path) -> Path:
         with zipfile.ZipFile(archive) as z:
             for n in z.namelist():
                 if not (dest / n).resolve().is_relative_to(root):
-                    raise ToolError(f"archive de mise à jour suspecte ({n}) : refusée.")
+                    raise ToolError(tr("archive de mise à jour suspecte ({n}) : refusée.", n=n))
             if not IS_MAC:
                 z.extractall(dest)
         if IS_MAC:  # ditto garde les liens symboliques, les droits et les signatures de l'application
@@ -222,7 +222,7 @@ def _extract(job: Job, archive: Path, dest: Path) -> Path:
     else:
         found = [p.parent for p in dest.rglob(EXE) if p.is_file() and (p.parent / "_internal").is_dir()]
     if len(found) != 1:
-        raise ToolError("archive de mise à jour inattendue (application introuvable).")
+        raise ToolError(tr("archive de mise à jour inattendue (application introuvable)."))
     return found[0]
 
 
@@ -236,30 +236,30 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
     updates_dir().mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(bundle_root().parent).free
     if rel.size and free < rel.size * 3:  # archive + dossier décompressé
-        raise ToolError("pas assez d'espace disque pour la mise à jour.")
+        raise ToolError(tr("pas assez d'espace disque pour la mise à jour."))
     archive = updates_dir() / rel.asset
     archive.unlink(missing_ok=True)
     job.segment(0, 1)
     if not rel.sha256:  # GitHub publie l'empreinte de chaque fichier : sans elle, on ne télécharge rien
-        raise ToolError("aucune empreinte publiée pour cette version : mise à jour refusée par sécurité.")
+        raise ToolError(tr("aucune empreinte publiée pour cette version : mise à jour refusée par sécurité."))
     # vérifiée AVANT le téléchargement : l'empreinte vient de GitHub, la signature de la clé du projet
     if not signature_valid(rel.asset, rel.sha256, rel.signature):
-        raise ToolError("cette version n'est pas signée par le projet (ou sa signature est invalide) : mise à jour "
-                        "refusée par sécurité. Téléchargez-la depuis la page GitHub si vous lui faites confiance.")
+        raise ToolError(tr("cette version n'est pas signée par le projet (ou sa signature est invalide) : mise à jour "
+                        "refusée par sécurité. Téléchargez-la depuis la page GitHub si vous lui faites confiance."))
     try:
         # l'empreinte publiée par GitHub est vérifiée pendant le téléchargement (fichier supprimé si elle diffère)
         download(job, rel.url, archive, f"{APP_NAME} {rel.version}", sha256=rel.sha256)
         if rel.size and archive.stat().st_size != rel.size:
-            raise ToolError("téléchargement incomplet : réessayez.")
+            raise ToolError(tr("téléchargement incomplet : réessayez."))
         stage = staging_path(rel.version)
         shutil.rmtree(stage, ignore_errors=True)
-        job.log("Décompression…")
+        job.log(tr("Décompression…"))
         # nom court : les chemins les plus longs de l'application frôlent la limite Windows de 260 caractères
         tmp = Path(tempfile.mkdtemp(prefix=".otb-x-", dir=bundle_root().parent))
         try:
             app = _extract(job, archive, tmp)
             if rel.light:
-                job.log("Reprise des composants déjà installés…")
+                job.log(tr("Reprise des composants déjà installés…"))
                 _link_components(app)
             app.rename(stage)
             _record_stage(stage, rel.version)
@@ -267,7 +267,7 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
             shutil.rmtree(tmp, ignore_errors=True)
     finally:
         archive.unlink(missing_ok=True)
-    job.log(f"✔ Version {rel.version} prête : elle sera installée au redémarrage.")
+    job.log(tr("✔ Version {version} prête : elle sera installée au redémarrage.", version=rel.version))
     return stage
 
 
@@ -285,7 +285,7 @@ def _link_components(app: Path) -> None:
     for d in mine:
         src, dst = resources_dir() / d, app / d
         if dst.exists():
-            raise ToolError(f"archive de mise à jour inattendue (dossier {d} déjà présent).")
+            raise ToolError(tr("archive de mise à jour inattendue (dossier {d} déjà présent).", d=d))
         shutil.copytree(src, dst, symlinks=True, copy_function=link)
 
 

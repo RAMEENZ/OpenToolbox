@@ -12,18 +12,19 @@ from pathlib import Path
 
 from ...core import BatchTool, Opt, ToolError, _popen_kwargs, find_exe, out_path, unique_path
 from .. import register
+from ...i18n import N_, tr
 
-TESSERACT_HINT = (
+TESSERACT_HINT = N_(
     "Tesseract (moteur de reconnaissance de texte) est introuvable.\n"
     "• Linux : installez « tesseract » et la langue française (tesseract-data-fra / tesseract-ocr-fra).\n"
     "• Windows : « winget install UB-Mannheim.TesseractOCR » (cochez la langue française)."
 )
 LANG_NAMES = {
-    "fra": "Français", "eng": "Anglais", "deu": "Allemand", "spa": "Espagnol", "ita": "Italien", "por": "Portugais",
-    "nld": "Néerlandais", "pol": "Polonais", "rus": "Russe", "ara": "Arabe", "chi_sim": "Chinois simplifié",
-    "chi_tra": "Chinois traditionnel", "jpn": "Japonais", "kor": "Coréen", "tur": "Turc", "ukr": "Ukrainien",
-    "afr": "Afrikaans", "ces": "Tchèque", "swe": "Suédois", "dan": "Danois", "nor": "Norvégien", "fin": "Finnois",
-    "ell": "Grec", "heb": "Hébreu", "hin": "Hindi", "vie": "Vietnamien", "cat": "Catalan", "ron": "Roumain",
+    "fra": N_("Français"), "eng": N_("Anglais"), "deu": N_("Allemand"), "spa": N_("Espagnol"), "ita": N_("Italien"), "por": N_("Portugais"),
+    "nld": N_("Néerlandais"), "pol": N_("Polonais"), "rus": N_("Russe"), "ara": N_("Arabe"), "chi_sim": N_("Chinois simplifié"),
+    "chi_tra": N_("Chinois traditionnel"), "jpn": N_("Japonais"), "kor": N_("Coréen"), "tur": N_("Turc"), "ukr": N_("Ukrainien"),
+    "afr": N_("Afrikaans"), "ces": N_("Tchèque"), "swe": N_("Suédois"), "dan": N_("Danois"), "nor": N_("Norvégien"), "fin": N_("Finnois"),
+    "ell": N_("Grec"), "heb": N_("Hébreu"), "hin": N_("Hindi"), "vie": N_("Vietnamien"), "cat": N_("Catalan"), "ron": N_("Roumain"),
 }
 
 
@@ -42,7 +43,7 @@ def tesseract() -> str:
         for p in (r"C:\Program Files\Tesseract-OCR\tesseract.exe", r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"):
             if Path(p).is_file():
                 return p
-        raise ToolError(TESSERACT_HINT)
+        raise ToolError(tr(TESSERACT_HINT))
     return exe
 
 
@@ -62,10 +63,10 @@ def lang_choices() -> list[tuple[str, str]]:
     langs = installed_langs()
     if not langs:
         rest = sorted(((k, v) for k, v in LANG_NAMES.items() if k not in ("fra", "eng")), key=lambda kv: kv[1])
-        return [("fra", "Français"), ("fra+eng", "Français + anglais"), ("eng", "Anglais"), *rest]
+        return [("fra", tr("Français")), ("fra+eng", tr("Français + anglais")), ("eng", "Anglais"), *rest]
     ch = [(lg, LANG_NAMES.get(lg, lg)) for lg in sorted(langs, key=lambda x: (x not in ("fra", "eng"), x))]
     if "fra" in langs and "eng" in langs:
-        ch.insert(0, ("fra+eng", "Français + anglais"))
+        ch.insert(0, ("fra+eng", tr("Français + anglais")))
     return ch
 
 
@@ -75,7 +76,7 @@ def check_lang(lang: str) -> None:
     langs = installed_langs()
     missing = [x for x in lang.split("+") if langs and x not in langs]
     if missing:
-        raise ToolError(f"langue non installée pour Tesseract : {', '.join(missing)}.\n{TESSERACT_HINT}")
+        raise ToolError(tr("langue non installée pour Tesseract : {join_missing}.\n{TESSERACT_HINT}", join_missing=', '.join(missing), TESSERACT_HINT=tr(TESSERACT_HINT)))
 
 
 LANG_OPT = Opt("lang", "Langue du texte", "choice", lang_choices()[0][0], lang_choices(),
@@ -92,7 +93,7 @@ def open_api(job, lang: str):
     try:
         return ts.PyTessBaseAPI(path=str(path), lang=lang)
     except RuntimeError as e:
-        raise ToolError(f"moteur OCR indisponible pour « {lang} » ({e}).")
+        raise ToolError(tr("moteur OCR indisponible pour « {lang} » ({e}).", lang=lang, e=e))
 
 
 @register
@@ -152,7 +153,7 @@ class OcrPdf(BatchTool):
                     api.SetVariable("tessedit_create_pdf", "1")
                     api.SetVariable("user_defined_dpi", str(o["dpi"]))
                     if not api.ProcessPages(str(base), str(png)):
-                        raise ToolError(f"échec de la reconnaissance sur la page {i + 1}.")
+                        raise ToolError(tr("échec de la reconnaissance sur la page {i}.", i=i + 1))
                 else:
                     job.exec_cmd([exe, png, base, "-l", o["lang"], "--dpi", str(o["dpi"]), "pdf"])
                 page = PdfReader(str(base) + ".pdf").pages[0]
@@ -167,10 +168,10 @@ class OcrPdf(BatchTool):
                 if pw and ph and (abs(pw - ow) > 1 or abs(ph - oh) > 1):
                     page.scale(ow / pw, oh / ph)
                 done += 1
-            dest = out_path(out, path, tag=" (OCR)")
+            dest = out_path(out, path, tag=tr(" (OCR)"))
             w.write(str(dest))
         doc.close()
-        job.log(f"{path.name} : {done} page(s) reconnue(s) sur {n}.")
+        job.log(tr("{name} : {done} page(s) reconnue(s) sur {n}.", name=path.name, done=done, n=n))
         return dest
 
 
@@ -223,7 +224,7 @@ class OcrImages(BatchTool):
                 except ToolError as e:
                     job.log(f"✖ {p.name} : {e}")
                     continue
-                job.log(f"{p.name} : {len(text.split())} mot(s)")
+                job.log(tr("{name} : {len} mot(s)", name=p.name, len=len(text.split())))
                 if o["combine"]:
                     texts.append(f"=== {p.name} ===\n{text}\n")
                 else:
@@ -231,7 +232,7 @@ class OcrImages(BatchTool):
                     dest.write_text(text + "\n", encoding="utf-8")
                     results.append(dest)
         if o["combine"] and texts:
-            dest = unique_path(out / "Texte reconnu.txt")
+            dest = unique_path(out / tr("Texte reconnu.txt"))
             dest.write_text("\n".join(texts), encoding="utf-8")
             results.append(dest)
         return results

@@ -55,6 +55,14 @@ Pour une page personnalisée, gardez les calculs dans des **fonctions pures** au
 `tools/utilitaires/calculatrices.py` : `loan`, `vat`, `salary`…) et testez-les dans `tests/calculs_test.py`
 avec des valeurs calculées à la main ; la page ne fait qu'afficher.
 
+### Langue de l'interface
+
+Le français est la langue source ; `opentoolbox/i18n/en.json` associe chaque texte français à sa traduction. `tr()`
+traduit à l'affichage (identité en français), `N_()` marque une constante traduite plus tard, et `load_all()` traduit
+une fois les noms, descriptions et options des outils (les valeurs des choix ne changent pas). Les outils propres à la
+France (`french_only = True`) gardent leur page en français. Le serveur MCP et les tests restent en français ;
+`tests/i18n_test.py` construit chaque page en anglais.
+
 ### Exécution d'un lot
 
 `run_batch` (`core/model.py`) est commun à l'interface et au serveur MCP :

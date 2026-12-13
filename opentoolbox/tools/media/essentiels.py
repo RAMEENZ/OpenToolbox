@@ -14,6 +14,7 @@ from ...core import (
     fmt_time, header, make_output_dir, panel, out_path, parse_time, safe_name, unique_path,
 )
 from .. import register
+from ...i18n import tr
 
 CAT = "Vidéo et audio"
 VIDEO_EXT = ("mp4", "mov", "mkv", "avi", "webm", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "mts", "m2ts", "3gp", "ogv")
@@ -40,7 +41,7 @@ def probe(path: Path) -> dict:
                                     str(path)]),
                        capture_output=True, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
     if p.returncode != 0:
-        raise ToolError(f"fichier multimédia illisible : {p.stderr.strip()[-300:]}")
+        raise ToolError(tr("fichier multimédia illisible : {strip}", strip=p.stderr.strip()[-300:]))
     return json.loads(p.stdout or "{}")
 
 
@@ -141,7 +142,7 @@ class ConvertVideo(BatchTool):
                 run_ff(job, ["-i", path, "-map", "0:v?", "-map", "0:a?", "-c", "copy", dest], duration(info))
                 return dest
             except ToolError:
-                job.log(f"{path.name} : copie impossible, réencodage…")
+                job.log(tr("{name} : copie impossible, réencodage…", name=path.name))
         run_ff(job, ["-i", path, "-map", "0:v:0?", "-map", "0:a?", *video_codec_args(o["fmt"], o["quality"]), dest],
                duration(info))
         return dest
@@ -176,7 +177,7 @@ class CompressVideo(BatchTool):
         run_ff(job, ["-i", path, "-map", "0:v:0", "-map", "0:a?", *vf, *enc, "-c:a", "aac", "-b:a", "128k",
                      "-movflags", "+faststart", dest], duration(info))
         b, a = path.stat().st_size, dest.stat().st_size
-        job.log(f"{path.name} : {b / 1e6:.1f} Mo → {a / 1e6:.1f} Mo ({(a - b) * 100 // max(b, 1):+d} %)")
+        job.log(tr("{name} : {b:.1f} Mo → {a:.1f} Mo ({a2:+d} %)", name=path.name, b=b / 1e6, a=a / 1e6, a2=(a - b) * 100 // max(b, 1)))
         return dest
 
 
@@ -201,22 +202,22 @@ class TrimMedia(BatchTool):
         start = parse_time(o["start"]) or 0.0
         end = parse_time(o["end"]) or dur
         if end <= start:
-            raise ToolError("la fin doit être après le début.")
+            raise ToolError(tr("la fin doit être après le début."))
         length = end - start
-        dest = out_path(out, path, tag=" (coupé)")
+        dest = out_path(out, path, tag=tr(" (coupé)"))
         if o["exact"]:
             is_video = bool(streams(info, "video"))
             ext = path.suffix.lower().lstrip(".")
             if is_video:
                 if ext not in ("mp4", "mov", "mkv", "webm", "m4v"):
-                    ext, dest = "mp4", out_path(out, path, ".mp4", " (coupé)")
+                    ext, dest = "mp4", out_path(out, path, ".mp4", tr(" (coupé)"))
                 codec = video_codec_args(ext, "high")  # -movflags seulement pour MP4/MOV
             else:
                 fmt = {"aac": "m4a", "aif": "wav", "aiff": "wav", "wma": "mp3", "amr": "mp3", "ac3": "m4a",
                        "mka": "ogg", "oga": "ogg", "weba": "opus"}.get(ext, ext)
                 if fmt not in AUDIO_ENC:
                     fmt = "m4a"
-                dest = out_path(out, path, "." + fmt, " (coupé)")
+                dest = out_path(out, path, "." + fmt, tr(" (coupé)"))
                 codec = audio_args(fmt, 192)
             run_ff(job, ["-ss", start, "-i", path, "-t", f"{length:.3f}", "-map", "0:v:0?", "-map", "0:a?",
                          *codec, dest], length)
@@ -245,7 +246,7 @@ class ExtractAudio(BatchTool):
         info = probe(path)
         a = streams(info, "audio")
         if not a:
-            raise ToolError("cette vidéo n'a pas de piste audio.")
+            raise ToolError(tr("cette vidéo n'a pas de piste audio."))
         if o["fmt"] == "copy":
             c = a[0].get("codec_name", "")
             ext = {"aac": "m4a", "mp3": "mp3", "opus": "opus", "vorbis": "ogg", "flac": "flac", "ac3": "ac3",
@@ -268,7 +269,7 @@ class MuteVideo(BatchTool):
     extensions = VIDEO_EXT
 
     def process(self, job, path, o, out):
-        dest = out_path(out, path, tag=" (muet)")
+        dest = out_path(out, path, tag=tr(" (muet)"))
         run_ff(job, ["-i", path, "-map", "0:v", "-c:v", "copy", "-an", dest], duration(probe(path)))
         return dest
 
@@ -288,12 +289,12 @@ class ReplaceAudio(BatchTool):
     ]
 
     def validate(self, o):
-        return None if o["audio"] and Path(o["audio"]).is_file() else "Choisissez un fichier audio."
+        return None if o["audio"] and Path(o["audio"]).is_file() else tr("Choisissez un fichier audio.")
 
     def process(self, job, path, o, out):
         info = probe(path)
         dest = out_path(out, path, ".mp4" if path.suffix.lower() not in (".mkv", ".mov") else path.suffix,
-                        " (nouvel audio)")
+                        tr(" (nouvel audio)"))
         args = ["-i", path, "-i", o["audio"]]
         if o["mix"] and streams(info, "audio"):
             args += ["-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first[a]", "-map", "0:v", "-map", "[a]"]
@@ -443,7 +444,7 @@ class MergeVideos(BatchTool):
         infos = [probe(p) for p in paths]
         v0 = streams(infos[0], "video")
         if not v0:
-            raise ToolError(f"{paths[0].name} ne contient pas de vidéo.")
+            raise ToolError(tr("{name} ne contient pas de vidéo.", name=paths[0].name))
         W, H = int(v0[0]["width"]) // 2 * 2, int(v0[0]["height"]) // 2 * 2
         args: list = []
         for p in paths:
@@ -451,7 +452,7 @@ class MergeVideos(BatchTool):
         chains, labels = [], []
         for i, inf in enumerate(infos):
             if not streams(inf, "video"):
-                raise ToolError(f"{paths[i].name} ne contient pas de vidéo.")
+                raise ToolError(tr("{name} ne contient pas de vidéo.", name=paths[i].name))
             chains.append(f"[{i}:v:0]scale={W}:{H}:force_original_aspect_ratio=decrease,"
                           f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v{i}]")
             if streams(inf, "audio"):
@@ -494,7 +495,7 @@ class ExtractFrames(BatchTool):
         vf = ["-vf", f"fps=1/{o['n']}"] if o["mode"] == "every" else []
         run_ff(job, ["-i", path, *vf, *q, sub / f"{safe_name(path.stem)}_%05d.{o['fmt']}"], duration(info))
         files = sorted(sub.iterdir())
-        job.log(f"{path.name} : {len(files)} image(s)")
+        job.log(tr("{name} : {len_files} image(s)", name=path.name, len_files=len(files)))
         return sub
 
 
@@ -515,13 +516,13 @@ class Subtitles(BatchTool):
     ]
 
     def validate(self, o):
-        return None if o["sub"] and Path(o["sub"]).is_file() else "Choisissez un fichier de sous-titres."
+        return None if o["sub"] and Path(o["sub"]).is_file() else tr("Choisissez un fichier de sous-titres.")
 
     def process(self, job, path, o, out):
         info = probe(path)
         sub = Path(o["sub"])
         if o["mode"] == "soft":
-            dest = out_path(out, path, ".mkv" if path.suffix.lower() == ".mkv" else ".mp4", " (sous-titré)")
+            dest = out_path(out, path, ".mkv" if path.suffix.lower() == ".mkv" else ".mp4", tr(" (sous-titré)"))
             sc = "mov_text" if dest.suffix == ".mp4" else "srt" if sub.suffix.lower() != ".ass" else "ass"
             run_ff(job, ["-i", path, "-i", sub, "-map", "0:v", "-map", "0:a?", "-map", "1:0", "-c:v", "copy",
                          "-c:a", "copy", "-c:s", sc, dest], duration(info))
@@ -529,7 +530,7 @@ class Subtitles(BatchTool):
             import shutil
             import tempfile
 
-            dest = out_path(out, path, ".mp4", " (sous-titré)")
+            dest = out_path(out, path, ".mp4", tr(" (sous-titré)"))
             style = f":force_style='Fontsize={o['size']}'" if sub.suffix.lower() in (".srt", ".vtt") else ""
             # Les chemins (apostrophes, « C: »…) sont pénibles à échapper dans un filtre FFmpeg :
             # on copie les sous-titres sous un nom neutre et FFmpeg les lit depuis son dossier de travail.
@@ -560,10 +561,10 @@ class ContactSheet(BatchTool):
     def process(self, job, path, o, out):
         info = probe(path)
         if not streams(info, "video"):
-            raise ToolError("pas de piste vidéo.")
+            raise ToolError(tr("pas de piste vidéo."))
         dur = duration(info)
         if dur <= 0:
-            raise ToolError("durée inconnue.")
+            raise ToolError(tr("durée inconnue."))
         n = o["cols"] * o["rows"]
         pad = 6
         tile_w = (o["width"] - pad * (o["cols"] + 1)) // o["cols"] // 2 * 2
@@ -571,9 +572,9 @@ class ContactSheet(BatchTool):
         step = dur / n
         vf = (f"select='isnan(prev_selected_t)*gte(t\\,{step / 2:.3f})+gte(t-prev_selected_t\\,{step:.3f})',"
               f"scale={tile_w}:-2,tile={o['cols']}x{o['rows']}:padding={pad}:margin={pad}:color={o['bg']}")
-        dest = out_path(out, path, ".jpg", " (planche)")
+        dest = out_path(out, path, ".jpg", tr(" (planche)"))
         run_ff(job, ["-i", path, "-vf", vf, "-fps_mode", "vfr", "-frames:v", 1, "-q:v", 3, dest], dur)
-        job.log(f"{path.name} : {n} vignettes, une toutes les {step:.1f} s")
+        job.log(tr("{name} : {n} vignettes, une toutes les {step:.1f} s", name=path.name, n=n, step=step))
         return dest
 
 
@@ -598,7 +599,7 @@ class ConvertAudio(BatchTool):
     def process(self, job, path, o, out):
         info = probe(path)
         if not streams(info, "audio"):
-            raise ToolError("aucune piste audio.")
+            raise ToolError(tr("aucune piste audio."))
         dest = out_path(out, path, "." + o["fmt"])
         mono = ["-ac", "1"] if o["mono"] else []
         run_ff(job, ["-i", path, "-vn", "-map", "0:a:0", *mono, *audio_args(o["fmt"], o["kbps"]), dest], duration(info))
@@ -621,12 +622,12 @@ class CleanAudio(BatchTool):
     ]
 
     def validate(self, o):
-        return None if any(o.values()) else "Cochez au moins une option."
+        return None if any(o.values()) else tr("Cochez au moins une option.")
 
     def process(self, job, path, o, out):
         info = probe(path)
         if not streams(info, "audio"):
-            raise ToolError("aucune piste audio.")
+            raise ToolError(tr("aucune piste audio."))
         f = []
         if o["rumble"]:
             f.append("highpass=f=80")
@@ -640,19 +641,19 @@ class CleanAudio(BatchTool):
         is_video = bool(streams(info, "video"))
         if is_video:
             if o["silence"]:
-                raise ToolError("la suppression des silences n'est possible que sur un fichier audio.")
+                raise ToolError(tr("la suppression des silences n'est possible que sur un fichier audio."))
             ext = path.suffix.lower().lstrip(".")
             if ext in VIDEO_AUDIO_CODEC:
                 acodec = VIDEO_AUDIO_CODEC[ext]
-                dest = out_path(out, path, tag=" (nettoyé)")
+                dest = out_path(out, path, tag=tr(" (nettoyé)"))
             else:
                 acodec = ["-c:a", "aac", "-b:a", "192k"]
-                dest = out_path(out, path, None if ext in AAC_CONTAINERS else ".mkv", " (nettoyé)")
+                dest = out_path(out, path, None if ext in AAC_CONTAINERS else ".mkv", tr(" (nettoyé)"))
             args = ["-i", path, "-map", "0:v", "-map", "0:a:0", "-c:v", "copy", "-af", ",".join(f), *acodec]
         else:
             fmt = path.suffix.lower().lstrip(".")
             fmt = fmt if fmt in AUDIO_ENC else "m4a"
-            dest = out_path(out, path, "." + fmt, " (nettoyé)")
+            dest = out_path(out, path, "." + fmt, tr(" (nettoyé)"))
             args = ["-i", path, "-map", "0:a:0", "-af", ",".join(f), *audio_args(fmt, 192)]
         run_ff(job, [*args, dest], duration(info))
         return dest
@@ -699,9 +700,9 @@ class MediaInfo(BatchTool):
         info = probe(path)
         fmt = info.get("format", {})
         lines = [f"■ {path.name}", f"  Conteneur : {fmt.get('format_long_name', '?')}",
-                 f"  Durée : {fmt_time(duration(info))}  •  Poids : {path.stat().st_size / 1e6:.1f} Mo"]
+                 tr("  Durée : {fmt_time}  •  Poids : {st_size:.1f} Mo", fmt_time=fmt_time(duration(info)), st_size=path.stat().st_size / 1e6)]
         if fmt.get("bit_rate"):
-            lines.append(f"  Débit global : {int(fmt['bit_rate']) / 1000:.0f} kb/s")
+            lines.append(tr("  Débit global : {int:.0f} kb/s", int=int(fmt['bit_rate']) / 1000))
         for s in info.get("streams", []):
             t = s.get("codec_type")
             lang = s.get("tags", {}).get("language", "")
@@ -713,8 +714,7 @@ class MediaInfo(BatchTool):
                 except ValueError:
                     fps = ""
                 hdr = " HDR" if s.get("color_transfer") in ("smpte2084", "arib-std-b67") else ""
-                lines.append(f"  🎞 Vidéo : {s.get('codec_long_name', s.get('codec_name'))} {s.get('profile', '')} — "
-                             f"{s.get('width')}×{s.get('height')} {fps}{hdr}")
+                lines.append(tr("  🎞 Vidéo : {get} {get2} — {get3}×{get4} {fps}{hdr}", get=s.get('codec_long_name', s.get('codec_name')), get2=s.get('profile', ''), get3=s.get('width'), get4=s.get('height'), fps=fps, hdr=hdr))
             elif t == "audio":
                 lines.append(f"  🔊 Audio : {s.get('codec_long_name', s.get('codec_name'))} — "
                              f"{s.get('sample_rate', '?')} Hz, {s.get('channels', '?')} canaux {lang}")
@@ -766,13 +766,13 @@ class DownloadPage(QWidget):
         self.tool = tool
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        lay.addWidget(QLabel("Liens (un par ligne) :"))
+        lay.addWidget(QLabel(tr("Liens (un par ligne) :")))
         self.urls = QPlainTextEdit()
         self.urls.setPlaceholderText("https://…")
         self.urls.setMaximumHeight(120)
         lay.addWidget(self.urls)
         row = QHBoxLayout()
-        paste = QPushButton("Coller")
+        paste = QPushButton(tr("Coller"))
         paste.clicked.connect(self.paste)
         row.addWidget(paste)
         row.addStretch()
@@ -786,9 +786,9 @@ class DownloadPage(QWidget):
             Opt("subs", "Télécharger aussi les sous-titres (fr, en)", "bool", False, visible_if=("mode", ("video",))),
             Opt("playlist", "Télécharger toute la playlist si le lien en contient une", "bool", False),
         ], memory_key=tool.id)
-        box, _ = panel("Réglages", self.form)
+        box, _ = panel(tr("Réglages"), self.form)
         lay.addWidget(box)
-        self.panel = RunPanel("Télécharger")
+        self.panel = RunPanel(tr("Télécharger"))
         lay.addWidget(self.panel, 1)
         self.panel.run_btn.clicked.connect(self.run)
 
@@ -801,17 +801,17 @@ class DownloadPage(QWidget):
     def run(self):
         urls = [u.strip() for u in self.urls.toPlainText().split() if u.strip().startswith(("http://", "https://"))]
         if not urls:
-            error(self, "Collez au moins un lien http(s).")
+            error(self, tr("Collez au moins un lien http(s)."))
             return
         o = self.form.values()
         out = make_output_dir(self.tool.name)
-        self.panel.log(f"Dossier de résultats : {out}")
+        self.panel.log(tr("Dossier de résultats : {out}", out=out))
 
         def work(job: Job):
             try:
                 import yt_dlp
             except ImportError:
-                raise ToolError("Le module yt-dlp n'est pas installé (pip install yt-dlp).")
+                raise ToolError(tr("Le module yt-dlp n'est pas installé (pip install yt-dlp)."))
             from ...components import ensure
 
             try:
@@ -823,7 +823,7 @@ class DownloadPage(QWidget):
 
             def hook(d):
                 if job.cancelled:
-                    raise yt_dlp.utils.DownloadCancelled("annulé")
+                    raise yt_dlp.utils.DownloadCancelled(tr("annulé"))
                 if d["status"] == "downloading":
                     total = d.get("total_bytes") or d.get("total_bytes_estimate")
                     if total:
@@ -857,13 +857,13 @@ class DownloadPage(QWidget):
                                           f"b[height<={h}]/bv*+ba/b")
                     ydl_opts["merge_output_format"] = "mp4"
                 else:
-                    job.log("⚠ FFmpeg absent : qualité limitée aux fichiers déjà assemblés par le site.")
+                    job.log(tr("⚠ FFmpeg absent : qualité limitée aux fichiers déjà assemblés par le site."))
                     ydl_opts["format"] = f"b[height<={h}]/b"
                 if o["subs"]:
                     ydl_opts.update(writesubtitles=True, subtitleslangs=["fr", "en"], subtitlesformat="srt/best")
             elif o["mode"] == "mp3":
                 if not ff:
-                    raise ToolError(FFMPEG_HINT)
+                    raise ToolError(tr(FFMPEG_HINT))
                 ydl_opts["format"] = "ba/b"
                 ydl_opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
                                                "preferredquality": "192"}]
@@ -885,7 +885,7 @@ class DownloadPage(QWidget):
                     failures += 1
                     job.log(f"✖ {url} : {str(e)[-400:]}")
             if failures:
-                job.log(f"{failures} lien(s) en échec.")
+                job.log(tr("{failures} lien(s) en échec.", failures=failures))
             res, seen = [], set()
             for f in final + done:  # fichiers finaux d'abord, puis ceux sans post-traitement
                 p = Path(f)

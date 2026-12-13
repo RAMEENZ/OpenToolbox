@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ...core import BatchTool, Opt, ToolError, safe_name, unique_path
 from .. import register
+from ...i18n import tr
 
 CAT = "Documents"
 
@@ -171,7 +172,7 @@ class MakeEpub(BatchTool):
             job.fraction(k / len(paths) * 0.5)
             chapters += chapters_from(p, o["split"])
         if not chapters:
-            raise ToolError("aucun contenu trouvé.")
+            raise ToolError(tr("aucun contenu trouvé."))
         images: dict[Path, str] = {}  # fichier source → nom dans l'EPUB
         docs = []
         for n, (ctitle, els, base) in enumerate(chapters, 1):
@@ -194,13 +195,13 @@ class MakeEpub(BatchTool):
                 cands = [base / raw, base / urllib.parse.unquote(raw)]
                 f = next((c.resolve() for c in cands if c.is_file()), None)
                 if f is None:
-                    job.log(f"⚠ image introuvable, ignorée : {urllib.parse.unquote(src)}")
+                    job.log(tr("⚠ image introuvable, ignorée : {unquote_src}", unquote_src=urllib.parse.unquote(src)))
                     drop(img)
                     continue
                 # un document reçu ne doit pas pouvoir glisser n'importe quel fichier de l'ordinateur dans le livre :
                 # seulement de vraies images, rangées avec le document (son dossier ou le dossier parent)
                 if not f.is_relative_to(base.resolve().parent) or not _is_image(f):
-                    job.log(f"⚠ image ignorée (hors du dossier du document, ou pas une image) : {f.name}")
+                    job.log(tr("⚠ image ignorée (hors du dossier du document, ou pas une image) : {name}", name=f.name))
                     drop(img)
                     continue
                 if f not in images:
@@ -212,11 +213,11 @@ class MakeEpub(BatchTool):
             try:
                 etree.fromstring(xhtml.encode("utf-8"))
             except etree.XMLSyntaxError as e:
-                raise ToolError(f"chapitre « {ctitle} » : HTML impossible à convertir ({e}).")
+                raise ToolError(tr("chapitre « {ctitle} » : HTML impossible à convertir ({e}).", ctitle=ctitle, e=e))
             docs.append((f"chap{n:03d}.xhtml", ctitle, xhtml))
         cover = Path(o["cover"]).expanduser() if o["cover"] else None
         if cover and not cover.is_file():
-            raise ToolError(f"image de couverture introuvable : {cover}")
+            raise ToolError(tr("image de couverture introuvable : {cover}", cover=cover))
         esc = html.escape
         manifest = ['<item id="css" href="style.css" media-type="text/css"/>',
                     '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
@@ -244,8 +245,8 @@ class MakeEpub(BatchTool):
 <spine toc="ncx">{"".join(spine)}</spine>
 </package>"""
         nav_items = "".join(f'<li><a href="{f}">{esc(t)}</a></li>' for f, t, _ in docs)
-        nav = XHTML.format(lang=lang, title="Table des matières",
-                           body=f'<nav epub:type="toc" id="toc"><h1>Table des matières</h1><ol>{nav_items}</ol></nav>')
+        nav = XHTML.format(lang=lang, title=tr("Table des matières"),
+                           body=tr('<nav epub:type="toc" id="toc"><h1>Table des matières</h1><ol>{nav_items}</ol></nav>', nav_items=nav_items))
         points = "".join(f'<navPoint id="n{i}" playOrder="{i}"><navLabel><text>{esc(t)}</text></navLabel>'
                          f'<content src="{f}"/></navPoint>' for i, (f, t, _) in enumerate(docs, 1))
         ncx = f"""<?xml version="1.0" encoding="utf-8"?>
@@ -271,5 +272,5 @@ class MakeEpub(BatchTool):
                 z.write(f, f"OEBPS/{name}")
             for fname, _, xhtml in docs:
                 z.writestr(f"OEBPS/{fname}", xhtml)
-        job.log(f"{title} : {len(docs)} chapitre(s), {len(images)} image(s).")
+        job.log(tr("{title} : {len_docs} chapitre(s), {len_images} image(s).", title=title, len_docs=len(docs), len_images=len(images)))
         return dest

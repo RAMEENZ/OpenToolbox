@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from ...core import Tool, ToolError, error, header, info, make_output_dir, out_path, panel, reveal, unique_path
 from .. import register
 from .essentiels import open_image, save_image
+from ...i18n import N_, tr
 
 CAT = "Images"
 IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.heic *.heif *.avif *.gif)"
@@ -37,16 +38,16 @@ class _ImagePage(QWidget):
         self.lay = QVBoxLayout(self)
         self.lay.addWidget(header(tool))
         row = QHBoxLayout()
-        b = QPushButton("📂  Ouvrir une image…")
+        b = QPushButton(tr("📂  Ouvrir une image…"))
         b.clicked.connect(self.pick)
-        self.file_label = QLabel("Aucune image : ouvrez-en une ou déposez-la ici.")
+        self.file_label = QLabel(tr("Aucune image : ouvrez-en une ou déposez-la ici."))
         self.file_label.setObjectName("Muted")
         row.addWidget(b)
         row.addWidget(self.file_label, 1)
         self.lay.addLayout(row)
 
     def pick(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Ouvrir une image", "", IMAGE_FILTER)
+        p, _ = QFileDialog.getOpenFileName(self, tr("Ouvrir une image"), "", IMAGE_FILTER)
         if p:
             self.open(Path(p))
 
@@ -72,7 +73,7 @@ class _ImagePage(QWidget):
             error(self, str(e))
             return
         self.path, self.image = path, im
-        self.file_label.setText(f"<b>{path.name}</b> — {im.width}×{im.height} px")
+        self.file_label.setText(tr("<b>{name}</b> — {width}×{height} px", name=path.name, width=im.width, height=im.height))
         self.loaded()
 
     def loaded(self):
@@ -83,11 +84,11 @@ class _ImagePage(QWidget):
 
 # (libellé, largeur mm, hauteur mm, haut de la tête mm depuis le haut, menton mm depuis le haut)
 ID_FORMATS = {
-    "fr": ("France / UE : carte d'identité, passeport, permis, titre de séjour (35 × 45 mm)", 35, 45, 4, 38),
-    "uk": ("Royaume-Uni (35 × 45 mm)", 35, 45, 6, 38),
-    "us": ("États-Unis, Inde : passeport, visa (2 × 2 pouces, 51 × 51 mm)", 51, 51, 8, 38),
-    "ca": ("Canada : passeport (50 × 70 mm)", 50, 70, 17, 51),
-    "cn": ("Chine : visa (33 × 48 mm)", 33, 48, 5, 36),
+    "fr": (N_("France / UE : carte d'identité, passeport, permis, titre de séjour (35 × 45 mm)"), 35, 45, 4, 38),
+    "uk": (N_("Royaume-Uni (35 × 45 mm)"), 35, 45, 6, 38),
+    "us": (N_("États-Unis, Inde : passeport, visa (2 × 2 pouces, 51 × 51 mm)"), 51, 51, 8, 38),
+    "ca": (N_("Canada : passeport (50 × 70 mm)"), 50, 70, 17, 51),
+    "cn": (N_("Chine : visa (33 × 48 mm)"), 33, 48, 5, 36),
 }
 DPI = 600
 
@@ -229,7 +230,7 @@ class IdCanvas(QWidget):
         k = f.height() / h
         guide = QPen(QColor(80, 200, 255), 1.4, Qt.PenStyle.DashLine)
         p.setPen(guide)
-        for mm, label in ((top, "haut du crâne"), (chin, "menton")):
+        for mm, label in ((top, tr("haut du crâne")), (chin, "menton")):
             y = f.top() + mm * k
             p.drawLine(QPointF(f.left(), y), QPointF(f.right(), y))
             p.drawText(QPointF(f.right() + 6, y + 4), label)
@@ -238,7 +239,7 @@ class IdCanvas(QWidget):
         p.drawEllipse(QRectF(f.center().x() - head_h * 0.37, f.top() + top * k, head_h * 0.74, head_h))
         if not self.qimg:
             p.setPen(self.palette().text().color())
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Ouvrez une photo prise de face,\nsur fond clair et uni")
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, tr("Ouvrez une photo prise de face,\nsur fond clair et uni"))
         p.end()
 
 
@@ -261,35 +262,35 @@ class IdPhotoPage(_ImagePage):
         body = QHBoxLayout()
         self.canvas = IdCanvas()
         body.addWidget(self.canvas, 3)
-        side, sl = panel("Réglages")
+        side, sl = panel(tr("Réglages"))
         side.setMaximumWidth(380)
         form = QFormLayout()
         self.fmt = QComboBox()
         for k, v in ID_FORMATS.items():
-            self.fmt.addItem(v[0], k)
+            self.fmt.addItem(tr(v[0]), k)
         self.fmt.currentIndexChanged.connect(lambda: self.canvas.set_format(self.fmt.currentData()))
-        form.addRow("Format", self.fmt)
+        form.addRow(tr("Format"), self.fmt)
         self.zoom = QSlider(Qt.Orientation.Horizontal)
         self.zoom.setRange(-100, 100)
         self.zoom.valueChanged.connect(self._zoom)
         self._zoom_last = 0
-        form.addRow("Zoom", self.zoom)
+        form.addRow(tr("Zoom"), self.zoom)
         sl.addLayout(form)
-        help_ = QLabel("Faites glisser la photo et zoomez (molette) pour placer <b>le haut du crâne et le menton sur "
+        help_ = QLabel(tr("Faites glisser la photo et zoomez (molette) pour placer <b>le haut du crâne et le menton sur "
                        "les deux lignes</b>, le visage centré dans l'ovale. Repères indicatifs : vérifiez les règles "
-                       "officielles (fond uni clair, expression neutre, sans lunettes ni couvre-chef).")
+                       "officielles (fond uni clair, expression neutre, sans lunettes ni couvre-chef)."))
         help_.setWordWrap(True)
         sl.addWidget(help_)
-        self.sheet = QCheckBox("Planche 10 × 15 cm (tirage photo)")
+        self.sheet = QCheckBox(tr("Planche 10 × 15 cm (tirage photo)"))
         self.sheet.setChecked(True)
-        self.a4 = QCheckBox("Page A4 en PDF (imprimante)")
+        self.a4 = QCheckBox(tr("Page A4 en PDF (imprimante)"))
         sl.addWidget(self.sheet)
         sl.addWidget(self.a4)
         sl.addStretch()
         row = QHBoxLayout()
-        reset = QPushButton("Recentrer")
+        reset = QPushButton(tr("Recentrer"))
         reset.clicked.connect(lambda: (self.zoom.setValue(0), self.canvas.reset()))
-        save = QPushButton("💾  Créer les photos")
+        save = QPushButton(tr("💾  Créer les photos"))
         save.setProperty("primary", True)
         save.clicked.connect(self.export)
         row.addWidget(reset)
@@ -319,22 +320,22 @@ class IdPhotoPage(_ImagePage):
 
     def export(self):
         if self.image is None:
-            error(self, "Ouvrez d'abord une photo.")
+            error(self, tr("Ouvrez d'abord une photo."))
             return
         x0, y0, x1, y1 = self.canvas.crop_box()
         if (x1 - x0) > self.image.width * 1.02 or (y1 - y0) > self.image.height * 1.02:
-            error(self, "Le cadre dépasse de la photo : zoomez pour que la photo remplisse tout le cadre.")
+            error(self, tr("Le cadre dépasse de la photo : zoomez pour que la photo remplisse tout le cadre."))
             return
         tx, ty = (x1 - x0) * 0.01, (y1 - y0) * 0.01  # tolérance : 1 % du cadre
         if x0 < -tx or y0 < -ty or x1 > self.image.width + tx or y1 > self.image.height + ty:
-            error(self, "La photo ne remplit pas tout le cadre (une bande blanche apparaîtrait) : déplacez-la pour "
-                        "qu'elle couvre entièrement le cadre.")
+            error(self, tr("La photo ne remplit pas tout le cadre (une bande blanche apparaîtrait) : déplacez-la pour "
+                        "qu'elle couvre entièrement le cadre."))
             return
         key = self.fmt.currentData()
         _, w, h, *_ = ID_FORMATS[key]
         photo = self.render_photo()
         out = make_output_dir(self.tool.name)
-        made = [save_image(photo, out_path(out, self.path, ".jpg", f" (identité {w}x{h})"), quality=95)]
+        made = [save_image(photo, out_path(out, self.path, ".jpg", tr(" (identité {w}x{h})", w=w, h=h)), quality=95)]
         low = (x1 - x0) / (w / 25.4) < 300  # moins de 300 pixels par pouce à l'impression
         if self.sheet.isChecked():
             sheet, n = contact_sheet(photo, w, h, (152.4, 101.6), margin_mm=2, gap_mm=1)
@@ -346,10 +347,10 @@ class IdPhotoPage(_ImagePage):
             dest = unique_path(out / f"{self.path.stem} (A4, {n} photos).pdf")
             sheet.save(dest, "PDF", resolution=300)
             made.append(dest)
-        msg = "Créé :\n" + "\n".join(f"• {p.name}" for p in made) + "\n\nImprimez la planche au format 10 × 15 cm, " \
-              "sans ajustement à la page (taille réelle)."
+        msg = tr("Créé :\n") + "\n".join(f"• {p.name}" for p in made) + tr("\n\nImprimez la planche au format 10 × 15 cm, " \
+              "sans ajustement à la page (taille réelle).")
         if low:
-            msg += "\n\n⚠ La photo de départ est peu définie pour ce cadrage : l'impression risque d'être floue."
+            msg += tr("\n\n⚠ La photo de départ est peu définie pour ce cadrage : l'impression risque d'être floue.")
         info(self, msg)
         reveal(made[0])
 
@@ -449,8 +450,8 @@ class ZoneCanvas(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(self.rect(), self.palette().window())
         if not self.qimg:
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Ouvrez une image, puis tracez des rectangles\n"
-                       "sur les zones à masquer (clic droit pour en retirer une)")
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, tr("Ouvrez une image, puis tracez des rectangles\n"
+                       "sur les zones à masquer (clic droit pour en retirer une)"))
             return
         t = self.target()
         p.drawImage(t, self.qimg)
@@ -486,34 +487,34 @@ class BlurPage(_ImagePage):
         self.canvas = ZoneCanvas()
         self.canvas.changed.connect(self.refresh)
         body.addWidget(self.canvas, 3)
-        side, sl = panel("Réglages")
+        side, sl = panel(tr("Réglages"))
         side.setMaximumWidth(340)
         form = QFormLayout()
         self.mode = QComboBox()
-        for v, lab in (("blur", "Flou"), ("pixel", "Pixelisation"), ("black", "Rectangle noir")):
+        for v, lab in (("blur", tr("Flou")), ("pixel", tr("Pixelisation")), ("black", tr("Rectangle noir"))):
             self.mode.addItem(lab, v)
         self.mode.currentIndexChanged.connect(self.refresh)
         self.strength = QSlider(Qt.Orientation.Horizontal)
         self.strength.setRange(0, 100)
         self.strength.setValue(50)
         self.strength.sliderReleased.connect(self.refresh)
-        form.addRow("Effet", self.mode)
-        form.addRow("Intensité", self.strength)
+        form.addRow(tr("Effet"), self.mode)
+        form.addRow(tr("Intensité"), self.strength)
         sl.addLayout(form)
-        tip = QLabel("Tracez des rectangles à la souris. Clic droit sur une zone pour la retirer.\nPour un secret "
+        tip = QLabel(tr("Tracez des rectangles à la souris. Clic droit sur une zone pour la retirer.\nPour un secret "
                      "(mot de passe, n° de carte), préférez le rectangle noir : un flou léger peut parfois être "
-                     "inversé.")
+                     "inversé."))
         tip.setWordWrap(True)
         tip.setObjectName("Muted")
         sl.addWidget(tip)
         self.count = QLabel()
         sl.addWidget(self.count)
         sl.addStretch()
-        undo = QPushButton("↶ Annuler la dernière zone")
+        undo = QPushButton(tr("↶ Annuler la dernière zone"))
         undo.clicked.connect(self.undo)
-        clear = QPushButton("Tout effacer")
+        clear = QPushButton(tr("Tout effacer"))
         clear.clicked.connect(self.clear)
-        save = QPushButton("💾  Enregistrer l'image")
+        save = QPushButton(tr("💾  Enregistrer l'image"))
         save.setProperty("primary", True)
         save.clicked.connect(self.save)
         for b in (undo, clear, save):
@@ -555,17 +556,17 @@ class BlurPage(_ImagePage):
 
     def save(self):
         if self.image is None:
-            error(self, "Ouvrez d'abord une image.")
+            error(self, tr("Ouvrez d'abord une image."))
             return
         if not self.canvas.zones:
-            error(self, "Tracez au moins une zone à masquer.")
+            error(self, tr("Tracez au moins une zone à masquer."))
             return
         im = self.image
         if im.mode not in ("RGB", "RGBA", "L"):
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
         res = self.processed(im, 1.0)
         ext = self.path.suffix.lower() if self.path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") else ".png"
-        dest = out_path(make_output_dir(self.tool.name), self.path, ext, " (masqué)")
+        dest = out_path(make_output_dir(self.tool.name), self.path, ext, tr(" (masqué)"))
         save_image(res, dest, quality=92)  # sans métadonnées : rien ne subsiste de l'original
-        info(self, f"Image enregistrée :\n{dest}")
+        info(self, tr("Image enregistrée :\n{dest}", dest=dest))
         reveal(dest)

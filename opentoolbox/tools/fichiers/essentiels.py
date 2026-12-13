@@ -29,6 +29,7 @@ from ...core import (
     final_dir, human_size, out_path, reveal, safe_name, unique_path,
 )
 from .. import register
+from ...i18n import tr
 
 CAT = "Fichiers"
 
@@ -59,7 +60,7 @@ def walk_files(root: Path, hidden: bool = False):
 def folder_row(label: str, default: str = "") -> tuple[QHBoxLayout, QLineEdit]:
     row = QHBoxLayout()
     edit = QLineEdit(default)
-    btn = QPushButton("Choisir…")
+    btn = QPushButton(tr("Choisir…"))
 
     def pick():
         d = QFileDialog.getExistingDirectory(None, label, edit.text())
@@ -94,7 +95,7 @@ class RenamePage(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        self.files = FileList(placeholder="Déposez les fichiers à renommer")
+        self.files = FileList(placeholder=tr("Déposez les fichiers à renommer"))
         self.form = OptionsForm([
             Opt("pattern", "Modèle", "str", "{nom}",
                 help="{nom} nom d'origine • {n} numéro • {date} date de modification • {dossier} dossier parent • {ext} extension"),
@@ -112,16 +113,16 @@ class RenamePage(QWidget):
         top = QSplitter(Qt.Orientation.Horizontal)
         top.addWidget(self.files)
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Nom actuel", "Nouveau nom"])
+        self.table.setHorizontalHeaderLabels([tr("Nom actuel"), tr("Nouveau nom")])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         top.addWidget(self.table)
         lay.addWidget(top, 1)
         lay.addWidget(self.form)
         row = QHBoxLayout()
-        self.go = QPushButton("Renommer")
+        self.go = QPushButton(tr("Renommer"))
         self.go.clicked.connect(self.apply)
-        self.undo_btn = QPushButton("Annuler le dernier renommage")
+        self.undo_btn = QPushButton(tr("Annuler le dernier renommage"))
         self.undo_btn.setEnabled(False)
         self.undo_btn.clicked.connect(self.undo)
         self.status = QLabel()
@@ -148,7 +149,7 @@ class RenamePage(QWidget):
                     try:
                         stem = re.sub(o["find"], o["replace"], stem)
                     except re.error as e:
-                        raise ToolError(f"Expression invalide : {e}")
+                        raise ToolError(tr("Expression invalide : {e}", e=e))
                 else:
                     stem = stem.replace(o["find"], o["replace"])
             try:
@@ -189,13 +190,13 @@ class RenamePage(QWidget):
             key = str(b).casefold() if IS_WINDOWS else str(b)
             if targets[key] > 1 or (b.exists() and str(b) not in sources and b != a and not _same_file(a, b)):
                 it.setForeground(QBrush(QColor("#d33")))
-                it.setToolTip("Conflit : ce nom existe déjà ou est utilisé deux fois.")
+                it.setToolTip(tr("Conflit : ce nom existe déjà ou est utilisé deux fois."))
                 conflicts += 1
             elif a.name != b.name:
                 it.setForeground(QBrush(QColor("#2a2")))
             self.table.setItem(r, 1, it)
         changed = sum(a.name != b.name for a, b in plan)
-        self.status.setText(f"{changed} fichier(s) seront renommés" + (f" — ⚠ {conflicts} conflit(s)" if conflicts else ""))
+        self.status.setText(tr("{changed} fichier(s) seront renommés", changed=changed) + (tr(" — ⚠ {conflicts} conflit(s)", conflicts=conflicts) if conflicts else ""))
         self.go.setEnabled(changed > 0 and conflicts == 0)
 
     def apply(self):
@@ -208,26 +209,26 @@ class RenamePage(QWidget):
         try:
             rename_pairs(plan)
         except OSError as e:
-            error(self, f"Renommage interrompu et annulé : {e}")
+            error(self, tr("Renommage interrompu et annulé : {e}", e=e))
             return
         self.history = plan
         self.undo_btn.setEnabled(bool(plan))
         self.files.clear()
         self.files.add_paths(b for _, b in plan)
-        self.status.setText(f"✔ {len(plan)} fichier(s) renommé(s).")
+        self.status.setText(tr("✔ {len_plan} fichier(s) renommé(s).", len_plan=len(plan)))
 
     def undo(self):
         back = [(b, a) for a, b in self.history if b.exists()]
         try:
             rename_pairs(back)
         except OSError as e:
-            error(self, f"Annulation impossible : {e}")
+            error(self, tr("Annulation impossible : {e}", e=e))
             return
         self.files.clear()
         self.files.add_paths(a for a, _ in self.history)
         self.history = []
         self.undo_btn.setEnabled(False)
-        self.status.setText(f"↺ {len(back)} renommage(s) annulé(s).")
+        self.status.setText(tr("↺ {len_back} renommage(s) annulé(s).", len_back=len(back)))
 
 
 def _mtime(p: Path, missing: float) -> float:
@@ -256,7 +257,7 @@ def rename_pairs(pairs: list[tuple[Path, Path]]) -> None:
             tmp.append((a, t, b))
         for a, t, b in tmp:
             if b.exists():
-                raise FileExistsError(f"« {b.name} » existe déjà")
+                raise FileExistsError(tr("« {name} » existe déjà", name=b.name))
             t.rename(b)
             done.append((a, b))
     except OSError:
@@ -278,7 +279,7 @@ def rename_pairs(pairs: list[tuple[Path, Path]]) -> None:
 
 def find_duplicates(job: Job, roots: list[Path], min_size: int, hidden: bool) -> list[list[Path]]:
     by_size: dict[int, list[Path]] = defaultdict(list)
-    job.log("Inventaire des fichiers…")
+    job.log(tr("Inventaire des fichiers…"))
     n = 0
     for root in roots:
         for p in walk_files(root, hidden):
@@ -290,7 +291,7 @@ def find_duplicates(job: Job, roots: list[Path], min_size: int, hidden: bool) ->
             if s >= min_size:
                 by_size[s].append(p)
                 n += 1
-    job.log(f"{n} fichier(s) examiné(s).")
+    job.log(tr("{n} fichier(s) examiné(s).", n=n))
     cands = [g for g in by_size.values() if len(g) > 1]
 
     def digest(p: Path, limit: int | None) -> str | None:
@@ -353,33 +354,33 @@ class DuplicatesPage(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        row, self.folder = folder_row("Dossier :", str(Path.home()))
+        row, self.folder = folder_row(tr("Dossier :"), str(Path.home()))
         lay.addLayout(row)
         self.form = OptionsForm([
             Opt("min", "Ignorer les fichiers de moins de", "int", 100, minimum=0, maximum=10_000_000, suffix=" Ko"),
             Opt("hidden", "Inclure les fichiers cachés", "bool", False),
         ])
         lay.addWidget(self.form)
-        self.panel = RunPanel("Rechercher")
+        self.panel = RunPanel(tr("Rechercher"))
         self.panel.logbox.setMaximumHeight(90)
         self.panel.open_btn.hide()
         lay.addWidget(self.panel)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Fichier", "Taille", "Modifié le"])
+        self.tree.setHeaderLabels([tr("Fichier"), tr("Taille"), tr("Modifié le")])
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.itemDoubleClicked.connect(lambda it, _: it.data(0, Qt.ItemDataRole.UserRole) and
                                             reveal(it.data(0, Qt.ItemDataRole.UserRole)))
         lay.addWidget(self.tree, 1)
         btns = QHBoxLayout()
-        for lab, fn in (("Garder le plus ancien", lambda: self.auto_check("old")),
-                        ("Garder le plus récent", lambda: self.auto_check("new")),
-                        ("Garder le chemin le plus court", lambda: self.auto_check("short")),
-                        ("Tout décocher", lambda: self.auto_check("none"))):
+        for lab, fn in ((tr("Garder le plus ancien"), lambda: self.auto_check("old")),
+                        (tr("Garder le plus récent"), lambda: self.auto_check("new")),
+                        (tr("Garder le chemin le plus court"), lambda: self.auto_check("short")),
+                        (tr("Tout décocher"), lambda: self.auto_check("none"))):
             b = QPushButton(lab)
             b.clicked.connect(fn)
             btns.addWidget(b)
         btns.addStretch()
-        self.trash_btn = QPushButton("Mettre les fichiers cochés à la corbeille")
+        self.trash_btn = QPushButton(tr("Mettre les fichiers cochés à la corbeille"))
         self.trash_btn.clicked.connect(self.do_trash)
         btns.addWidget(self.trash_btn)
         lay.addLayout(btns)
@@ -388,7 +389,7 @@ class DuplicatesPage(QWidget):
     def scan(self):
         root = existing_dir(self.folder.text())
         if root is None:
-            error(self, "Choisissez un dossier existant.")
+            error(self, tr("Choisissez un dossier existant."))
             return
         o = self.form.values()
         self.tree.clear()
@@ -400,7 +401,7 @@ class DuplicatesPage(QWidget):
         for g in groups:
             size = g[0].stat().st_size
             waste += size * (len(g) - 1)
-            top = QTreeWidgetItem([f"{len(g)} copies de « {g[0].name} »", human_size(size), ""])
+            top = QTreeWidgetItem([tr("{len_g} copies de « {name} »", len_g=len(g), name=g[0].name), human_size(size), ""])
             top.setFirstColumnSpanned(False)
             for i, p in enumerate(g):
                 st = p.stat()
@@ -411,8 +412,8 @@ class DuplicatesPage(QWidget):
                 top.addChild(it)
             self.tree.addTopLevelItem(top)
             top.setExpanded(True)
-        self.panel.log(f"{len(groups)} groupe(s) de doublons — {human_size(waste)} récupérables."
-                       if groups else "Aucun doublon trouvé.")
+        self.panel.log(tr("{len_groups} groupe(s) de doublons — {human_size_waste} récupérables.", len_groups=len(groups), human_size_waste=human_size(waste))
+                       if groups else tr("Aucun doublon trouvé."))
 
     def auto_check(self, mode):
         for i in range(self.tree.topLevelItemCount()):
@@ -437,18 +438,17 @@ class DuplicatesPage(QWidget):
             kids = [top.child(k) for k in range(top.childCount())]
             checked = [k for k in kids if k.checkState(0) == Qt.CheckState.Checked]
             if len(checked) == len(kids):
-                error(self, f"Tous les exemplaires de « {Path(kids[0].data(0, Qt.ItemDataRole.UserRole)).name} » "
-                            "sont cochés : gardez-en au moins un.")
+                error(self, tr("Tous les exemplaires de « {name} » sont cochés : gardez-en au moins un.", name=Path(kids[0].data(0, Qt.ItemDataRole.UserRole)).name))
                 return
             sel += [Path(k.data(0, Qt.ItemDataRole.UserRole)) for k in checked]
         if not sel:
             return
         total = sum(p.stat().st_size for p in sel if p.exists())
-        if QMessageBox.question(self, "Corbeille", f"Mettre {len(sel)} fichier(s) ({human_size(total)}) à la corbeille ?") \
+        if QMessageBox.question(self, tr("Corbeille"), tr("Mettre {len_sel} fichier(s) ({human_size_total}) à la corbeille ?", len_sel=len(sel), human_size_total=human_size(total))) \
                 != QMessageBox.StandardButton.Yes:
             return
         ok, errs = move_to_trash(sel)
-        self.panel.log(f"🗑 {ok} fichier(s) mis à la corbeille." + (f" Échecs : {len(errs)}" if errs else ""))
+        self.panel.log(tr("🗑 {ok} fichier(s) mis à la corbeille.", ok=ok) + (tr(" Échecs : {len_errs}", len_errs=len(errs)) if errs else ""))
         for i in reversed(range(self.tree.topLevelItemCount())):
             top = self.tree.topLevelItem(i)
             for k in reversed(range(top.childCount())):
@@ -475,16 +475,16 @@ def safe_untar(path: Path, dest: Path) -> None:
             for m in members:
                 target = (root / m.name).resolve()
                 if m.name.startswith(("/", "\\")) or (target != root and root not in target.parents):
-                    raise ToolError(f"archive dangereuse : « {m.name} » sortirait du dossier de destination.")
+                    raise ToolError(tr("archive dangereuse : « {name} » sortirait du dossier de destination.", name=m.name))
                 if m.issym() or m.islnk():
                     link = (target.parent / m.linkname).resolve() if m.issym() else (root / m.linkname).resolve()
                     if link != root and root not in link.parents:
-                        raise ToolError(f"archive dangereuse : le lien « {m.name} » pointe hors du dossier.")
+                        raise ToolError(tr("archive dangereuse : le lien « {name} » pointe hors du dossier.", name=m.name))
                 if m.isdev():
-                    raise ToolError(f"archive dangereuse : fichier spécial « {m.name} ».")
+                    raise ToolError(tr("archive dangereuse : fichier spécial « {name} ».", name=m.name))
             tf.extractall(dest, members=members)  # noqa: S202 (chemins vérifiés ci-dessus)
     except tarfile.TarError as e:
-        raise ToolError(f"archive illisible ({e}).")
+        raise ToolError(tr("archive illisible ({e}).", e=e))
 
 
 def move_to_trash(paths: list[Path]) -> tuple[int, list[str]]:
@@ -536,7 +536,7 @@ class CreateZip(BatchTool):
                 z.write(f, arc)
                 done += f.stat().st_size
                 job.fraction(done / total)
-        job.log(f"{len(entries)} fichier(s) : {human_size(total)} → {human_size(dest.stat().st_size)}")
+        job.log(tr("{len_entries} fichier(s) : {human_size_total} → {human_size_st_size}", len_entries=len(entries), human_size_total=human_size(total), human_size_st_size=human_size(dest.stat().st_size)))
         return dest
 
 
@@ -582,14 +582,14 @@ class ExtractArchives(BatchTool):
             if not exe:
                 if ext == ".zip":
                     return self._zip(path, dest, o["pw"])
-                raise ToolError("7-Zip n'a pas pu être installé automatiquement : vérifiez la connexion Internet, "
-                                "ou installez-le depuis le menu Aide › Composants…")
+                raise ToolError(tr("7-Zip n'a pas pu être installé automatiquement : vérifiez la connexion Internet, "
+                                "ou installez-le depuis le menu Aide › Composants…"))
             # mot de passe sur l'entrée standard (7-Zip le demande) : jamais visible dans la liste des processus
             try:
                 job.exec_cmd([exe, "x", "-y", f"-o{dest}", str(path)], stdin_text=o["pw"] + "\n")
             except ToolError as e:
                 if "password" in str(e).lower():
-                    raise ToolError("archive protégée : mot de passe manquant ou incorrect.")
+                    raise ToolError(tr("archive protégée : mot de passe manquant ou incorrect."))
                 raise
             return dest
         single = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}
@@ -603,7 +603,7 @@ class ExtractArchives(BatchTool):
                     with single[ext](path, "rb") as src, open(target, "wb") as dst:
                         shutil.copyfileobj(src, dst)
                 except (OSError, EOFError, lzma.LZMAError) as e:
-                    raise ToolError(f"fichier compressé illisible ({e}).")
+                    raise ToolError(tr("fichier compressé illisible ({e}).", e=e))
                 return dest
         if zipfile.is_zipfile(path):
             return self._zip(path, dest, o["pw"])
@@ -618,7 +618,7 @@ class ExtractArchives(BatchTool):
         except TypeError:  # Python sans filtre d'extraction : vérification manuelle des chemins
             safe_untar(path, dest)
         except (shutil.ReadError, ValueError) as e:
-            raise ToolError(f"format d'archive non reconnu ou dangereux ({e}).")
+            raise ToolError(tr("format d'archive non reconnu ou dangereux ({e}).", e=e))
         return dest
 
     @staticmethod
@@ -627,10 +627,10 @@ class ExtractArchives(BatchTool):
             try:
                 z.extractall(dest, pwd=pw.encode() if pw else None)
             except RuntimeError as e:
-                raise ToolError("archive protégée : mot de passe manquant ou incorrect." if "password" in str(e).lower()
+                raise ToolError(tr("archive protégée : mot de passe manquant ou incorrect.") if "password" in str(e).lower()
                                 else str(e))
             except NotImplementedError:
-                raise ToolError("chiffrement AES non pris en charge sans 7-Zip.")
+                raise ToolError(tr("chiffrement AES non pris en charge sans 7-Zip."))
         return dest
 
 
@@ -669,7 +669,7 @@ class OrganizePage(QWidget):
 
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        row, self.folder = folder_row("Dossier :", str(downloads_dir()))
+        row, self.folder = folder_row(tr("Dossier :"), str(downloads_dir()))
         lay.addLayout(row)
         self.form = OptionsForm([
             Opt("mode", "Ranger par", "choice", "type", [("type", "Type (Images, Documents…)"), ("month", "Mois (2026-12)"),
@@ -678,11 +678,11 @@ class OrganizePage(QWidget):
         ])
         lay.addWidget(self.form)
         btns = QHBoxLayout()
-        prev = QPushButton("Aperçu")
+        prev = QPushButton(tr("Aperçu"))
         prev.clicked.connect(self.preview)
-        self.go = QPushButton("Ranger")
+        self.go = QPushButton(tr("Ranger"))
         self.go.clicked.connect(self.apply)
-        self.undo_btn = QPushButton("Annuler")
+        self.undo_btn = QPushButton(tr("Annuler"))
         self.undo_btn.setEnabled(False)
         self.undo_btn.clicked.connect(self.undo)
         for b in (prev, self.go, self.undo_btn):
@@ -690,7 +690,7 @@ class OrganizePage(QWidget):
         btns.addStretch()
         lay.addLayout(btns)
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Fichier", "Destination"])
+        self.table.setHorizontalHeaderLabels([tr("Fichier"), tr("Destination")])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         lay.addWidget(self.table, 1)
         self.status = QLabel()
@@ -721,7 +721,7 @@ class OrganizePage(QWidget):
             elif o["mode"] == "year":
                 sub = d.strftime("%Y")
             else:
-                sub = ext.upper() or "Sans extension"
+                sub = ext.upper() or tr("Sans extension")
             res.append((p, root / sub / p.name))
         return res
 
@@ -731,7 +731,7 @@ class OrganizePage(QWidget):
         for r, (a, b) in enumerate(plan):
             self.table.setItem(r, 0, QTableWidgetItem(a.name))
             self.table.setItem(r, 1, QTableWidgetItem(str(b.parent.relative_to(a.parent)) + os.sep))
-        self.status.setText(f"{len(plan)} fichier(s) à ranger.")
+        self.status.setText(tr("{len_plan} fichier(s) à ranger.", len_plan=len(plan)))
         self.go.setEnabled(bool(plan))
 
     def apply(self):
@@ -741,7 +741,7 @@ class OrganizePage(QWidget):
         for a, b in plan:
             try:
                 if b.parent.exists() and not b.parent.is_dir():
-                    raise OSError(f"« {b.parent.name} » existe déjà et n'est pas un dossier")
+                    raise OSError(tr("« {name} » existe déjà et n'est pas un dossier", name=b.parent.name))
                 b.parent.mkdir(exist_ok=True)
                 target = unique_path(b)
                 shutil.move(str(a), str(target))
@@ -751,9 +751,9 @@ class OrganizePage(QWidget):
         self.history = moved
         self.undo_btn.setEnabled(bool(moved))
         self.preview()
-        msg = f"✔ {len(moved)} fichier(s) rangé(s)."
+        msg = tr("✔ {len_moved} fichier(s) rangé(s).", len_moved=len(moved))
         if errors:
-            msg += f" ⚠ {len(errors)} non déplacé(s) — {errors[0]}" + (" …" if len(errors) > 1 else "")
+            msg += tr(" ⚠ {len_errors} non déplacé(s) — {errors}", len_errors=len(errors), errors=errors[0]) + (" …" if len(errors) > 1 else "")
         self.status.setText(msg)
 
     def undo(self):
@@ -774,8 +774,8 @@ class OrganizePage(QWidget):
         self.history = []
         self.undo_btn.setEnabled(False)
         self.preview()
-        self.status.setText(f"↺ {n} fichier(s) remis en place."
-                            + (f" Non déplacés (ouverts ailleurs ?) : {', '.join(failed[:5])}" if failed else ""))
+        self.status.setText(tr("↺ {n} fichier(s) remis en place.", n=n)
+                            + (tr(" Non déplacés (ouverts ailleurs ?) : {join}", join=', '.join(failed[:5])) if failed else ""))
 
 
 # --------------------------------------------------------------------------- espace disque
@@ -790,7 +790,7 @@ def scan_sizes(job: Job, root: Path, hidden: bool):
         if not hidden:
             dirnames[:] = [d for d in dirnames if not d.startswith(".")]
         rel = Path(dirpath).relative_to(root).parts
-        bucket = rel[0] if rel else "(fichiers à la racine)"
+        bucket = rel[0] if rel else tr("(fichiers à la racine)")
         for f in filenames:
             p = os.path.join(dirpath, f)
             try:
@@ -803,7 +803,7 @@ def scan_sizes(job: Job, root: Path, hidden: bool):
             files.append((st.st_size, p))
             count += 1
             if count % 5000 == 0:
-                job.log(f"{count} fichiers…")
+                job.log(tr("{count} fichiers…", count=count))
     files.sort(reverse=True)
     return sorted(top_sizes.items(), key=lambda kv: -kv[1]), files[:300], count
 
@@ -825,21 +825,21 @@ class StoragePage(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        row, self.folder = folder_row("Dossier :", str(Path.home()))
+        row, self.folder = folder_row(tr("Dossier :"), str(Path.home()))
         lay.addLayout(row)
         self.form = OptionsForm([Opt("hidden", "Inclure les dossiers cachés", "bool", True)])
         lay.addWidget(self.form)
         self.usage = QLabel()
         lay.addWidget(self.usage)
-        self.panel = RunPanel("Analyser")
+        self.panel = RunPanel(tr("Analyser"))
         self.panel.logbox.setMaximumHeight(70)
         self.panel.open_btn.hide()
         lay.addWidget(self.panel)
         split = QSplitter(Qt.Orientation.Horizontal)
         self.dirs = QTableWidget(0, 3)
-        self.dirs.setHorizontalHeaderLabels(["Dossier", "Taille", "%"])
+        self.dirs.setHorizontalHeaderLabels([tr("Dossier"), tr("Taille"), "%"])
         self.files = QTableWidget(0, 2)
-        self.files.setHorizontalHeaderLabels(["Plus gros fichiers", "Taille"])
+        self.files.setHorizontalHeaderLabels([tr("Plus gros fichiers"), tr("Taille")])
         for t in (self.dirs, self.files):
             t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -848,24 +848,23 @@ class StoragePage(QWidget):
         self.files.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         lay.addWidget(split, 1)
         btns = QHBoxLayout()
-        show = QPushButton("Afficher dans le gestionnaire de fichiers")
+        show = QPushButton(tr("Afficher dans le gestionnaire de fichiers"))
         show.clicked.connect(self.reveal_sel)
-        tr = QPushButton("Mettre les fichiers sélectionnés à la corbeille")
-        tr.clicked.connect(self.trash_sel)
+        trash = QPushButton(tr("Mettre les fichiers sélectionnés à la corbeille"))
+        trash.clicked.connect(self.trash_sel)
         btns.addWidget(show)
         btns.addStretch()
-        btns.addWidget(tr)
+        btns.addWidget(trash)
         lay.addLayout(btns)
         self.panel.run_btn.clicked.connect(self.scan)
 
     def scan(self):
         root = existing_dir(self.folder.text())
         if root is None:
-            error(self, "Choisissez un dossier existant.")
+            error(self, tr("Choisissez un dossier existant."))
             return
         du = shutil.disk_usage(root)
-        self.usage.setText(f"Disque : {human_size(du.used)} utilisés sur {human_size(du.total)} — "
-                           f"{human_size(du.free)} libres ({du.free * 100 // du.total} %)")
+        self.usage.setText(tr("Disque : {human_size_used} utilisés sur {human_size_total} — {human_size_free} libres ({free} %)", human_size_used=human_size(du.used), human_size_total=human_size(du.total), human_size_free=human_size(du.free), free=du.free * 100 // du.total))
         hidden = self.form.values()["hidden"]
         self.root = root
         self.panel.start(lambda job: scan_sizes(job, root, hidden), None, self.show)
@@ -886,7 +885,7 @@ class StoragePage(QWidget):
             it.setData(Qt.ItemDataRole.UserRole, p)
             self.files.setItem(r, 0, it)
             self.files.setItem(r, 1, QTableWidgetItem(human_size(s)))
-        self.panel.log(f"{count} fichiers, {human_size(total)} au total.")
+        self.panel.log(tr("{count} fichiers, {human_size_total} au total.", count=count, human_size_total=human_size(total)))
 
     def selected_files(self) -> list[Path]:
         rows = sorted({i.row() for i in self.files.selectedIndexes()})
@@ -905,14 +904,14 @@ class StoragePage(QWidget):
         sel = self.selected_files()
         if not sel:
             return
-        if QMessageBox.question(self, "Corbeille", f"Mettre {len(sel)} fichier(s) à la corbeille ?") \
+        if QMessageBox.question(self, tr("Corbeille"), tr("Mettre {len_sel} fichier(s) à la corbeille ?", len_sel=len(sel))) \
                 != QMessageBox.StandardButton.Yes:
             return
         ok, errs = move_to_trash(sel)
         for r in reversed(range(self.files.rowCount())):
             if not Path(self.files.item(r, 0).data(Qt.ItemDataRole.UserRole)).exists():
                 self.files.removeRow(r)
-        self.panel.log(f"🗑 {ok} fichier(s) mis à la corbeille." + (f" Échecs : {len(errs)}" if errs else ""))
+        self.panel.log(tr("🗑 {ok} fichier(s) mis à la corbeille.", ok=ok) + (tr(" Échecs : {len_errs}", len_errs=len(errs)) if errs else ""))
 
 
 __all__ = ["out_path"]
@@ -967,10 +966,10 @@ def decrypt_file(job: Job, src: Path, dest: Path, password: str) -> None:
     with open(src, "rb") as fi:
         head = fi.read(len(ENC_MAGIC) + 1 + 16 + 7)
         if not head.startswith(ENC_MAGIC) or len(head) < len(ENC_MAGIC) + 24:
-            raise ToolError("ce fichier n'a pas été chiffré par OpenToolbox.")
+            raise ToolError(tr("ce fichier n'a pas été chiffré par OpenToolbox."))
         log_n = head[len(ENC_MAGIC)]
         if not 10 <= log_n <= 22:
-            raise ToolError("en-tête de fichier invalide.")
+            raise ToolError(tr("en-tête de fichier invalide."))
         salt = head[len(ENC_MAGIC) + 1: len(ENC_MAGIC) + 17]
         prefix = head[len(ENC_MAGIC) + 17:]
         aes = AESGCM(_derive_key(password, salt, log_n))
@@ -988,8 +987,8 @@ def decrypt_file(job: Job, src: Path, dest: Path, password: str) -> None:
                     try:
                         fo.write(aes.decrypt(nonce, chunk, head))
                     except InvalidTag:
-                        raise ToolError("mot de passe incorrect, ou fichier modifié / incomplet." if i == 0
-                                        else "fichier modifié ou incomplet : déchiffrement interrompu.")
+                        raise ToolError(tr("mot de passe incorrect, ou fichier modifié / incomplet.") if i == 0
+                                        else tr("fichier modifié ou incomplet : déchiffrement interrompu."))
                     job.fraction(fi.tell() / size)
                     if last:
                         break
@@ -1017,18 +1016,18 @@ class EncryptFiles(BatchTool):
 
     def validate(self, o):
         if not o["pw"]:
-            return "Saisissez un mot de passe."
+            return tr("Saisissez un mot de passe.")
         if o["mode"] == "enc":
             if o["pw"] != o["pw2"]:
-                return "Les deux mots de passe ne correspondent pas."
+                return tr("Les deux mots de passe ne correspondent pas.")
             if len(o["pw"]) < 8:
-                return "Choisissez un mot de passe d'au moins 8 caractères."
+                return tr("Choisissez un mot de passe d'au moins 8 caractères.")
         return None
 
     def process(self, job, path, o, out):
         if o["mode"] == "enc":
             if path.suffix == ENC_EXT:
-                raise ToolError("fichier déjà chiffré.")
+                raise ToolError(tr("fichier déjà chiffré."))
             dest = unique_path(out / (path.name + ENC_EXT))
             try:
                 encrypt_file(job, path, dest, o["pw"])
@@ -1038,11 +1037,9 @@ class EncryptFiles(BatchTool):
             if o["delete"]:
                 n, errs = move_to_trash([path])
                 if n and path.exists() is False:
-                    job.log(f"{path.name} : original mis à la corbeille.")
+                    job.log(tr("{name} : original mis à la corbeille.", name=path.name))
                 else:
-                    job.log(f"⚠ {path.name} : impossible de mettre l'original à la corbeille "
-                            f"({', '.join(errs) or 'corbeille indisponible'}). La version NON chiffrée est toujours "
-                            "présente : supprimez-la vous-même.")
+                    job.log(tr("⚠ {name} : impossible de mettre l'original à la corbeille ({v}). La version NON chiffrée est toujours présente : supprimez-la vous-même.", name=path.name, v=', '.join(errs) or 'corbeille indisponible'))
             return dest
         name = path.name[: -len(ENC_EXT)] if path.name.endswith(ENC_EXT) else path.name + ".dechiffre"
         dest = unique_path(out / name)
@@ -1079,13 +1076,13 @@ class SplitJoinFile(BatchTool):
                 part = (4 << 30) - (1 << 20)  # juste sous la limite FAT32 de 4 Gio
             total = path.stat().st_size
             if total <= part:
-                raise ToolError("le fichier est déjà plus petit qu'un morceau.")
+                raise ToolError(tr("le fichier est déjà plus petit qu'un morceau."))
             res = []
             if any(final_dir(out).glob(f"{glob_escape(path.name)}.[0-9][0-9][0-9]")):
                 # des morceaux d'un découpage précédent sont déjà là : nouveau dossier pour ne pas les mélanger
                 out = unique_path(out / f"{path.name} - morceaux")
                 out.mkdir()
-                job.log(f"Morceaux déjà présents : les nouveaux vont dans « {out.name} ».")
+                job.log(tr("Morceaux déjà présents : les nouveaux vont dans « {name} ».", name=out.name))
             with open(path, "rb") as fi:
                 k = 1
                 while True:
@@ -1105,11 +1102,11 @@ class SplitJoinFile(BatchTool):
                         break
                     res.append(dest)
                     k += 1
-            job.log(f"{path.name} : {len(res)} morceaux. Pour recoller, choisissez « {res[0].name} ».")
+            job.log(tr("{name} : {len_res} morceaux. Pour recoller, choisissez « {name2} ».", name=path.name, len_res=len(res), name2=res[0].name))
             return res
         m = re.fullmatch(r"(.+)\.(\d{3})", path.name)
         if not m:
-            raise ToolError("choisissez le premier morceau (fichier se terminant par .001).")
+            raise ToolError(tr("choisissez le premier morceau (fichier se terminant par .001)."))
         base = m.group(1)
         parts = []
         k = 1
@@ -1117,11 +1114,11 @@ class SplitJoinFile(BatchTool):
             parts.append(path.parent / f"{base}.{k:03d}")
             k += 1
         if not parts:
-            raise ToolError(f"morceau introuvable : {base}.001")
+            raise ToolError(tr("morceau introuvable : {base}.001", base=base))
         sizes = [p.stat().st_size for p in parts]
         if len(set(sizes[:-1])) > 1 or (len(sizes) > 1 and sizes[-1] > sizes[0]):
-            raise ToolError("les morceaux n'ont pas tous la même taille : ils proviennent sans doute de plusieurs "
-                            "découpages différents. Gardez uniquement ceux du même découpage.")
+            raise ToolError(tr("les morceaux n'ont pas tous la même taille : ils proviennent sans doute de plusieurs "
+                            "découpages différents. Gardez uniquement ceux du même découpage."))
         total = sum(p.stat().st_size for p in parts) or 1
         dest = unique_path(out / base)
         done = 0
@@ -1133,5 +1130,5 @@ class SplitJoinFile(BatchTool):
                         fo.write(data)
                         done += len(data)
                         job.fraction(done / total)
-        job.log(f"{len(parts)} morceaux rassemblés dans {dest.name}")
+        job.log(tr("{len_parts} morceaux rassemblés dans {name}", len_parts=len(parts), name=dest.name))
         return dest

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from ...core import IS_MAC, IS_WINDOWS, RunPanel, csv_safe, from_timestamp, Tool, ToolError, _popen_kwargs, error, header, human_size, page_problem, panel
 from .. import register
+from ...i18n import tr
 
 CAT_SYS = "Système"
 CAT_FILES = "Fichiers"
@@ -51,8 +52,8 @@ def clean_targets() -> list[CleanTarget]:
         local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
         roaming = Path(os.environ.get("APPDATA") or home / "AppData/Roaming")
         windir = Path(os.environ.get("WINDIR", r"C:\Windows"))
-        t.append(CleanTarget("temp", "Fichiers temporaires de votre session", [Path(tempfile.gettempdir())], 24))
-        t.append(CleanTarget("wintemp", "Fichiers temporaires de Windows", [windir / "Temp"], 24))
+        t.append(CleanTarget("temp", tr("Fichiers temporaires de votre session"), [Path(tempfile.gettempdir())], 24))
+        t.append(CleanTarget("wintemp", tr("Fichiers temporaires de Windows"), [windir / "Temp"], 24))
         browsers = []
         for base in ("Google/Chrome", "Microsoft/Edge", "BraveSoftware/Brave-Browser", "Vivaldi", "Chromium"):
             ud = local / base / "User Data"
@@ -64,13 +65,13 @@ def clean_targets() -> list[CleanTarget]:
         ff = local / "Mozilla/Firefox/Profiles"
         if ff.is_dir():
             browsers += [p / "cache2" for p in ff.iterdir() if (p / "cache2").is_dir()]
-        t.append(CleanTarget("browsers", "Caches des navigateurs (Chrome, Edge, Firefox…)", browsers, 0))
-        t.append(CleanTarget("thumbs", "Miniatures de l'Explorateur (recréées au besoin)",
+        t.append(CleanTarget("browsers", tr("Caches des navigateurs (Chrome, Edge, Firefox…)"), browsers, 0))
+        t.append(CleanTarget("thumbs", tr("Miniatures de l'Explorateur (recréées au besoin)"),
                              [local / "Microsoft/Windows/Explorer"], 0, "thumbcache_*.db"))
-        t.append(CleanTarget("crash", "Rapports d'erreurs et vidages mémoire",
+        t.append(CleanTarget("crash", tr("Rapports d'erreurs et vidages mémoire"),
                              [local / "CrashDumps", local / "Microsoft/Windows/WER",
                               Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "Microsoft/Windows/WER"], 0))
-        t.append(CleanTarget("recent", "Liste des documents récents (raccourcis)",
+        t.append(CleanTarget("recent", tr("Liste des documents récents (raccourcis)"),
                              [roaming / "Microsoft/Windows/Recent"], 0, "*.lnk", default=False))
     elif IS_MAC:
         lib = home / "Library"
@@ -80,18 +81,18 @@ def clean_targets() -> list[CleanTarget]:
         ff = caches / "Firefox/Profiles"
         if ff.is_dir():
             browsers += [d / "cache2" for d in ff.iterdir() if (d / "cache2").is_dir()]
-        t.append(CleanTarget("temp", "Fichiers temporaires de votre session", [Path(tempfile.gettempdir())], 24))
-        t.append(CleanTarget("browsers", "Caches des navigateurs (Chrome, Firefox, Edge…)", browsers, 0))
-        t.append(CleanTarget("crash", "Rapports d'erreurs", [lib / "Logs/DiagnosticReports"], 0))
-        t.append(CleanTarget("apps", "Autres caches d'applications (~/Library/Caches)", [caches], 0, default=False))
+        t.append(CleanTarget("temp", tr("Fichiers temporaires de votre session"), [Path(tempfile.gettempdir())], 24))
+        t.append(CleanTarget("browsers", tr("Caches des navigateurs (Chrome, Firefox, Edge…)"), browsers, 0))
+        t.append(CleanTarget("crash", tr("Rapports d'erreurs"), [lib / "Logs/DiagnosticReports"], 0))
+        t.append(CleanTarget("apps", tr("Autres caches d'applications (~/Library/Caches)"), [caches], 0, default=False))
     else:
         cache = Path(os.environ.get("XDG_CACHE_HOME") or home / ".cache")
-        t.append(CleanTarget("temp", "Fichiers temporaires (/tmp, les vôtres)", [Path("/tmp"), Path("/var/tmp")], 24))
-        t.append(CleanTarget("browsers", "Caches des navigateurs", [cache / n for n in (
+        t.append(CleanTarget("temp", tr("Fichiers temporaires (/tmp, les vôtres)"), [Path("/tmp"), Path("/var/tmp")], 24))
+        t.append(CleanTarget("browsers", tr("Caches des navigateurs"), [cache / n for n in (
             "google-chrome", "chromium", "mozilla", "BraveSoftware", "microsoft-edge", "vivaldi")], 0))
-        t.append(CleanTarget("thumbs", "Miniatures", [cache / "thumbnails"], 0))
-        t.append(CleanTarget("apps", "Autres caches d'applications (~/.cache)", [cache], 0, default=False))
-    t.append(CleanTarget("otb", "Restes de traitements OpenToolbox interrompus", [Path(tempfile.gettempdir())], 2,
+        t.append(CleanTarget("thumbs", tr("Miniatures"), [cache / "thumbnails"], 0))
+        t.append(CleanTarget("apps", tr("Autres caches d'applications (~/.cache)"), [cache], 0, default=False))
+    t.append(CleanTarget("otb", tr("Restes de traitements OpenToolbox interrompus"), [Path(tempfile.gettempdir())], 2,
                          "otb-*"))
     return t
 
@@ -197,7 +198,7 @@ class CleanerPage(QWidget):
         self.tool = tool
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Que nettoyer ?")
+        box, bl = panel(tr("Que nettoyer ?"))
         self.targets = clean_targets()
         self.checks: dict[str, tuple[QCheckBox, QLabel]] = {}
         for t in self.targets:
@@ -210,14 +211,14 @@ class CleanerPage(QWidget):
             row.addWidget(size)
             bl.addLayout(row)
             self.checks[t.key] = (cb, size)
-        note = QLabel("Les fichiers récents (moins de 24 h) et ceux en cours d'utilisation sont laissés en place. "
-                      "Fermez vos navigateurs pour vider entièrement leur cache.")
+        note = QLabel(tr("Les fichiers récents (moins de 24 h) et ceux en cours d'utilisation sont laissés en place. "
+                      "Fermez vos navigateurs pour vider entièrement leur cache."))
         note.setObjectName("Muted")
         note.setWordWrap(True)
         bl.addWidget(note)
         lay.addWidget(box)
         row = QHBoxLayout()
-        self.scan_btn = QPushButton("🔍  Analyser")
+        self.scan_btn = QPushButton(tr("🔍  Analyser"))
         self.scan_btn.clicked.connect(self.scan)
         row.addWidget(self.scan_btn)
         row.addStretch()
@@ -225,7 +226,7 @@ class CleanerPage(QWidget):
         self.total.setStyleSheet("font-weight:600")
         row.addWidget(self.total)
         lay.addLayout(row)
-        self.panel = RunPanel("Nettoyer", show_log=True)
+        self.panel = RunPanel(tr("Nettoyer"), show_log=True)
         self.panel.run_btn.clicked.connect(self.clean)
         self.panel.run_btn.setEnabled(False)
         self.panel.open_btn.hide()
@@ -243,7 +244,7 @@ class CleanerPage(QWidget):
 
         def done(_):
             for t in self.targets:
-                self.checks[t.key][1].setText(f"{human_size(t.size)} · {len(t.files)} fichier(s)" if t.files else "vide")
+                self.checks[t.key][1].setText(tr("{human_size_size} · {len_files} fichier(s)", human_size_size=human_size(t.size), len_files=len(t.files)) if t.files else "vide")
             self.scanned = True
             self._update_total()
             self.panel.run_btn.setEnabled(True)
@@ -255,16 +256,15 @@ class CleanerPage(QWidget):
     def _update_total(self, *_):
         if self.scanned:
             n = sum(t.size for t in self.targets if self.checks[t.key][0].isChecked())
-            self.total.setText(f"À libérer : {human_size(n)}")
+            self.total.setText(tr("À libérer : {human_size_n}", human_size_n=human_size(n)))
 
     def clean(self):
         chosen = [t for t in self.targets if self.checks[t.key][0].isChecked() and t.files]
         if not chosen:
-            error(self, "Rien à nettoyer : analysez d'abord, puis cochez au moins une catégorie non vide.")
+            error(self, tr("Rien à nettoyer : analysez d'abord, puis cochez au moins une catégorie non vide."))
             return
         total = sum(t.size for t in chosen)
-        if QMessageBox.question(self, self.tool.name, f"Supprimer définitivement {human_size(total)} de fichiers "
-                                f"temporaires ({sum(len(t.files) for t in chosen)} fichiers) ?") \
+        if QMessageBox.question(self, self.tool.name, tr("Supprimer définitivement {human_size_total} de fichiers temporaires ({sum} fichiers) ?", human_size_total=human_size(total), sum=sum(len(t.files) for t in chosen))) \
                 != QMessageBox.StandardButton.Yes:
             return
 
@@ -274,9 +274,8 @@ class CleanerPage(QWidget):
                 job.segment(i, len(chosen))
                 f, d, s = delete_files(job, t.files, t.dirs)
                 freed, done, skipped = freed + f, done + d, skipped + s
-                job.log(f"{t.label} : {human_size(f)} libérés" + (f" ({s} fichier(s) en cours d'utilisation, "
-                                                                  "laissés)" if s else ""))
-            job.log(f"✔ Total : {human_size(freed)} libérés, {done} fichier(s) supprimé(s).")
+                job.log(tr("{label} : {human_size_f} libérés", label=t.label, human_size_f=human_size(f)) + (tr(" ({s} fichier(s) en cours d'utilisation, laissés)", s=s) if s else ""))
+            job.log(tr("✔ Total : {human_size_freed} libérés, {done} fichier(s) supprimé(s).", human_size_freed=human_size(freed), done=done))
             return []
 
         self.panel.run_btn.setEnabled(False)
@@ -302,8 +301,8 @@ def windows_apps() -> list[App]:
     import winreg
 
     out: dict[tuple[str, str], App] = {}
-    roots = [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", "Tous"),
-             (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", "Tous (32 bits)"),
+    roots = [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", tr("Tous")),
+             (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", tr("Tous (32 bits)")),
              (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", "Vous")]
     for hive, path, src in roots:
         try:
@@ -381,7 +380,7 @@ def mac_apps() -> list[App]:
     import plistlib
 
     apps = []
-    for folder, src in ((Path("/Applications"), "Tous"), (Path("/Applications/Utilities"), "Tous"),
+    for folder, src in ((Path("/Applications"), tr("Tous")), (Path("/Applications/Utilities"), tr("Tous")),
                         (Path.home() / "Applications", "Vous")):
         if not folder.is_dir():
             continue
@@ -412,24 +411,24 @@ def launch_uninstaller(cmd: str) -> None:
         from PySide6.QtCore import QFile
 
         if not cmd.endswith(".app") or not QFile.moveToTrash(cmd):
-            raise ToolError("impossible de la mettre à la corbeille : faites-la glisser dans la corbeille depuis le "
-                            "Finder (dossier Applications), macOS demandera votre mot de passe si besoin.")
+            raise ToolError(tr("impossible de la mettre à la corbeille : faites-la glisser dans la corbeille depuis le "
+                            "Finder (dossier Applications), macOS demandera votre mot de passe si besoin."))
         return
     if not IS_WINDOWS:
-        raise ToolError(f"sous Linux, utilisez votre gestionnaire de logiciels, ou en terminal : {cmd or '(apt/dnf)'}")
+        raise ToolError(tr("sous Linux, utilisez votre gestionnaire de logiciels, ou en terminal : {v}", v=cmd or '(apt/dnf)'))
     import ctypes
 
     # « "C:\…\unins000.exe" /x », C:\Program Files\…\uninstall.exe /x (sans guillemets), MsiExec.exe /X{…}
     m = re.match(r'\s*"([^"]+)"\s*(.*)$', cmd) or re.match(r"\s*(.+?\.exe)(?:\s+(.*))?$", cmd, re.I) or \
         re.match(r"\s*(\S+)\s*(.*)$", cmd)
     if not m:
-        raise ToolError("commande de désinstallation introuvable.")
+        raise ToolError(tr("commande de désinstallation introuvable."))
     exe, args = m.group(1), m.group(2) or ""
     if exe.lower() in ("msiexec", "msiexec.exe"):
         args = re.sub(r"(?i)^/I", "/X", args)  # certains logiciels déclarent « /I » (réparation) au lieu de « /X »
     r = ctypes.windll.shell32.ShellExecuteW(None, "open", exe, args or None, None, 1)  # type: ignore[attr-defined]
     if r <= 32:
-        raise ToolError(f"le désinstalleur n'a pas pu être lancé (code {r}).")
+        raise ToolError(tr("le désinstalleur n'a pas pu être lancé (code {r}).", r=r))
 
 
 @register
@@ -455,7 +454,7 @@ class AppsPage(QWidget):
         lay.addWidget(header(tool))
         row = QHBoxLayout()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Filtrer : nom ou éditeur…")
+        self.search.setPlaceholderText(tr("Filtrer : nom ou éditeur…"))
         self.search.textChanged.connect(self.fill)
         self.count = QLabel()
         self.count.setObjectName("Muted")
@@ -475,8 +474,8 @@ class AppsPage(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         lay.addWidget(self.table, 1)
         row = QHBoxLayout()
-        for label, fn in (("↻ Actualiser", self.refresh), ("💾 Exporter (CSV)…", self.export),
-                          ("🗑 Désinstaller…", self.uninstall)):
+        for label, fn in ((tr("↻ Actualiser"), self.refresh), (tr("💾 Exporter (CSV)…"), self.export),
+                          (tr("🗑 Désinstaller…"), self.uninstall)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             row.addWidget(b)
@@ -495,7 +494,7 @@ class AppsPage(QWidget):
         try:
             self.apps = installed_apps()
         except Exception as e:  # noqa: BLE001
-            page_problem(self, f"Lecture impossible : {e}")
+            page_problem(self, tr("Lecture impossible : {e}", e=e))
             return
         page_problem(self)
         self.fill()
@@ -516,7 +515,7 @@ class AppsPage(QWidget):
                 self.table.setItem(r, c, it)
         self.table.setSortingEnabled(True)
         total = sum(a.size for a in rows)
-        self.count.setText(f"{len(rows)} logiciel(s)" + (f" · {human_size(total)}" if total else ""))
+        self.count.setText(tr("{len_rows} logiciel(s)", len_rows=len(rows)) + (f" · {human_size(total)}" if total else ""))
 
     def selected(self) -> App | None:
         r = self.table.currentRow()
@@ -524,8 +523,8 @@ class AppsPage(QWidget):
         return it.data(Qt.ItemDataRole.UserRole) if it else None
 
     def export(self):
-        p, _ = QFileDialog.getSaveFileName(self, "Exporter la liste", str(Path.home() / "Logiciels installés.csv"),
-                                           "CSV (*.csv)")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Exporter la liste"), str(Path.home() / tr("Logiciels installés.csv")),
+                                           tr("CSV (*.csv)"))
         if not p:
             return
         with open(p, "w", newline="", encoding="utf-8-sig") as f:
@@ -533,16 +532,16 @@ class AppsPage(QWidget):
             w.writerow(self.COLS)
             for a in self.apps:
                 w.writerow(csv_safe([a.name, a.version, a.publisher, a.date, a.size // 1024 or "", a.source]))
-        self.count.setText(f"Exporté : {Path(p).name}")
+        self.count.setText(tr("Exporté : {name}", name=Path(p).name))
 
     def uninstall(self):
         a = self.selected()
         if a is None:
-            error(self, "Sélectionnez d'abord un logiciel dans la liste.")
+            error(self, tr("Sélectionnez d'abord un logiciel dans la liste."))
             return
-        how = ("L'application sera mise à la corbeille (vous pourrez l'en sortir)." if IS_MAC else
-               "C'est le programme de désinstallation du logiciel lui-même qui s'ouvre ; suivez ses instructions.")
-        if QMessageBox.question(self, self.tool.name, f"Désinstaller « {a.name} » ?\n\n{how}") != \
+        how = (tr("L'application sera mise à la corbeille (vous pourrez l'en sortir).") if IS_MAC else
+               tr("C'est le programme de désinstallation du logiciel lui-même qui s'ouvre ; suivez ses instructions."))
+        if QMessageBox.question(self, self.tool.name, tr("Désinstaller « {name} » ?\n\n{how}", name=a.name, how=how)) != \
                 QMessageBox.StandardButton.Yes:
             return
         try:
@@ -641,7 +640,7 @@ def usb_test(job, root: Path, size: int | None, keep: bool = False) -> dict:
     free = shutil.disk_usage(root).free
     total_blocks = (min(size, free) if size else free) // BLOCK - 4  # petite marge pour le système de fichiers
     if total_blocks < 16:
-        raise ToolError("pas assez d'espace libre sur ce support pour le tester.")
+        raise ToolError(tr("pas assez d'espace libre sur ce support pour le tester."))
     folder = Path(tempfile.mkdtemp(prefix="OpenToolbox-test-cle-", dir=root))  # jamais un dossier existant
     files: list[tuple[Path, int, int]] = []  # (fichier, premier bloc, nombre)
     t0 = time.monotonic()
@@ -660,7 +659,7 @@ def usb_test(job, root: Path, size: int | None, keep: bool = False) -> dict:
                         el = time.monotonic() - t0
                         job.fraction(written / total_blocks * 0.5)
                         if written % 512 == 0:
-                            job.log(f"écrit : {human_size(written * BLOCK)} ({written / max(el, 0.01):.1f} Mo/s)")
+                            job.log(tr("écrit : {human_size} ({written:.1f} Mo/s)", human_size=human_size(written * BLOCK), written=written / max(el, 0.01)))
                 fh.flush()
                 os.fsync(fh.fileno())
             files.append((f, idx, n))
@@ -713,28 +712,28 @@ class UsbPage(QWidget):
         self.tool = tool
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Support à tester")
+        box, bl = panel(tr("Support à tester"))
         row = QHBoxLayout()
         self.drive = QComboBox()
         rf = QPushButton("↻")
-        rf.setToolTip("Actualiser la liste")
+        rf.setToolTip(tr("Actualiser la liste"))
         rf.clicked.connect(self.refresh)
         row.addWidget(self.drive, 1)
         row.addWidget(rf)
         bl.addLayout(row)
         self.mode = QComboBox()
-        self.mode.addItem("Rapide : 4 Go (quelques minutes)", 4 << 30)
-        self.mode.addItem("Moyen : 16 Go", 16 << 30)
-        self.mode.addItem("Complet : tout l'espace libre (recommandé pour une clé neuve, peut être long)", 0)
+        self.mode.addItem(tr("Rapide : 4 Go (quelques minutes)"), 4 << 30)
+        self.mode.addItem(tr("Moyen : 16 Go"), 16 << 30)
+        self.mode.addItem(tr("Complet : tout l'espace libre (recommandé pour une clé neuve, peut être long)"), 0)
         bl.addWidget(self.mode)
-        note = QLabel("Seuls les supports amovibles sont proposés. Les fichiers déjà présents ne sont pas modifiés ; "
+        note = QLabel(tr("Seuls les supports amovibles sont proposés. Les fichiers déjà présents ne sont pas modifiés ; "
                       "le test écrit dans un dossier temporaire supprimé à la fin. Une fausse clé ne peut être "
-                      "démasquée qu'en remplissant au-delà de sa vraie capacité : préférez le test complet.")
+                      "démasquée qu'en remplissant au-delà de sa vraie capacité : préférez le test complet."))
         note.setObjectName("Muted")
         note.setWordWrap(True)
         bl.addWidget(note)
         lay.addWidget(box)
-        self.panel = RunPanel("Tester", show_log=True)
+        self.panel = RunPanel(tr("Tester"), show_log=True)
         self.panel.run_btn.clicked.connect(self.run)
         self.panel.open_btn.hide()
         lay.addWidget(self.panel, 1)
@@ -745,25 +744,23 @@ class UsbPage(QWidget):
         for mp, desc, _total, _free in removable_drives():
             self.drive.addItem(desc, mp)
         if not self.drive.count():
-            self.drive.addItem("Aucune clé USB ni carte mémoire détectée", None)
+            self.drive.addItem(tr("Aucune clé USB ni carte mémoire détectée"), None)
 
     def run(self):
         root = self.drive.currentData()
         if not root:
-            error(self, "Branchez une clé USB ou une carte mémoire, puis cliquez sur ↻.")
+            error(self, tr("Branchez une clé USB ou une carte mémoire, puis cliquez sur ↻."))
             return
         size = self.mode.currentData() or None
 
         def work(job):
             r = usb_test(job, Path(root), size)
             gb = 1 << 30
-            job.log(f"Testé : {r['tested'] / gb:.2f} Go — écriture {r['write']:.1f} Mo/s, lecture {r['read']:.1f} Mo/s")
+            job.log(tr("Testé : {tested:.2f} Go — écriture {write:.1f} Mo/s, lecture {read:.1f} Mo/s", tested=r['tested'] / gb, write=r['write'], read=r['read']))
             if r["bad"]:
-                job.log(f"✖ {r['bad'] / gb:.2f} Go de données PERDUES ou corrompues (à partir de "
-                        f"{(r['first_bad'] or 0) / 1024:.2f} Go). Ce support est contrefait ou défectueux : sa capacité "
-                        f"réelle est d'environ {(r['first_bad'] or 0) / 1024:.1f} Go. Ne lui confiez pas de données.")
-                raise ToolError(f"support défaillant : {r['bad'] / gb:.2f} Go illisibles sur {r['tested'] / gb:.2f} Go.")
-            job.log(f"✔ Aucune erreur : les {r['tested'] / gb:.2f} Go écrits ont été relus à l'identique.")
+                job.log(tr("✖ {bad:.2f} Go de données PERDUES ou corrompues (à partir de {v:.2f} Go). Ce support est contrefait ou défectueux : sa capacité réelle est d'environ {v:.1f} Go. Ne lui confiez pas de données.", bad=r['bad'] / gb, v=(r['first_bad'] or 0) / 1024))
+                raise ToolError(tr("support défaillant : {bad:.2f} Go illisibles sur {tested:.2f} Go.", bad=r['bad'] / gb, tested=r['tested'] / gb))
+            job.log(tr("✔ Aucune erreur : les {tested:.2f} Go écrits ont été relus à l'identique.", tested=r['tested'] / gb))
             return []
 
         self.panel.start(work, None)
@@ -786,29 +783,29 @@ def windows_disk_health() -> list[str]:
     try:
         data = json.loads(p.stdout or "[]")
     except ValueError:
-        raise ToolError("lecture de l'état des disques impossible.")
+        raise ToolError(tr("lecture de l'état des disques impossible."))
     if isinstance(data, dict):
         data = [data]
-    health = {"Healthy": "✔ Bon état", "Warning": "⚠ À surveiller", "Unhealthy": "✖ DÉFAILLANT"}
+    health = {"Healthy": tr("✔ Bon état"), "Warning": tr("⚠ À surveiller"), "Unhealthy": tr("✖ DÉFAILLANT")}
     lines = []
     for d in data:
         lines.append(f"■ {d.get('Name') or 'Disque'} — {d.get('Media') or '?'} ({d.get('Bus') or '?'}), "
                      f"{human_size(d.get('Size') or 0)}")
-        lines.append(f"  État : {health.get(d.get('Health'), d.get('Health') or '?')}")
+        lines.append(tr("  État : {get}", get=health.get(d.get('Health'), d.get('Health') or '?')))
         details = []
         if d.get("Temp"):
-            details.append(f"température {d['Temp']} °C" + (f" (max {d['TempMax']} °C)" if d.get("TempMax") else ""))
+            details.append(tr("température {Temp} °C", Temp=d['Temp']) + (f" (max {d['TempMax']} °C)" if d.get("TempMax") else ""))
         if d.get("Wear") is not None and d.get("Media") == "SSD":
             details.append(f"usure {d['Wear']} %")
         if d.get("Hours"):
-            details.append(f"{d['Hours']} h de fonctionnement (≈ {d['Hours'] / 24 / 365:.1f} an(s))")
-        for k, lab in (("ReadErr", "erreurs de lecture"), ("WriteErr", "erreurs d'écriture")):
+            details.append(tr("{Hours} h de fonctionnement (≈ {Hours2:.1f} an(s))", Hours=d['Hours'], Hours2=d['Hours'] / 24 / 365))
+        for k, lab in (("ReadErr", tr("erreurs de lecture")), ("WriteErr", tr("erreurs d'écriture"))):
             if d.get(k):
-                details.append(f"⚠ {d[k]} {lab} non corrigées")
+                details.append(tr("⚠ {d} {lab} non corrigées", d=d[k], lab=lab))
         if details:
             lines.append("  " + ", ".join(details))
         elif d.get("Health") == "Healthy":
-            lines.append("  (compteurs détaillés : relancez OpenToolbox en administrateur pour les voir)")
+            lines.append(tr("  (compteurs détaillés : relancez OpenToolbox en administrateur pour les voir)"))
     return lines
 
 
@@ -832,12 +829,12 @@ def smartctl_health() -> list[str]:
             continue
         ok = (j.get("smart_status") or {}).get("passed")
         lines.append(f"■ {j.get('model_name', d['name'])} ({d['name']})")
-        lines.append(f"  Autotest SMART : {'✔ réussi' if ok else '✖ ÉCHEC' if ok is False else 'inconnu'}")
+        lines.append(tr("  Autotest SMART : {v}", v=tr("✔ réussi") if ok else tr("✖ ÉCHEC") if ok is False else tr("inconnu")))
         info = []
         if (t := (j.get("temperature") or {}).get("current")) is not None:
-            info.append(f"température {t} °C")
+            info.append(tr("température {t} °C", t=t))
         if (h := (j.get("power_on_time") or {}).get("hours")) is not None:
-            info.append(f"{h} h de fonctionnement")
+            info.append(tr("{h} h de fonctionnement", h=h))
         nv = j.get("nvme_smart_health_information_log") or {}
         if "percentage_used" in nv:
             info.append(f"usure {nv['percentage_used']} %")
@@ -857,17 +854,17 @@ def mac_disk_health() -> list[str]:
         out = subprocess.run(["/usr/sbin/diskutil", *args, "-plist"], capture_output=True, timeout=30).stdout
         return plistlib.loads(out) if out else {}
 
-    state = {"Verified": "✔ Bon état", "Failing": "✖ DÉFAILLANT", "Not Supported": "non communiqué par ce disque"}
+    state = {"Verified": tr("✔ Bon état"), "Failing": tr("✖ DÉFAILLANT"), "Not Supported": tr("non communiqué par ce disque")}
     lines = []
     for d in plist("list", "physical").get("WholeDisks", []):
         info = plist("info", d)
-        kind = "SSD" if info.get("SolidState") else "disque dur"
+        kind = "SSD" if info.get("SolidState") else tr("disque dur")
         size = human_size(info.get("TotalSize") or info.get("Size") or 0)
         lines.append(f"■ {info.get('MediaName') or d} — {kind}, {size}{' (interne)' if info.get('Internal') else ' (externe)'}")
-        lines.append(f"  État SMART : {state.get(info.get('SMARTStatus'), info.get('SMARTStatus') or '?')}")
+        lines.append(tr("  État SMART : {get}", get=state.get(info.get('SMARTStatus'), info.get('SMARTStatus') or '?')))
     if lines:
-        lines.append("Détails (usure, température, heures) : installez smartmontools (brew install smartmontools).")
-    return lines or ["Aucun disque physique trouvé."]
+        lines.append(tr("Détails (usure, température, heures) : installez smartmontools (brew install smartmontools)."))
+    return lines or [tr("Aucun disque physique trouvé.")]
 
 
 def disk_health() -> list[str]:
@@ -878,8 +875,8 @@ def disk_health() -> list[str]:
         return windows_disk_health()
     if IS_MAC:
         return mac_disk_health()
-    raise ToolError("installez « smartmontools » (sudo apt install smartmontools) ; la lecture SMART demande les "
-                    "droits administrateur (lancez « sudo smartctl -a /dev/sda » en terminal).")
+    raise ToolError(tr("installez « smartmontools » (sudo apt install smartmontools) ; la lecture SMART demande les "
+                    "droits administrateur (lancez « sudo smartctl -a /dev/sda » en terminal)."))
 
 
 @register
@@ -895,7 +892,7 @@ class DiskHealth(Tool):
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.addWidget(header(self))
-        rp = RunPanel("Analyser", show_log=True)
+        rp = RunPanel(tr("Analyser"), show_log=True)
         rp.open_btn.hide()
 
         def work(job):
@@ -936,7 +933,7 @@ def wifi_profiles() -> list[tuple[str, str, str]]:
     if IS_MAC:
         return mac_wifi_networks()
     if not shutil.which("nmcli"):
-        raise ToolError("NetworkManager (nmcli) introuvable.")
+        raise ToolError(tr("NetworkManager (nmcli) introuvable."))
     run = lambda *a: subprocess.run(["nmcli", *a], capture_output=True, text=True, errors="replace", timeout=30,  # noqa: E731
                                     **_popen_kwargs()).stdout
     out = []
@@ -958,7 +955,7 @@ def mac_wifi_networks() -> list[tuple[str, str, str]]:
                            timeout=15).stdout
     dev = re.search(r"Hardware Port: (?:Wi-Fi|AirPort)\s*\nDevice: (\S+)", ports)
     if not dev:
-        raise ToolError("aucune interface Wi-Fi trouvée.")
+        raise ToolError(tr("aucune interface Wi-Fi trouvée."))
     out = subprocess.run(["/usr/sbin/networksetup", "-listpreferredwirelessnetworks", dev.group(1)],
                          capture_output=True, text=True, errors="replace", timeout=15).stdout
     return [(ln.strip(), "", "") for ln in out.splitlines()[1:] if ln.strip()]
@@ -1007,7 +1004,7 @@ class WifiPage(QWidget):
         lay.addWidget(header(tool))
         body = QHBoxLayout()
         self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Réseau", "Sécurité", "Mot de passe"])
+        self.table.setHorizontalHeaderLabels([tr("Réseau"), tr("Sécurité"), tr("Mot de passe")])
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -1018,12 +1015,12 @@ class WifiPage(QWidget):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.currentCellChanged.connect(self.show_qr)
         body.addWidget(self.table, 2)
-        side, sl = panel("Partager")
-        self.qr = QLabel("Sélectionnez un réseau")
+        side, sl = panel(tr("Partager"))
+        self.qr = QLabel(tr("Sélectionnez un réseau"))
         self.qr.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.qr.setMinimumSize(240, 240)
         sl.addWidget(self.qr)
-        cap = QLabel("Scannez avec l'appareil photo d'un téléphone pour se connecter sans taper le mot de passe.")
+        cap = QLabel(tr("Scannez avec l'appareil photo d'un téléphone pour se connecter sans taper le mot de passe."))
         cap.setWordWrap(True)
         cap.setObjectName("Muted")
         sl.addWidget(cap)
@@ -1031,11 +1028,11 @@ class WifiPage(QWidget):
         body.addWidget(side, 1)
         lay.addLayout(body, 1)
         row = QHBoxLayout()
-        self.reveal = QCheckBox("Afficher les mots de passe")
+        self.reveal = QCheckBox(tr("Afficher les mots de passe"))
         self.reveal.toggled.connect(self.fill)
-        copy = QPushButton("📋 Copier le mot de passe")
+        copy = QPushButton(tr("📋 Copier le mot de passe"))
         copy.clicked.connect(self.copy)
-        refresh = QPushButton("↻ Actualiser")
+        refresh = QPushButton(tr("↻ Actualiser"))
         refresh.clicked.connect(self.load)
         row.addWidget(self.reveal)
         row.addStretch()
@@ -1055,7 +1052,7 @@ class WifiPage(QWidget):
         try:
             self.items = wifi_profiles()
         except (ToolError, OSError, subprocess.SubprocessError) as e:
-            page_problem(self, f"Lecture impossible : {e}")
+            page_problem(self, tr("Lecture impossible : {e}", e=e))
             return
         page_problem(self)
         self.fill()
@@ -1063,7 +1060,7 @@ class WifiPage(QWidget):
     def fill(self, *_):
         self.table.setRowCount(len(self.items))
         for r, (ssid, auth, key) in enumerate(self.items):
-            shown = key if self.reveal.isChecked() else ("•" * 10 if key else "(aucun / non lisible)")
+            shown = key if self.reveal.isChecked() else ("•" * 10 if key else tr("(aucun / non lisible)"))
             for c, v in enumerate((ssid, auth, shown)):
                 self.table.setItem(r, c, QTableWidgetItem(v))
 
@@ -1082,7 +1079,7 @@ class WifiPage(QWidget):
     def show_qr(self, *_):
         it = self.current()
         if it and IS_MAC and not it[2]:  # sinon le QR code annoncerait un réseau sans mot de passe
-            self.qr.setText("Cochez « Afficher les mots de passe »\n(macOS demande votre accord)")
+            self.qr.setText(tr("Cochez « Afficher les mots de passe »\n(macOS demande votre accord)"))
         elif it:
             self.qr.setPixmap(wifi_qr(*it).scaled(240, 240, Qt.AspectRatioMode.KeepAspectRatio,
                                                   Qt.TransformationMode.FastTransformation))

@@ -18,6 +18,7 @@ from ...core import (
 )
 from .. import register
 from .essentiels import CAT, QUALITY, VIDEO_EXT, duration, probe, run_ff, video_codec_args
+from ...i18n import tr
 
 
 def _stamp() -> str:
@@ -123,49 +124,49 @@ class ScreenRecorderPage(QWidget):
         self.tool = tool
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Source")
+        box, bl = panel(tr("Source"))
         form = QFormLayout()
         self.source = QComboBox()
-        form.addRow("Filmer", self.source)
+        form.addRow(tr("Filmer"), self.source)
         self.mic = QComboBox()
-        self.mic.addItem("Pas de son", None)
+        self.mic.addItem(tr("Pas de son"), None)
         for d in QMediaDevices.audioInputs():
             self.mic.addItem(f"🎙 {d.description()}", d)
         if self.mic.count() > 1:
             self.mic.setCurrentIndex(1)
-        form.addRow("Micro", self.mic)
+        form.addRow(tr("Micro"), self.mic)
         self.fmt = QComboBox()
-        for k, lab in (("mp4", "MP4 (H.264) — le plus compatible"), ("mkv", "MKV (H.264)"), ("webm", "WebM (VP9)")):
+        for k, lab in (("mp4", tr("MP4 (H.264) — le plus compatible")), ("mkv", tr("MKV (H.264)")), ("webm", tr("WebM (VP9)"))):
             if _supported(k):
                 self.fmt.addItem(lab, k)
         if not self.fmt.count():
-            self.fmt.addItem("Format par défaut", "")
-        form.addRow("Format", self.fmt)
+            self.fmt.addItem(tr("Format par défaut"), "")
+        form.addRow(tr("Format"), self.fmt)
         self.quality = QComboBox()
         from PySide6.QtMultimedia import QMediaRecorder
 
-        for q, lab in ((QMediaRecorder.Quality.HighQuality, "Haute"), (QMediaRecorder.Quality.NormalQuality, "Normale"),
-                       (QMediaRecorder.Quality.LowQuality, "Légère")):
+        for q, lab in ((QMediaRecorder.Quality.HighQuality, tr("Haute")), (QMediaRecorder.Quality.NormalQuality, tr("Normale")),
+                       (QMediaRecorder.Quality.LowQuality, tr("Légère"))):
             self.quality.addItem(lab, q)
         self.quality.setCurrentIndex(1)
-        form.addRow("Qualité", self.quality)
-        self.countdown = QCheckBox("Compte à rebours de 3 secondes")
+        form.addRow(tr("Qualité"), self.quality)
+        self.countdown = QCheckBox(tr("Compte à rebours de 3 secondes"))
         self.countdown.setChecked(True)
         form.addRow("", self.countdown)
         bl.addLayout(form)
-        refresh = QPushButton("↻ Actualiser la liste des écrans et fenêtres")
+        refresh = QPushButton(tr("↻ Actualiser la liste des écrans et fenêtres"))
         refresh.setProperty("flat", True)
         refresh.clicked.connect(self.fill_sources)
         bl.addWidget(refresh)
         lay.addWidget(box)
 
-        ctl, cl = panel("Enregistrement")
+        ctl, cl = panel(tr("Enregistrement"))
         row = QHBoxLayout()
-        self.rec_btn = QPushButton("⏺  Démarrer")
+        self.rec_btn = QPushButton(tr("⏺  Démarrer"))
         self.rec_btn.setProperty("primary", True)
         self.rec_btn.setMinimumHeight(40)
         self.rec_btn.clicked.connect(self.toggle)
-        self.pause_btn = QPushButton("⏸  Pause")
+        self.pause_btn = QPushButton(tr("⏸  Pause"))
         self.pause_btn.setEnabled(False)
         self.pause_btn.setMinimumHeight(40)
         self.pause_btn.clicked.connect(self.pause)
@@ -181,13 +182,13 @@ class ScreenRecorderPage(QWidget):
         self.level.setTextVisible(False)
         self.level.setMaximumHeight(8)
         cl.addWidget(self.level)
-        self.status = QLabel("Prêt.")
+        self.status = QLabel(tr("Prêt."))
         self.status.setObjectName("Muted")
         self.status.setWordWrap(True)
         cl.addWidget(self.status)
         res = QHBoxLayout()
-        self.open_btn = QPushButton("▶  Ouvrir la vidéo")
-        self.folder_btn = QPushButton("📂  Afficher dans le dossier")
+        self.open_btn = QPushButton(tr("▶  Ouvrir la vidéo"))
+        self.folder_btn = QPushButton(tr("📂  Afficher dans le dossier"))
         for b in (self.open_btn, self.folder_btn):
             b.setEnabled(False)
             res.addWidget(b)
@@ -196,8 +197,8 @@ class ScreenRecorderPage(QWidget):
         self.folder_btn.clicked.connect(lambda: self.last and reveal(self.last))
         cl.addLayout(res)
         lay.addWidget(ctl)
-        note = QLabel("Sous Linux avec Wayland, le système vous demande quel écran ou quelle fenêtre partager. "
-                      "Le son de l'ordinateur (et non du micro) n'est pas enregistré.")
+        note = QLabel(tr("Sous Linux avec Wayland, le système vous demande quel écran ou quelle fenêtre partager. "
+                      "Le son de l'ordinateur (et non du micro) n'est pas enregistré."))
         note.setObjectName("Muted")
         note.setWordWrap(True)
         lay.addWidget(note)
@@ -221,7 +222,7 @@ class ScreenRecorderPage(QWidget):
         for i, s in enumerate(QGuiApplication.screens()):
             g = s.geometry()
             name = f" : {s.name()}" if s.name().strip() else ""
-            self.source.addItem(f"🖥  Écran {i + 1}{name} ({g.width()}×{g.height()})", ("screen", s))
+            self.source.addItem(tr("🖥  Écran {i}{name} ({width}×{height})", i=i + 1, name=name, width=g.width(), height=g.height()), ("screen", s))
         try:
             wins = QWindowCapture.capturableWindows()
         except Exception:  # noqa: BLE001
@@ -235,11 +236,11 @@ class ScreenRecorderPage(QWidget):
             self.stop()
         elif self.count_timer.isActive():
             self.count_timer.stop()
-            self.rec_btn.setText("⏺  Démarrer")
-            self.status.setText("Annulé.")
+            self.rec_btn.setText(tr("⏺  Démarrer"))
+            self.status.setText(tr("Annulé."))
         elif self.countdown.isChecked():
             self.count_left = 3
-            self.rec_btn.setText("✖  Annuler")
+            self.rec_btn.setText(tr("✖  Annuler"))
             self._tick(first=True)
             self.count_timer.start(1000)
         else:
@@ -252,7 +253,7 @@ class ScreenRecorderPage(QWidget):
             self.count_timer.stop()
             self.start()
             return
-        self.status.setText(f"Début dans {self.count_left}…")
+        self.status.setText(tr("Début dans {count_left}…", count_left=self.count_left))
         self.clock.setText(str(self.count_left))
 
     def start(self):
@@ -260,8 +261,8 @@ class ScreenRecorderPage(QWidget):
 
         data = self.source.currentData()
         if not data:
-            error(self, "Aucun écran disponible.")
-            self.rec_btn.setText("⏺  Démarrer")
+            error(self, tr("Aucun écran disponible."))
+            self.rec_btn.setText(tr("⏺  Démarrer"))
             return
         kind, obj = data
         self.session = QMediaCaptureSession(self)
@@ -273,7 +274,7 @@ class ScreenRecorderPage(QWidget):
             self.capture = QWindowCapture(self)
             self.capture.setWindow(obj)
             self.session.setWindowCapture(self.capture)
-        self.capture.errorOccurred.connect(lambda _e, msg: self.fail(f"capture impossible : {msg}"))
+        self.capture.errorOccurred.connect(lambda _e, msg: self.fail(tr("capture impossible : {msg}", msg=msg)))
         dev = self.mic.currentData()
         if dev is not None:
             self.audio_in = QAudioInput(dev, self)
@@ -285,7 +286,7 @@ class ScreenRecorderPage(QWidget):
             self.recorder.setMediaFormat(_media_format(ext))
         self.recorder.setQuality(self.quality.currentData())
         self.recorder.setVideoFrameRate(30)
-        dest = unique_path(make_output_dir(self.tool.name) / f"Écran {_stamp()}.{ext}")
+        dest = unique_path(make_output_dir(self.tool.name) / tr("Écran {stamp}.{ext}", stamp=_stamp(), ext=ext))
         self.recorder.setOutputLocation(QUrl.fromLocalFile(str(dest)))
         self.recorder.durationChanged.connect(lambda ms: self.clock.setText(_fmt_ms(ms)))
         self.recorder.errorOccurred.connect(lambda _e, msg: self.fail(msg))
@@ -293,9 +294,9 @@ class ScreenRecorderPage(QWidget):
         self.capture.setActive(True)
         self.recorder.record()
         self.meter.start(dev)
-        self.rec_btn.setText("⏹  Arrêter")
+        self.rec_btn.setText(tr("⏹  Arrêter"))
         self.pause_btn.setEnabled(True)
-        self.status.setText("Enregistrement en cours…")
+        self.status.setText(tr("Enregistrement en cours…"))
         self.last = None
 
     def pause(self):
@@ -305,12 +306,12 @@ class ScreenRecorderPage(QWidget):
             return
         if self.recorder.recorderState() == QMediaRecorder.RecorderState.PausedState:
             self.recorder.record()
-            self.pause_btn.setText("⏸  Pause")
-            self.status.setText("Enregistrement en cours…")
+            self.pause_btn.setText(tr("⏸  Pause"))
+            self.status.setText(tr("Enregistrement en cours…"))
         else:
             self.recorder.pause()
-            self.pause_btn.setText("⏵  Reprendre")
-            self.status.setText("En pause.")
+            self.pause_btn.setText(tr("⏵  Reprendre"))
+            self.status.setText(tr("En pause."))
 
     def stop(self):
         if self.recorder:
@@ -325,7 +326,7 @@ class ScreenRecorderPage(QWidget):
         self.cleanup()
         if loc.is_file() and loc.stat().st_size > 0:
             self.last = loc
-            self.status.setText(f"✔ Enregistré : {loc.name} ({human_size(loc.stat().st_size)})")
+            self.status.setText(tr("✔ Enregistré : {name} ({human_size_st_size})", name=loc.name, human_size_st_size=human_size(loc.stat().st_size)))
             self.open_btn.setEnabled(True)
             self.folder_btn.setEnabled(True)
 
@@ -339,9 +340,7 @@ class ScreenRecorderPage(QWidget):
             rec.stop()
         self.cleanup()
         self.status.setText(f"✖ {msg}")
-        error(self, f"L'enregistrement a échoué : {msg}\n\nSous macOS, autorisez OpenToolbox dans Réglages Système › "
-                    "Confidentialité et sécurité › Enregistrement de l'écran (puis relancez-le). Sous Linux, vérifiez "
-                    "que le portail de partage d'écran (xdg-desktop-portal) et PipeWire sont installés.")
+        error(self, tr("L'enregistrement a échoué : {msg}\n\nSous macOS, autorisez OpenToolbox dans Réglages Système › Confidentialité et sécurité › Enregistrement de l'écran (puis relancez-le). Sous Linux, vérifiez que le portail de partage d'écran (xdg-desktop-portal) et PipeWire sont installés.", msg=msg))
 
     def cleanup(self):
         self.meter.stop()
@@ -351,9 +350,9 @@ class ScreenRecorderPage(QWidget):
             if obj is not None:
                 obj.deleteLater()  # sinon les objets restent attachés à la page à chaque enregistrement
         self.recorder = self.session = self.capture = None
-        self.rec_btn.setText("⏺  Démarrer")
+        self.rec_btn.setText(tr("⏺  Démarrer"))
         self.pause_btn.setEnabled(False)
-        self.pause_btn.setText("⏸  Pause")
+        self.pause_btn.setText(tr("⏸  Pause"))
 
     def hideEvent(self, e):  # l'enregistrement continue si on change d'outil ; seul le compte à rebours s'arrête
         if self.count_timer.isActive():
@@ -393,27 +392,27 @@ class DictaphonePage(QWidget):
         self.tool = tool
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Enregistrer")
+        box, bl = panel(tr("Enregistrer"))
         form = QFormLayout()
         self.mic = QComboBox()
         for d in QMediaDevices.audioInputs():
             self.mic.addItem(d.description(), d)
         if not self.mic.count():
-            self.mic.addItem("Aucun micro détecté", None)
+            self.mic.addItem(tr("Aucun micro détecté"), None)
         self.fmt = QComboBox()
-        for k, lab in (("m4a", "M4A (AAC) — léger, recommandé"), ("mp3", "MP3"), ("ogg", "Ogg Opus"),
-                       ("flac", "FLAC (sans perte)"), ("wav", "WAV (non compressé)")):
+        for k, lab in (("m4a", tr("M4A (AAC) — léger, recommandé")), ("mp3", tr("MP3")), ("ogg", tr("Ogg Opus")),
+                       ("flac", tr("FLAC (sans perte)")), ("wav", tr("WAV (non compressé)"))):
             if _supported(k):
                 self.fmt.addItem(lab, k)
-        form.addRow("Micro", self.mic)
-        form.addRow("Format", self.fmt)
+        form.addRow(tr("Micro"), self.mic)
+        form.addRow(tr("Format"), self.fmt)
         bl.addLayout(form)
         row = QHBoxLayout()
-        self.rec_btn = QPushButton("⏺  Enregistrer")
+        self.rec_btn = QPushButton(tr("⏺  Enregistrer"))
         self.rec_btn.setProperty("primary", True)
         self.rec_btn.setMinimumHeight(40)
         self.rec_btn.clicked.connect(self.toggle)
-        self.pause_btn = QPushButton("⏸  Pause")
+        self.pause_btn = QPushButton(tr("⏸  Pause"))
         self.pause_btn.setMinimumHeight(40)
         self.pause_btn.setEnabled(False)
         self.pause_btn.clicked.connect(self.pause)
@@ -431,13 +430,13 @@ class DictaphonePage(QWidget):
         bl.addWidget(self.level)
         lay.addWidget(box)
 
-        lst, ll = panel("Mes enregistrements")
+        lst, ll = panel(tr("Mes enregistrements"))
         self.list = QListWidget()
         self.list.itemDoubleClicked.connect(lambda it: self.play(it))
         ll.addWidget(self.list, 1)
         row2 = QHBoxLayout()
-        for label, fn in (("▶ Écouter / ⏹", lambda: self.play(self.list.currentItem())), ("Renommer…", self.rename),
-                          ("Supprimer", self.delete), ("📂 Dossier", lambda: reveal(recordings_dir() / "x"))):
+        for label, fn in ((tr("▶ Écouter / ⏹"), lambda: self.play(self.list.currentItem())), (tr("Renommer…"), self.rename),
+                          (tr("Supprimer"), self.delete), (tr("📂 Dossier"), lambda: reveal(recordings_dir() / "x"))):
             b = QPushButton(label)
             b.clicked.connect(fn)
             row2.addWidget(b)
@@ -469,7 +468,7 @@ class DictaphonePage(QWidget):
             return
         dev = self.mic.currentData()
         if dev is None:
-            error(self, "Aucun micro n'est disponible.")
+            error(self, tr("Aucun micro n'est disponible."))
             return
         self.session = QMediaCaptureSession(self)
         self.audio_in = QAudioInput(dev, self)
@@ -479,15 +478,15 @@ class DictaphonePage(QWidget):
         ext = self.fmt.currentData() or "m4a"
         self.recorder.setMediaFormat(_media_format(ext))
         self.recorder.setQuality(QMediaRecorder.Quality.HighQuality)
-        dest = unique_path(recordings_dir() / f"Note {_stamp()}.{ext}")
+        dest = unique_path(recordings_dir() / tr("Note {stamp}.{ext}", stamp=_stamp(), ext=ext))
         self.recorder.setOutputLocation(QUrl.fromLocalFile(str(dest)))
         self.recorder.durationChanged.connect(lambda ms: self.clock.setText(_fmt_ms(ms)))
-        self.recorder.errorOccurred.connect(lambda _e, msg: (self._abort(), error(self, f"Enregistrement impossible : {msg}")))
+        self.recorder.errorOccurred.connect(lambda _e, msg: (self._abort(), error(self, tr("Enregistrement impossible : {msg}", msg=msg))))
         self.recorder.recorderStateChanged.connect(
             lambda s: s == QMediaRecorder.RecorderState.StoppedState and self._done())
         self.recorder.record()
         self.meter.start(dev)
-        self.rec_btn.setText("⏹  Arrêter")
+        self.rec_btn.setText(tr("⏹  Arrêter"))
         self.pause_btn.setEnabled(True)
 
     def pause(self):
@@ -497,10 +496,10 @@ class DictaphonePage(QWidget):
             return
         if self.recorder.recorderState() == QMediaRecorder.RecorderState.PausedState:
             self.recorder.record()
-            self.pause_btn.setText("⏸  Pause")
+            self.pause_btn.setText(tr("⏸  Pause"))
         else:
             self.recorder.pause()
-            self.pause_btn.setText("⏵  Reprendre")
+            self.pause_btn.setText(tr("⏵  Reprendre"))
 
     def _abort(self):
         if self.recorder is not None and self.recorder.recorderState() != self.recorder.RecorderState.StoppedState:
@@ -514,9 +513,9 @@ class DictaphonePage(QWidget):
             obj.deleteLater()
         self.recorder = self.session = None
         self.meter.stop()
-        self.rec_btn.setText("⏺  Enregistrer")
+        self.rec_btn.setText(tr("⏺  Enregistrer"))
         self.pause_btn.setEnabled(False)
-        self.pause_btn.setText("⏸  Pause")
+        self.pause_btn.setText(tr("⏸  Pause"))
         self.clock.setText("00:00")
         self.refresh_list()
 
@@ -541,7 +540,7 @@ class DictaphonePage(QWidget):
         p = self._current()
         if not p:
             return
-        name, ok = QInputDialog.getText(self, "Renommer", "Nouveau nom :", text=p.stem)
+        name, ok = QInputDialog.getText(self, tr("Renommer"), tr("Nouveau nom :"), text=p.stem)
         if ok and name.strip() and name.strip() != p.stem:
             target = unique_path(p.with_name(safe_name(name.strip()) + p.suffix))
             self.player.stop()
@@ -552,13 +551,12 @@ class DictaphonePage(QWidget):
         p = self._current()
         if not p:
             return
-        if QMessageBox.question(self, self.tool.name, f"Mettre « {p.name} » à la corbeille ?") != \
+        if QMessageBox.question(self, self.tool.name, tr("Mettre « {name} » à la corbeille ?", name=p.name)) != \
                 QMessageBox.StandardButton.Yes:
             return
         self.player.stop()
         if not QFile.moveToTrash(str(p)):
-            error(self, f"Impossible de mettre « {p.name} » à la corbeille (pas de corbeille sur ce disque ?) : "
-                        "le fichier n'a pas été supprimé.")
+            error(self, tr("Impossible de mettre « {name} » à la corbeille (pas de corbeille sur ce disque ?) : le fichier n'a pas été supprimé.", name=p.name))
         self.refresh_list()
 
     def showEvent(self, e):
@@ -598,5 +596,5 @@ class Timelapse(BatchTool):
         # -an : pas de piste audio (les réglages audio de video_codec_args sont alors ignorés)
         run_ff(job, ["-i", path, "-an", "-vf", ",".join(vf), *video_codec_args("mp4", o["quality"]), dest], total / f)
         if total:
-            job.log(f"{path.name} : {total:.0f} s → {total / f:.1f} s")
+            job.log(tr("{name} : {total:.0f} s → {total2:.1f} s", name=path.name, total=total, total2=total / f))
         return dest

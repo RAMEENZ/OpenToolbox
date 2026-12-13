@@ -11,6 +11,7 @@ from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageOps
 from ...core import BatchTool, Opt, ToolError, out_path, safe_name, unique_path
 from .. import register
 from .essentiels import IMG_EXT, _font, flatten, open_image, save_image
+from ...i18n import language, tr
 
 CAT = "Images"
 LZ = Image.Resampling.LANCZOS
@@ -20,7 +21,7 @@ def color(value: str) -> tuple[int, int, int]:
     try:
         return ImageColor.getrgb(value)[:3]
     except ValueError:
-        raise ToolError(f"couleur invalide : {value}")
+        raise ToolError(tr("couleur invalide : {value}", value=value))
 
 
 def keeps_alpha(im: Image.Image) -> bool:
@@ -69,7 +70,7 @@ class AnimatedGif(BatchTool):
             pal[0].save(dest, **dict(kw, append_images=pal[1:]), optimize=True, disposal=2)
         else:
             frames[0].save(dest, **kw, quality=85)
-        job.log(f"{len(frames)} images, {size[0]}×{size[1]} px")
+        job.log(tr("{len_frames} images, {size}×{size2} px", len_frames=len(frames), size=size[0], size2=size[1]))
         return dest
 
 
@@ -91,7 +92,7 @@ class SplitImage(BatchTool):
         im = open_image(path)
         c, r = o["cols"], o["rows"]
         if c * r < 2:
-            raise ToolError("choisissez au moins 2 morceaux.")
+            raise ToolError(tr("choisissez au moins 2 morceaux."))
         if o["square"]:
             side = min(im.width // c, im.height // r)
             im = ImageOps.fit(im, (side * c, side * r), LZ)
@@ -105,7 +106,7 @@ class SplitImage(BatchTool):
                 k += 1
                 box = (round(x * tw), round(y * th), round((x + 1) * tw), round((y + 1) * th))
                 save_image(im.crop(box), folder / f"{k:02d}{ext}", 95, im)
-        job.log(f"{path.name} : {k} morceaux de {round(tw)}×{round(th)} px")
+        job.log(tr("{name} : {k} morceaux de {round_tw}×{round_th} px", name=path.name, k=k, round_tw=round(tw), round_th=round(th)))
         return folder
 
 
@@ -171,7 +172,7 @@ class Beautify(BatchTool):
             sh.paste(Image.new("RGBA", im.size, (0, 0, 0, 255)), (x, y + max(4, pad // 8)), alpha)
             canvas = Image.alpha_composite(canvas, sh.filter(ImageFilter.GaussianBlur(max(6, pad // 4))))
         canvas.alpha_composite(im, (x, y))
-        return save_image(canvas, out_path(out, path, ".png", " (embelli)"))
+        return save_image(canvas, out_path(out, path, ".png", tr(" (embelli)")))
 
 
 @register
@@ -194,7 +195,7 @@ class SvgToPng(BatchTool):
 
         r = QSvgRenderer(str(path))
         if not r.isValid():
-            raise ToolError("SVG illisible.")
+            raise ToolError(tr("SVG illisible."))
         vb = r.viewBoxF()
         if vb.width() <= 0 or vb.height() <= 0:
             s = r.defaultSize()
@@ -281,7 +282,7 @@ class Filters(BatchTool):
             res = ImageOps.colorize(ImageOps.grayscale(rgb), color(o["c1"]), color(o["c2"]))
             return Image.blend(rgb, res, max(0.2, a))
         else:
-            raise ToolError("filtre inconnu.")
+            raise ToolError(tr("filtre inconnu."))
         return Image.blend(rgb, res, a) if f not in ("vintage",) else res
 
     @staticmethod
@@ -347,7 +348,7 @@ class RemoveBackground(BatchTool):
             box = im.split()[-1].getbbox()
             if box:
                 im = im.crop(box)
-        return save_image(im, out_path(out, path, ".png", " (transparent)"))
+        return save_image(im, out_path(out, path, ".png", tr(" (transparent)")))
 
 
 @register
@@ -368,7 +369,7 @@ class Caption(BatchTool):
     ]
 
     def validate(self, o):
-        return None if (o["top"].strip() or o["bottom"].strip()) else "Saisissez un texte."
+        return None if (o["top"].strip() or o["bottom"].strip()) else tr("Saisissez un texte.")
 
     @staticmethod
     def wrap(draw, text, font, max_w):
@@ -415,7 +416,7 @@ class Caption(BatchTool):
                 for k, line in enumerate(lines):
                     d.text((W / 2, y0 + k * lh), line, font=font, fill=fill, anchor="ma", stroke_width=stroke,
                            stroke_fill=(0, 0, 0))
-        return save_image(res, out_path(out, path, tag=" (texte)"), 92, im)
+        return save_image(res, out_path(out, path, tag=tr(" (texte)")), 92, im)
 
 
 @register
@@ -434,11 +435,11 @@ class CompareImages(BatchTool):
 
     def process_all(self, job, paths, o, out):
         if len(paths) != 2:
-            raise ToolError("choisissez exactement deux images.")
+            raise ToolError(tr("choisissez exactement deux images."))
         a = flatten(open_image(paths[0])).convert("RGB")
         b = flatten(open_image(paths[1])).convert("RGB")
         if a.size != b.size:
-            job.log(f"Tailles différentes ({a.width}×{a.height} et {b.width}×{b.height}) : la 2e est redimensionnée.")
+            job.log(tr("Tailles différentes ({width}×{height} et {width2}×{height2}) : la 2e est redimensionnée.", width=a.width, height=a.height, width2=b.width, height2=b.height))
             b = b.resize(a.size, LZ)
         diff = ImageChops.difference(a, b).convert("L")
         mask = diff.point(lambda v: 255 if v > 24 else 0)
@@ -458,9 +459,9 @@ class CompareImages(BatchTool):
                 for k, im in enumerate((a, b, res)):
                     full.paste(im, (k * (a.width + gap), 0))
                 res = full
-        dest = unique_path(out / f"Différences - {safe_name(paths[0].stem)} vs {safe_name(paths[1].stem)}.png")
+        dest = unique_path(out / tr("Différences - {a} vs {b}.png", a=safe_name(paths[0].stem), b=safe_name(paths[1].stem)))
         res.save(dest)
-        job.log(f"{changed:.2f} % des pixels diffèrent" + (" — images identiques" if changed == 0 else ""))
+        job.log(tr("{changed:.2f} % des pixels diffèrent", changed=changed) + (tr(" — images identiques") if changed == 0 else ""))
         return dest
 
 
@@ -498,9 +499,9 @@ class AsciiArt(BatchTool):
                 hrow.append(f'<span style="color:#{r:02x}{g:02x}{b:02x}">{html.escape(ch)}</span>')
             lines.append("".join(row).rstrip())
             hlines.append("".join(hrow))
-        txt = out_path(out, path, ".txt", " (ascii)")
+        txt = out_path(out, path, ".txt", tr(" (ascii)"))
         txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        page = out_path(out, path, ".html", " (ascii)")
+        page = out_path(out, path, ".html", tr(" (ascii)"))
         page.write_text("<!DOCTYPE html><meta charset=utf-8><body style='background:#000;margin:1em'>"
                         "<pre style='font:10px/1 monospace;letter-spacing:1px'>" + "\n".join(hlines) + "</pre>",
                         encoding="utf-8")
@@ -524,12 +525,12 @@ class ImageToBase64(BatchTool):
     def process(self, job, path, o, out):
         data = path.read_bytes()
         if len(data) > 5_000_000:
-            job.log(f"⚠ {path.name} : image lourde, le texte fera {len(data) * 4 // 3 // 1_000_000} Mo.")
+            job.log(tr("⚠ {name} : image lourde, le texte fera {len_data} Mo.", name=path.name, len_data=len(data) * 4 // 3 // 1_000_000))
         b64 = base64.b64encode(data).decode()
         uri = f"data:image/{self.MIME.get(path.suffix[1:].lower(), 'png')};base64,{b64}"
         text = {"uri": uri, "raw": b64, "html": f'<img src="{uri}" alt="{html.escape(path.stem)}">',
                 "css": f"background-image: url('{uri}');"}[o["fmt"]]
-        dest = out_path(out, path, ".txt", " (base64)")
+        dest = out_path(out, path, ".txt", tr(" (base64)"))
         dest.write_text(text, encoding="utf-8")
         return dest
 
@@ -551,7 +552,7 @@ class WebGallery(BatchTool):
     ]
 
     def process_all(self, job, paths, o, out):
-        folder = unique_path(out / safe_name(o["title"] or "Galerie"))
+        folder = unique_path(out / safe_name(o["title"] or tr("Galerie")))
         (folder / "images").mkdir(parents=True)
         (folder / "miniatures").mkdir()
         items = []
@@ -574,7 +575,7 @@ class WebGallery(BatchTool):
         bg, fg = ("#111", "#eee") if o["dark"] else ("#fafafa", "#222")
         thumbs = "\n".join(f'<a href="images/{n}" data-i="{k}"><img loading="lazy" src="miniatures/{n}" alt="{t}" '
                            f'title="{t}"></a>' for k, (n, t) in enumerate(items))
-        page = f"""<!DOCTYPE html><html lang=fr><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+        page = f"""<!DOCTYPE html><html lang={language()}><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>{html.escape(o['title'])}</title><style>
 body{{margin:0;background:{bg};color:{fg};font:16px system-ui,sans-serif}}h1{{font-weight:600;margin:24px}}
 .g{{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;padding:0 24px 24px}}
@@ -592,5 +593,5 @@ onkeydown=e=>{{if(v.style.display!=='flex')return;if(e.key==='ArrowLeft')s(i-1);
 if(e.key==='Escape')v.style.display='none'}};</script></html>"""
         dest = folder / "index.html"
         dest.write_text(page, encoding="utf-8")
-        job.log(f"Galerie de {len(items)} photos : ouvrez index.html")
+        job.log(tr("Galerie de {len_items} photos : ouvrez index.html", len_items=len(items)))
         return dest

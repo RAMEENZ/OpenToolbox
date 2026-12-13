@@ -13,6 +13,7 @@ from fractions import Fraction
 from ...core import Opt, ToolError
 from .. import register
 from ..texte.essentiels import GeneratorTool, TransformTool
+from ...i18n import tr
 
 CAT = "Utilitaires"
 
@@ -153,6 +154,7 @@ def compute_income_tax(salary1: float, salary2: float, pensions: float, other: f
 @dated
 class IncomeTax(GeneratorTool):
     id = "income-tax"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Simulateur d'impôt sur le revenu"
     category = CAT
     description = (f"Estime l'impôt {IR['annee']} : quotient familial et son plafonnement, décote, taux marginal et "
@@ -230,6 +232,7 @@ def mileage_allowance(km: float, vehicle: str, power: str, electric: bool) -> tu
 @dated
 class MileageAllowance(GeneratorTool):
     id = "mileage"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Frais kilométriques (barème fiscal)"
     category = CAT
     description = ("Calcule les frais réels de trajet selon le barème kilométrique officiel (voiture, moto, "
@@ -284,6 +287,7 @@ class MileageAllowance(GeneratorTool):
 @register
 class PaidLeave(GeneratorTool):
     id = "paid-leave"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Congés payés : jours acquis et indemnité"
     category = CAT
     description = ("Jours de congés acquis (2,5 jours ouvrables par mois) et indemnité de congés : comparaison de "
@@ -330,6 +334,7 @@ class PaidLeave(GeneratorTool):
 @register
 class SeverancePay(GeneratorTool):
     id = "severance"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Indemnité de licenciement / rupture conventionnelle"
     category = CAT
     description = ("Indemnité légale minimale de licenciement ou de rupture conventionnelle : 1/4 de mois par année "
@@ -377,6 +382,7 @@ class SeverancePay(GeneratorTool):
 @dated
 class RentReview(GeneratorTool):
     id = "rent-review"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Révision de loyer (IRL)"
     category = CAT
     description = ("Calcule le loyer révisé selon l'indice de référence des loyers (IRL) publié chaque trimestre "

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from ...core import Tool, error, header, human_size, panel, reveal
 from .. import register
+from ...i18n import tr
 
 CAT = "Système"
 
@@ -48,14 +49,14 @@ class ProcessPage(QWidget):
         v = QVBoxLayout(w)
         row = QHBoxLayout()
         self.filter = QLineEdit()
-        self.filter.setPlaceholderText("Filtrer par nom…")
+        self.filter.setPlaceholderText(tr("Filtrer par nom…"))
         self.sort = QComboBox()
-        self.sort.addItem("Trier par processeur", "cpu")
-        self.sort.addItem("Trier par mémoire", "mem")
-        self.sort.addItem("Trier par nom", "name")
-        kill = QPushButton("Fermer le programme")
+        self.sort.addItem(tr("Trier par processeur"), "cpu")
+        self.sort.addItem(tr("Trier par mémoire"), "mem")
+        self.sort.addItem(tr("Trier par nom"), "name")
+        kill = QPushButton(tr("Fermer le programme"))
         kill.clicked.connect(lambda: self.kill(False))
-        force = QPushButton("Forcer l'arrêt")
+        force = QPushButton(tr("Forcer l'arrêt"))
         force.clicked.connect(lambda: self.kill(True))
         row.addWidget(self.filter, 1)
         row.addWidget(self.sort)
@@ -63,7 +64,7 @@ class ProcessPage(QWidget):
         row.addWidget(force)
         v.addLayout(row)
         self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Programme", "PID", "Processeur", "Mémoire", "Utilisateur"])
+        self.table.setHorizontalHeaderLabels([tr("Programme"), "PID", tr("Processeur"), tr("Mémoire"), tr("Utilisateur")])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -73,20 +74,20 @@ class ProcessPage(QWidget):
         self.summary = QLabel()
         self.summary.setObjectName("Muted")
         v.addWidget(self.summary)
-        tabs.addTab(w, "Processus")
+        tabs.addTab(w, tr("Processus"))
         w2 = QWidget()
         v2 = QVBoxLayout(w2)
         self.ports = QTableWidget(0, 4)
-        self.ports.setHorizontalHeaderLabels(["Port", "Adresse", "Programme", "PID"])
+        self.ports.setHorizontalHeaderLabels([tr("Port"), tr("Adresse"), tr("Programme"), "PID"])
         self.ports.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self.ports.verticalHeader().hide()
         self.ports.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        v2.addWidget(QLabel("Programmes en écoute sur un port réseau (serveurs, partages…) :"))
+        v2.addWidget(QLabel(tr("Programmes en écoute sur un port réseau (serveurs, partages…) :")))
         v2.addWidget(self.ports, 1)
-        refresh = QPushButton("Actualiser")
+        refresh = QPushButton(tr("Actualiser"))
         refresh.clicked.connect(self.load_ports)
         v2.addWidget(refresh, 0, Qt.AlignmentFlag.AlignLeft)
-        tabs.addTab(w2, "Ports ouverts")
+        tabs.addTab(w2, tr("Ports ouverts"))
         tabs.currentChanged.connect(lambda i: i == 1 and self.load_ports())
         self.procs: dict = {}
         self.timer = QTimer(self, interval=2000)
@@ -135,8 +136,7 @@ class ProcessPage(QWidget):
             if pid == sel:
                 self.table.selectRow(i)
         vm = psutil.virtual_memory()
-        self.summary.setText(f"{len(rows)} processus • processeur {psutil.cpu_percent():.0f} % • mémoire "
-                             f"{human_size(vm.used)} / {human_size(vm.total)} ({vm.percent:.0f} %)")
+        self.summary.setText(tr("{len_rows} processus • processeur {cpu_percent:.0f} % • mémoire {human_size_used} / {human_size_total} ({percent:.0f} %)", len_rows=len(rows), cpu_percent=psutil.cpu_percent(), human_size_used=human_size(vm.used), human_size_total=human_size(vm.total), percent=vm.percent))
 
     def selected_pid(self) -> int | None:
         r = self.table.currentRow()
@@ -154,20 +154,19 @@ class ProcessPage(QWidget):
         name = self.table.item(self.table.currentRow(), 0).text()
         proc = self.procs.get(pid)  # objet mémorisé : il connaît l'heure de création du processus
         if pid == os.getpid():
-            error(self, "C'est OpenToolbox lui-même : fermez-le normalement.")
+            error(self, tr("C'est OpenToolbox lui-même : fermez-le normalement."))
             return
-        if QMessageBox.question(self, "Fermer", f"{'Forcer l’arrêt de' if force else 'Fermer'} « {name} » (PID {pid}) ?\n"
-                                "Les données non enregistrées de ce programme seront perdues.") \
+        if QMessageBox.question(self, tr("Fermer"), tr("{v} « {name} » (PID {pid}) ?\nLes données non enregistrées de ce programme seront perdues.", v='Forcer l’arrêt de' if force else 'Fermer', name=name, pid=pid)) \
                 != QMessageBox.StandardButton.Yes:
             return
         try:
             # numéro de processus réutilisé pendant que la question était affichée : on ne tue pas un autre programme
             if proc is None or not proc.is_running():
-                error(self, f"« {name} » s'est déjà arrêté.")
+                error(self, tr("« {name} » s'est déjà arrêté.", name=name))
                 return
             proc.kill() if force else proc.terminate()
         except psutil.AccessDenied:
-            error(self, "Accès refusé : ce programme appartient à un autre utilisateur ou au système.")
+            error(self, tr("Accès refusé : ce programme appartient à un autre utilisateur ou au système."))
         except psutil.NoSuchProcess:
             pass
         QTimer.singleShot(500, self.refresh)
@@ -189,7 +188,7 @@ class ProcessPage(QWidget):
                     except (psutil.NoSuchProcess, psutil.AccessDenied):
                         pass
                 proto = "UDP" if c.type == 2 else "TCP"
-                rows.add((c.laddr.port, f"{c.laddr.ip} ({proto})", name if c.pid else "(autre utilisateur / système)",
+                rows.add((c.laddr.port, f"{c.laddr.ip} ({proto})", name if c.pid else tr("(autre utilisateur / système)"),
                           str(c.pid or "")))
         rows = sorted(rows)
         self.ports.setRowCount(len(rows))
@@ -256,27 +255,27 @@ class SpeakerPage(QWidget):
         lay.addWidget(header(tool))
         self.tmp = tempfile.TemporaryDirectory(prefix="otb-snd-")
         self.effect = QSoundEffect(self)
-        box, bl = panel("Stéréo")
+        box, bl = panel(tr("Stéréo"))
         row = QHBoxLayout()
-        for lab, side in (("◀  Gauche", "l"), ("Les deux", "b"), ("Droite  ▶", "r")):
+        for lab, side in ((tr("◀  Gauche"), "l"), (tr("Les deux"), "b"), (tr("Droite  ▶"), "r")):
             b = QPushButton(lab)
             b.setMinimumHeight(48)
             b.clicked.connect(lambda _=False, s=side: self.play_side(s))
             row.addWidget(b)
         bl.addLayout(row)
         lay.addWidget(box)
-        box2, bl2 = panel("Générateur")
+        box2, bl2 = panel(tr("Générateur"))
         row2 = QHBoxLayout()
         self.kind = QComboBox()
-        for v, lab in (("sine", "Sinusoïde"), ("square", "Carré"), ("sweep", "Balayage 20 Hz → 20 kHz"),
-                       ("noise", "Bruit blanc")):
+        for v, lab in (("sine", tr("Sinusoïde")), ("square", tr("Carré")), ("sweep", tr("Balayage 20 Hz → 20 kHz")),
+                       ("noise", tr("Bruit blanc"))):
             self.kind.addItem(lab, v)
         self.freq = QSlider(Qt.Orientation.Horizontal)
         self.freq.setRange(20, 20000)
         self.freq.setValue(440)
-        self.freq_lab = QLabel("440 Hz")
+        self.freq_lab = QLabel(tr("440 Hz"))
         self.freq.valueChanged.connect(lambda v: self.freq_lab.setText(f"{v} Hz"))
-        for lab, f in (("La 440", 440), ("100 Hz", 100), ("1 kHz", 1000), ("10 kHz", 10000), ("15 kHz", 15000)):
+        for lab, f in ((tr("La 440"), 440), (tr("100 Hz"), 100), (tr("1 kHz"), 1000), (tr("10 kHz"), 10000), (tr("15 kHz"), 15000)):
             b = QPushButton(lab)
             b.clicked.connect(lambda _=False, f=f: self.freq.setValue(f))
             row2.addWidget(b)
@@ -285,10 +284,10 @@ class SpeakerPage(QWidget):
         bl2.addWidget(self.freq_lab)
         bl2.addLayout(row2)
         row3 = QHBoxLayout()
-        play = QPushButton("▶ Jouer (3 s)")
+        play = QPushButton(tr("▶ Jouer (3 s)"))
         play.setProperty("primary", True)
         play.clicked.connect(self.play_gen)
-        stop = QPushButton("■ Arrêter")
+        stop = QPushButton(tr("■ Arrêter"))
         stop.clicked.connect(self.effect.stop)
         self.vol = QSlider(Qt.Orientation.Horizontal)
         self.vol.setRange(0, 100)
@@ -296,12 +295,12 @@ class SpeakerPage(QWidget):
         self.vol.valueChanged.connect(lambda v: self.effect.setVolume(v / 100))
         row3.addWidget(play)
         row3.addWidget(stop)
-        row3.addWidget(QLabel("Volume"))
+        row3.addWidget(QLabel(tr("Volume")))
         row3.addWidget(self.vol, 1)
         bl2.addLayout(row3)
         lay.addWidget(box2)
-        note = QLabel("⚠ Commencez avec un volume bas, surtout au casque. Les très hautes fréquences peuvent être inaudibles "
-                      "selon l'âge et le matériel.")
+        note = QLabel(tr("⚠ Commencez avec un volume bas, surtout au casque. Les très hautes fréquences peuvent être inaudibles "
+                      "selon l'âge et le matériel."))
         note.setWordWrap(True)
         note.setObjectName("Muted")
         lay.addWidget(note)
@@ -348,27 +347,27 @@ class MicPage(QWidget):
 
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Micro")
+        box, bl = panel(tr("Micro"))
         self.dev = QComboBox()
         for d in QMediaDevices.audioInputs():
             self.dev.addItem(d.description(), d)
         if not self.dev.count():
-            self.dev.addItem("Aucun micro détecté", None)
+            self.dev.addItem(tr("Aucun micro détecté"), None)
         bl.addWidget(self.dev)
         self.level = QProgressBar()
         self.level.setRange(0, 100)
         self.level.setTextVisible(False)
         self.level.setMinimumHeight(28)
         bl.addWidget(self.level)
-        self.peak = QLabel("Niveau : —")
+        self.peak = QLabel(tr("Niveau : —"))
         bl.addWidget(self.peak)
         row = QHBoxLayout()
-        self.listen = QPushButton("🎙 Écouter le niveau")
+        self.listen = QPushButton(tr("🎙 Écouter le niveau"))
         self.listen.setCheckable(True)
         self.listen.toggled.connect(self.toggle)
-        self.rec = QPushButton("⏺ S'enregistrer 5 s")
+        self.rec = QPushButton(tr("⏺ S'enregistrer 5 s"))
         self.rec.clicked.connect(self.record)
-        self.play = QPushButton("▶ Réécouter")
+        self.play = QPushButton(tr("▶ Réécouter"))
         self.play.setEnabled(False)
         self.play.clicked.connect(lambda: self.effect.play())
         for b in (self.listen, self.rec, self.play):
@@ -390,7 +389,7 @@ class MicPage(QWidget):
 
         d = self.dev.currentData()
         if d is None:
-            error(self, "Aucun micro n'est disponible.")
+            error(self, tr("Aucun micro n'est disponible."))
             self.listen.setChecked(False)
             return False
         fmt = QAudioFormat()
@@ -400,7 +399,7 @@ class MicPage(QWidget):
         self.source = QAudioSource(d, fmt, self)
         self.io = self.source.start()
         if self.io is None:
-            error(self, "Impossible d'ouvrir le micro (autorisation refusée ou micro occupé).")
+            error(self, tr("Impossible d'ouvrir le micro (autorisation refusée ou micro occupé)."))
             self.listen.setChecked(False)
             return False
         self.io.readyRead.connect(self.read)
@@ -415,7 +414,7 @@ class MicPage(QWidget):
         if self.recording_until:  # enregistrement interrompu (page quittée, micro changé) : bouton rétabli
             self.recording_until = 0.0
             self.rec.setEnabled(True)
-            self.rec.setText("⏺ S'enregistrer 5 s")
+            self.rec.setText(tr("⏺ S'enregistrer 5 s"))
 
     def toggle(self, on):
         if on:
@@ -434,12 +433,12 @@ class MicPage(QWidget):
         rms = math.sqrt(sum(s * s for s in samples) / max(n, 1))
         db = 20 * math.log10(max(rms, 1) / 32768)
         self.level.setValue(int(max(0, min(100, (db + 60) / 60 * 100))))
-        self.peak.setText(f"Niveau : {db:.0f} dBFS" + ("  — trop fort, ça sature !" if db > -3 else
-                                                       "  — très faible" if db < -50 else ""))
+        self.peak.setText(tr("Niveau : {db:.0f} dBFS", db=db) + (tr("  — trop fort, ça sature !") if db > -3 else
+                                                       tr("  — très faible") if db < -50 else ""))
         if self.recording_until:
             self.buf += data
             left = self.recording_until - time.monotonic()
-            self.rec.setText(f"⏺ Enregistrement… {max(0, left):.0f} s")
+            self.rec.setText(tr("⏺ Enregistrement… {max:.0f} s", max=max(0, left)))
             if left <= 0:
                 self.finish_record()
 
@@ -455,7 +454,7 @@ class MicPage(QWidget):
     def finish_record(self):
         self.recording_until = 0.0
         self.rec.setEnabled(True)
-        self.rec.setText("⏺ S'enregistrer 5 s")
+        self.rec.setText(tr("⏺ S'enregistrer 5 s"))
         p = Path(self.tmp.name) / f"rec{int(time.time())}.wav"
         with wave.open(str(p), "wb") as w:
             w.setnchannels(1)
@@ -497,11 +496,11 @@ class WebcamPage(QWidget):
         for d in QMediaDevices.videoInputs():
             self.dev.addItem(d.description(), d)
         if not self.dev.count():
-            self.dev.addItem("Aucune caméra détectée", None)
-        self.on = QPushButton("▶ Allumer la caméra")
+            self.dev.addItem(tr("Aucune caméra détectée"), None)
+        self.on = QPushButton(tr("▶ Allumer la caméra"))
         self.on.setCheckable(True)
         self.on.toggled.connect(self.toggle)
-        self.snap = QPushButton("📸 Prendre une photo")
+        self.snap = QPushButton(tr("📸 Prendre une photo"))
         self.snap.setEnabled(False)
         self.snap.clicked.connect(self.capture)
         row.addWidget(self.dev, 1)
@@ -511,7 +510,7 @@ class WebcamPage(QWidget):
         self.video = QVideoWidget()
         self.video.setMinimumHeight(360)
         lay.addWidget(self.video, 1)
-        self.status = QLabel("La caméra ne s'allume que lorsque vous cliquez sur le bouton.")
+        self.status = QLabel(tr("La caméra ne s'allume que lorsque vous cliquez sur le bouton."))
         self.status.setObjectName("Muted")
         lay.addWidget(self.status)
         self.camera = None
@@ -526,11 +525,11 @@ class WebcamPage(QWidget):
                 self.camera.stop()
             self.camera = None
             self.snap.setEnabled(False)
-            self.on.setText("▶ Allumer la caméra")
+            self.on.setText(tr("▶ Allumer la caméra"))
             return
         d = self.dev.currentData()
         if d is None:
-            error(self, "Aucune caméra n'est disponible.")
+            error(self, tr("Aucune caméra n'est disponible."))
             self.on.setChecked(False)
             return
         self.camera = QCamera(d)
@@ -539,14 +538,14 @@ class WebcamPage(QWidget):
         self.session.setVideoOutput(self.video)
         self.imgcap = QImageCapture()
         self.session.setImageCapture(self.imgcap)
-        self.imgcap.imageSaved.connect(lambda _id, path: (self.status.setText(f"Photo enregistrée : {path}"), reveal(Path(path))))
-        self.camera.errorOccurred.connect(lambda _e, msg: self.status.setText(f"Erreur caméra : {msg}"))
+        self.imgcap.imageSaved.connect(lambda _id, path: (self.status.setText(tr("Photo enregistrée : {path}", path=path)), reveal(Path(path))))
+        self.camera.errorOccurred.connect(lambda _e, msg: self.status.setText(tr("Erreur caméra : {msg}", msg=msg)))
         self.camera.start()
         fmt = self.camera.cameraFormat()
         res = fmt.resolution()
-        self.status.setText("Caméra active" + (f" — {res.width()}×{res.height()}" if res.width() > 0 else ""))
+        self.status.setText(tr("Caméra active") + (f" — {res.width()}×{res.height()}" if res.width() > 0 else ""))
         self.snap.setEnabled(True)
-        self.on.setText("■ Éteindre")
+        self.on.setText(tr("■ Éteindre"))
 
     def capture(self):
         from ...core import output_root
@@ -576,7 +575,7 @@ class KeyboardTest(Tool):
 
 class KeyCatcher(QLabel):
     def __init__(self, page):
-        super().__init__("Cliquez ici puis appuyez sur des touches")
+        super().__init__(tr("Cliquez ici puis appuyez sur des touches"))
         self.page = page
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -612,14 +611,14 @@ class KeyboardPage(QWidget):
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self.detail)
         self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Touche", "Texte", "Code Qt", "Code matériel"])
+        self.table.setHorizontalHeaderLabels([tr("Touche"), tr("Texte"), tr("Code Qt"), tr("Code matériel")])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().hide()
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         lay.addWidget(self.table, 1)
         row = QHBoxLayout()
-        self.count = QLabel("0 touche distincte testée")
-        clear = QPushButton("Effacer")
+        self.count = QLabel(tr("0 touche distincte testée"))
+        clear = QPushButton(tr("Effacer"))
         clear.clicked.connect(self.clear)
         row.addWidget(self.count, 1)
         row.addWidget(clear)
@@ -641,8 +640,7 @@ class KeyboardPage(QWidget):
         text = e.text().replace("\r", "↵").replace("\t", "⇥").replace(" ", "␣") if e.text().isprintable() or e.text() in "\r\t" else ""
         combo = "+".join(mods + [name]) if name not in mods else "+".join(mods)
         self.catch.setText(combo)
-        self.detail.setText(f"Texte produit : « {text} » • code Qt {e.key()} • code matériel {e.nativeScanCode()} • "
-                            f"code virtuel {e.nativeVirtualKey()}" + (" • répétition" if e.isAutoRepeat() else ""))
+        self.detail.setText(tr("Texte produit : « {text} » • code Qt {key} • code matériel {nativeScanCode} • code virtuel {nativeVirtualKey}", text=text, key=e.key(), nativeScanCode=e.nativeScanCode(), nativeVirtualKey=e.nativeVirtualKey()) + (tr(" • répétition") if e.isAutoRepeat() else ""))
         if e.isAutoRepeat():
             return
         self.table.insertRow(0)
@@ -651,12 +649,12 @@ class KeyboardPage(QWidget):
         if self.table.rowCount() > 200:
             self.table.removeRow(200)
         self.seen.add(e.nativeScanCode() or e.key())
-        self.count.setText(f"{len(self.seen)} touche(s) distincte(s) testée(s)")
+        self.count.setText(tr("{len_seen} touche(s) distincte(s) testée(s)", len_seen=len(self.seen)))
 
     def clear(self):
         self.table.setRowCount(0)
         self.seen.clear()
-        self.count.setText("0 touche distincte testée")
+        self.count.setText(tr("0 touche distincte testée"))
         self.catch.setFocus()
 
 

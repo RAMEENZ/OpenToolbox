@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from ...core import ToolError
+from ...i18n import tr
 
 NATIVE_PDF = (".docx", ".xlsx", ".xlsm", ".csv", ".txt", ".md", ".markdown", ".html", ".htm")
 PAGE_PX = 640  # largeur utile d'une page A4 (marges de 20 mm) en pixels CSS
@@ -120,7 +121,7 @@ def xlsx_html(path: Path) -> tuple[str, bool]:
     finally:
         wb.close()
     if not parts:
-        raise ToolError("classeur vide.")
+        raise ToolError(tr("classeur vide."))
     return "".join(parts), wide
 
 
@@ -139,7 +140,7 @@ def csv_rows(path: Path) -> list[list]:
     try:
         return [r for r in csv.reader(io.StringIO(text), dialect)]
     except csv.Error as e:
-        raise ToolError(f"CSV illisible ({path.name}) : {e}")
+        raise ToolError(tr("CSV illisible ({name}) : {e}", name=path.name, e=e))
 
 
 def native_pdf(job, path: Path, dest: Path) -> Path:
@@ -169,7 +170,7 @@ def native_pdf(job, path: Path, dest: Path) -> Path:
         elif ext == ".txt":
             body = f"<pre style='white-space:pre-wrap;font-family:sans-serif'>{html.escape(read_text_any(path)[0])}</pre>"
         else:
-            raise ToolError("format non pris en charge sans LibreOffice.")
+            raise ToolError(tr("format non pris en charge sans LibreOffice."))
         return html_to_pdf(_wrap(body, path.stem), dest, 20 if not landscape else 12, landscape, base, path.stem)
 
 
@@ -267,9 +268,8 @@ def pdf_to_docx(job, path: Path, dest: Path) -> Path:
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
     pdf.close()
     if not words:
-        job.log("⚠ aucun texte trouvé : PDF numérisé ? Passez-le d'abord dans « Rendre un PDF consultable (OCR) ».")
+        job.log(tr("⚠ aucun texte trouvé : PDF numérisé ? Passez-le d'abord dans « Rendre un PDF consultable (OCR) »."))
     if lost:
-        job.log(f"⚠ {path.name} : des images n'ont pas pu être reprises sur {lost} page(s) (format non pris en "
-                "charge).")
+        job.log(tr("⚠ {name} : des images n'ont pas pu être reprises sur {lost} page(s) (format non pris en charge).", name=path.name, lost=lost))
     doc.save(str(dest))
     return dest

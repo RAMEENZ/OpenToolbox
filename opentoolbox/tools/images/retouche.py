@@ -15,6 +15,7 @@ from ...core import BatchTool, Job, Opt, Tool, ToolError, error, make_output_dir
 from .. import register
 from .essentiels import open_image, save_image
 from .photos import _ImagePage, pil_to_qimage
+from ...i18n import tr
 
 CAT = "Images"
 PHOTO_EXT = ("jpg", "jpeg", "jfif", "png", "webp", "bmp", "tif", "tiff", "heic", "heif")
@@ -175,7 +176,7 @@ class AutoRetouch(BatchTool):
     ]
 
     def validate(self, o):
-        return None if o["redeye"] or o["horizon"] else "Cochez au moins une correction."
+        return None if o["redeye"] or o["horizon"] else tr("Cochez au moins une correction.")
 
     def process(self, job, path, o, out):
         im = open_image(path)
@@ -184,18 +185,18 @@ class AutoRetouch(BatchTool):
         if o["redeye"]:
             im, n = fix_red_eyes(im)
             if n:
-                notes.append(f"{n} paire(s) d'yeux rouges corrigée(s)")
+                notes.append(tr("{n} paire(s) d'yeux rouges corrigée(s)", n=n))
         job.fraction(0.5)
         if o["horizon"]:
             ang = tilt_angle(im, o["max"] + 1)
             if ang is not None and 0.3 <= abs(ang) <= o["max"]:
                 im = straighten_horizon(im, ang)
-                notes.append(f"redressée de {ang:+.1f}°")
+                notes.append(tr("redressée de {ang:+.1f}°", ang=ang))
         if not notes:
-            job.log(f"{path.name} : rien à corriger.")
+            job.log(tr("{name} : rien à corriger.", name=path.name))
             return None
         job.log(f"{path.name} : " + ", ".join(notes) + ".")
-        dest = out_path(out, path, tag=" (retouchée)")
+        dest = out_path(out, path, tag=tr(" (retouchée)"))
         return save_image(im, dest, quality=93, keep_meta_from=src)
 
 
@@ -216,7 +217,7 @@ def render_svg(path: Path, size: int) -> Image.Image:
 
     r = QSvgRenderer(str(path))
     if not r.isValid():
-        raise ToolError("SVG illisible.")
+        raise ToolError(tr("SVG illisible."))
     vb = r.viewBoxF()
     vw, vh = vb.width(), vb.height()
     if vw <= 0 or vh <= 0:  # ni viewBox ni largeur/hauteur exploitables
@@ -239,7 +240,7 @@ def _hex(c: str) -> tuple[int, int, int]:
 
     q = QC(c)
     if not q.isValid():
-        raise ToolError(f"couleur invalide : {c}")
+        raise ToolError(tr("couleur invalide : {c}", c=c))
     return q.red(), q.green(), q.blue()
 
 
@@ -272,7 +273,7 @@ class FaviconKit(BatchTool):
         svg = path.suffix.lower() == ".svg"
         src = render_svg(path, 1024) if svg else open_image(path)
         if min(src.size) < 192:
-            job.log(f"⚠ {path.name} : image petite ({src.width}×{src.height}) ; les grandes icônes seront floues.")
+            job.log(tr("⚠ {name} : image petite ({width}×{height}) ; les grandes icônes seront floues.", name=path.name, width=src.width, height=src.height))
         folder = unique_path(out / f"{path.stem} - favicon")
         folder.mkdir(parents=True)
         pad, bg = o["pad"] / 100, _hex(o["bg"])
@@ -300,10 +301,10 @@ class FaviconKit(BatchTool):
                  '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
                  '<link rel="manifest" href="/site.webmanifest">',
                  f'<meta name="theme-color" content="{o["theme"]}">']
-        (folder / "à coller dans head.html").write_text(
-            "<!-- Copiez ces fichiers à la racine du site, puis collez ces lignes dans <head> : -->\n"
+        (folder / tr("à coller dans head.html")).write_text(
+            tr("<!-- Copiez ces fichiers à la racine du site, puis collez ces lignes dans <head> : -->") + "\n"
             + "\n".join(head) + "\n", encoding="utf-8")
-        job.log(f"{path.name} : {len(list(folder.iterdir()))} fichiers dans « {folder.name} ».")
+        job.log(tr("{name} : {len} fichiers dans « {name2} ».", name=path.name, len=len(list(folder.iterdir())), name2=folder.name))
         return folder
 
 
@@ -372,8 +373,8 @@ class Colorize(BatchTool):
     def process(self, job, path, o, out):
         im = open_image(path)
         res = colorize(im, o["strength"] / 100)
-        job.log(f"{path.name} : colorisée.")
-        return save_image(res, out_path(out, path, "." + o["fmt"], " (colorisée)"), quality=93, keep_meta_from=im)
+        job.log(tr("{name} : colorisée.", name=path.name))
+        return save_image(res, out_path(out, path, "." + o["fmt"], tr(" (colorisée)")), quality=93, keep_meta_from=im)
 
 
 # --------------------------------------------------------------------------- gomme magique (IA)
@@ -499,8 +500,8 @@ class BrushCanvas(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.fillRect(self.rect(), self.palette().window())
         if not self.qimg:
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Ouvrez une photo, puis peignez sur l'objet ou la "
-                                                                   "personne à faire disparaître")
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, tr("Ouvrez une photo, puis peignez sur l'objet ou la "
+                                                                   "personne à faire disparaître"))
             return
         t = self.target()
         p.drawImage(t, self.qimg)
@@ -537,16 +538,16 @@ class EraserPage(_ImagePage):
         body = QHBoxLayout()
         self.canvas = BrushCanvas()
         body.addWidget(self.canvas, 3)
-        side, sl = panel("Pinceau")
+        side, sl = panel(tr("Pinceau"))
         side.setMaximumWidth(320)
         self.size = QSlider(Qt.Orientation.Horizontal)
         self.size.setRange(6, 120)
         self.size.setValue(30)
         self.size.valueChanged.connect(lambda v: setattr(self.canvas, "brush", v))
-        sl.addWidget(QLabel("Taille"))
+        sl.addWidget(QLabel(tr("Taille")))
         sl.addWidget(self.size)
-        tip = QLabel("Peignez largement sur ce qu'il faut effacer (ombre comprise), puis « Effacer ». Recommencez "
-                     "autant de fois que nécessaire.")
+        tip = QLabel(tr("Peignez largement sur ce qu'il faut effacer (ombre comprise), puis « Effacer ». Recommencez "
+                     "autant de fois que nécessaire."))
         tip.setWordWrap(True)
         tip.setObjectName("Muted")
         sl.addWidget(tip)
@@ -554,14 +555,14 @@ class EraserPage(_ImagePage):
         self.status.setWordWrap(True)
         sl.addWidget(self.status)
         sl.addStretch()
-        self.go = QPushButton("✨  Effacer")
+        self.go = QPushButton(tr("✨  Effacer"))
         self.go.setProperty("primary", True)
         self.go.clicked.connect(self.erase)
-        clear = QPushButton("Retirer le coup de pinceau")
+        clear = QPushButton(tr("Retirer le coup de pinceau"))
         clear.clicked.connect(self.canvas.clear_mask)
-        self.undo_btn = QPushButton("↶ Annuler le dernier effacement")
+        self.undo_btn = QPushButton(tr("↶ Annuler le dernier effacement"))
         self.undo_btn.clicked.connect(self.undo)
-        save = QPushButton("💾  Enregistrer l'image")
+        save = QPushButton(tr("💾  Enregistrer l'image"))
         save.clicked.connect(self.save)
         for b in (self.go, clear, self.undo_btn, save):
             sl.addWidget(b)
@@ -585,17 +586,16 @@ class EraserPage(_ImagePage):
         from ...ai_models import model
 
         if self.image is None:
-            error(self, "Ouvrez d'abord une photo.")
+            error(self, tr("Ouvrez d'abord une photo."))
             return
         if not self.canvas.has_mask():
-            error(self, "Peignez d'abord sur ce qu'il faut effacer.")
+            error(self, tr("Peignez d'abord sur ce qu'il faut effacer."))
             return
         if self.job and self.job.isRunning():
             return
         m = model("lama")
         if not m.installed() and QMessageBox.question(
-                self, self.tool.name, f"La gomme magique a besoin du modèle « {m.name} » ({m.size}), téléchargé une "
-                                      "seule fois puis utilisé hors ligne. Le télécharger maintenant ?") \
+                self, self.tool.name, tr("La gomme magique a besoin du modèle « {name} » ({size}), téléchargé une seule fois puis utilisé hors ligne. Le télécharger maintenant ?", name=m.name, size=m.size)) \
                 != QMessageBox.StandardButton.Yes:
             return
         mask = self.canvas.mask_pil(self.image.size)
@@ -607,7 +607,7 @@ class EraserPage(_ImagePage):
             return inpaint(src, mask)
 
         self.go.setEnabled(False)
-        self.status.setText("Effacement en cours…")
+        self.status.setText(tr("Effacement en cours…"))
         self.job = Job(work, self)
         self.job.logged.connect(self.status.setText)
         self.job.succeeded.connect(self._done)
@@ -618,7 +618,7 @@ class EraserPage(_ImagePage):
         self.history.append(self.image)
         self.image = res
         self.go.setEnabled(True)
-        self.status.setText("✔ Effacé. Repeignez pour retoucher encore.")
+        self.status.setText(tr("✔ Effacé. Repeignez pour retoucher encore."))
         self.show_current()
 
     def _failed(self, msg):
@@ -633,11 +633,11 @@ class EraserPage(_ImagePage):
 
     def save(self):
         if self.image is None or not self.history:
-            error(self, "Effacez d'abord quelque chose.")
+            error(self, tr("Effacez d'abord quelque chose."))
             return
         ext = self.path.suffix.lower() if self.path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") else ".png"
-        dest = out_path(make_output_dir(self.tool.name), self.path, ext, " (retouchée)")
+        dest = out_path(make_output_dir(self.tool.name), self.path, ext, tr(" (retouchée)"))
         save_image(self.image, dest, quality=93)
         reveal(dest)
-        self.status.setText(f"Enregistrée : {dest.name}")
+        self.status.setText(tr("Enregistrée : {name}", name=dest.name))
 

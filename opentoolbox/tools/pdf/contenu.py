@@ -21,6 +21,7 @@ from ...core import (
 )
 from .. import register
 from .essentiels import open_pdf, parse_ranges
+from ...i18n import N_, tr
 
 CAT = "PDF"
 
@@ -54,13 +55,13 @@ def luhn_ok(digits: str) -> bool:
 
 
 PRESETS = {
-    "emails": ("adresses e-mail", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), None),
-    "phones": ("téléphones", re.compile(r"(?<!\d)(?:\+33\s?\(?0?\)?\s?|0033\s?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"), None),
+    "emails": (N_("adresses e-mail"), re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), None),
+    "phones": (N_("téléphones"), re.compile(r"(?<!\d)(?:\+33\s?\(?0?\)?\s?|0033\s?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"), None),
     "iban": ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b"), None),
-    "nir": ("n° de sécurité sociale",
+    "nir": (N_("n° de sécurité sociale"),
             re.compile(r"\b[12][ ]?\d{2}[ ]?(?:0[1-9]|1[0-2]|[2-9]\d)[ ]?(?:\d{2}|2[AB])[ ]?\d{3}[ ]?\d{3}(?:[ ]?\d{2})?\b"),
             None),
-    "cards": ("cartes bancaires", re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)"), luhn_ok),
+    "cards": (N_("cartes bancaires"), re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)"), luhn_ok),
 }
 
 
@@ -86,12 +87,12 @@ def redaction_patterns(o: dict) -> list[tuple[str, re.Pattern, object]]:
         pats.append((f"« {t} »", re.compile(r"\s+".join(map(re.escape, t.split())), re.I), None))
     for key, (label, rx, check) in PRESETS.items():
         if o.get(key):
-            pats.append((label, rx, check))
+            pats.append((tr(label), rx, check))
     if o.get("regex"):
         try:
-            pats.append(("expression", re.compile(o["regex"]), None))
+            pats.append((tr("expression"), re.compile(o["regex"]), None))
         except re.error as e:
-            raise ToolError(f"expression régulière invalide : {e}")
+            raise ToolError(tr("expression régulière invalide : {e}", e=e))
     return pats
 
 
@@ -161,7 +162,7 @@ class PdfRedact(BatchTool):
 
     def validate(self, o):
         if not redaction_patterns(o):
-            return "Indiquez au moins un mot à masquer ou cochez un type de donnée."
+            return tr("Indiquez au moins un mot à masquer ou cochez un type de donnée.")
         return None
 
     def process(self, job, path, o, out):
@@ -209,11 +210,11 @@ class PdfRedact(BatchTool):
                 unread[i] = bad
         if not chars_total and not hits:
             doc.close()
-            raise ToolError("ce PDF ne contient pas de texte (document scanné ?) : passez-le d'abord dans "
-                            "« OCR d'un PDF », puis caviardez le résultat.")
+            raise ToolError(tr("ce PDF ne contient pas de texte (document scanné ?) : passez-le d'abord dans "
+                            "« OCR d'un PDF », puis caviardez le résultat."))
         if not hits and not unread:
             doc.close()
-            job.log(f"{path.name} : rien à masquer.")
+            job.log(tr("{name} : rien à masquer.", name=path.name))
             return None
         # pages concernées : rendues en image avec les caches (le texte d'origine disparaît vraiment)
         w = PdfWriter()
@@ -228,8 +229,7 @@ class PdfRedact(BatchTool):
                         pg[NameObject("/Annots")] = ArrayObject(keep)
                     elif "/Annots" in pg:
                         del pg[NameObject("/Annots")]
-                    job.log(f"⚠ {path.name} p. {i + 1} : {len(unread[i])} annotation(s) illisible(s) retirée(s) "
-                            "(leur contenu n'a pas pu être vérifié).")
+                    job.log(tr("⚠ {name} p. {i} : {len} annotation(s) illisible(s) retirée(s) (leur contenu n'a pas pu être vérifié).", name=path.name, i=i + 1, len=len(unread[i])))
                 continue
             im = doc[i].render(scale=o["dpi"] / 72, may_draw_forms=True).to_pil().convert("RGB")
             if masks.get(i):  # les champs de formulaire sont dessinés par-dessus le contenu : on les noircit sur l'image
@@ -250,9 +250,9 @@ class PdfRedact(BatchTool):
         for i, labels in sorted(hits.items()):
             counts = {lab: labels.count(lab) for lab in dict.fromkeys(labels)}
             job.log(f"{path.name} p. {i + 1} : " + ", ".join(f"{c} × {lab}" for lab, c in counts.items()))
-        dest = out_path(out, path, tag=" (caviardé)")
+        dest = out_path(out, path, tag=tr(" (caviardé)"))
         w.write(str(dest))
-        job.log(f"{path.name} : {sum(len(v) for v in hits.values())} élément(s) masqué(s) sur {len(hits)} page(s).")
+        job.log(tr("{name} : {sum} élément(s) masqué(s) sur {len_hits} page(s).", name=path.name, sum=sum(len(v) for v in hits.values()), len_hits=len(hits)))
         return dest
 
 
@@ -398,7 +398,7 @@ class PdfToExcel(BatchTool):
                 tables.append((i + 1, rows))
         doc.close()
         if not tables:
-            raise ToolError("aucun texte trouvé (PDF scanné ?) : faites d'abord « OCR d'un PDF ».")
+            raise ToolError(tr("aucun texte trouvé (PDF scanné ?) : faites d'abord « OCR d'un PDF »."))
         if o["fmt"] == "csv":
             dest = out_path(out, path, ".csv")
             with open(dest, "w", encoding="utf-8-sig", newline="") as f:
@@ -414,8 +414,8 @@ class PdfToExcel(BatchTool):
 
         wb = Workbook()
         wb.remove(wb.active)
-        groups = [(f"Page {pg}", rows) for pg, rows in tables] if o["layout"] == "sheets" else \
-            [("Tableau", [r for _, rows in tables for r in rows + [[]]])]
+        groups = [(tr("Page {pg}", pg=pg), rows) for pg, rows in tables] if o["layout"] == "sheets" else \
+            [(tr("Tableau"), [r for _, rows in tables for r in rows + [[]]])]
         for title, rows in groups:
             ws = wb.create_sheet(title[:31])
             widths: dict[int, int] = {}
@@ -437,7 +437,7 @@ class PdfToExcel(BatchTool):
             ws.freeze_panes = "A2"
         dest = out_path(out, path, ".xlsx")
         wb.save(dest)
-        job.log(f"{path.name} : {sum(len(r) for _, r in tables)} ligne(s) sur {len(tables)} page(s).")
+        job.log(tr("{name} : {sum} ligne(s) sur {len_tables} page(s).", name=path.name, sum=sum(len(r) for _, r in tables), len_tables=len(tables)))
         return dest
 
 
@@ -483,12 +483,12 @@ def parse_outline_text(text: str, n_pages: int) -> list[tuple[int, str, int]]:
         m = re.match(r"^(.*?)\s*[|=]\s*(\d+)\s*$", line) or re.match(r"^(.*?)\s*\.{2,}\s*(\d+)\s*$", line) or \
             re.match(r"^(.*\S)\s+(\d+)$", line)
         if not m:
-            raise ToolError(f"ligne {no} : indiquez le numéro de page après une barre, ex. « Introduction | 3 ».")
+            raise ToolError(tr("ligne {no} : indiquez le numéro de page après une barre, ex. « Introduction | 3 ».", no=no))
         title, pg = m.group(1).strip(), int(m.group(2))
         if not 1 <= pg <= n_pages:
-            raise ToolError(f"ligne {no} : la page {pg} n'existe pas (le document a {n_pages} pages).")
+            raise ToolError(tr("ligne {no} : la page {pg} n'existe pas (le document a {n_pages} pages).", no=no, pg=pg, n_pages=n_pages))
         level = min(level, prev + 1)  # pas de saut de deux niveaux
-        items.append((level, title or f"Page {pg}", pg))
+        items.append((level, title or tr("Page {pg}", pg=pg), pg))
         prev = level
     return items
 
@@ -519,9 +519,9 @@ def split_by_outline(job, path: Path, out: Path, level: int = 0) -> list[Path]:
         if not starts or starts[-1][0] != pg:
             starts.append((pg, title))
     if not starts:
-        raise ToolError("ce PDF n'a pas de signets (utilisez « Signets d'un PDF » pour en créer, ou « Découper un PDF »).")
+        raise ToolError(tr("ce PDF n'a pas de signets (utilisez « Signets d'un PDF » pour en créer, ou « Découper un PDF »)."))
     if starts[0][0] > 1:
-        starts.insert(0, (1, "Début"))
+        starts.insert(0, (1, tr("Début")))
     res = []
     for k, (pg, title) in enumerate(starts):
         job.check()
@@ -551,7 +551,7 @@ class PdfSplitBookmarks(BatchTool):
         sub = out / safe_name(path.stem)
         sub.mkdir(parents=True, exist_ok=True)
         res = split_by_outline(job, path, sub, o["level"])
-        job.log(f"{path.name} : {len(res)} fichier(s).")
+        job.log(tr("{name} : {len_res} fichier(s).", name=path.name, len_res=len(res)))
         return sub
 
 
@@ -566,16 +566,16 @@ class _PdfPage(QWidget):
         self.lay = QVBoxLayout(self)
         self.lay.addWidget(header(tool))
         row = QHBoxLayout()
-        b = QPushButton("📂  Ouvrir un PDF…")
+        b = QPushButton(tr("📂  Ouvrir un PDF…"))
         b.clicked.connect(self.pick)
-        self.file_label = QLabel("Aucun fichier : ouvrez un PDF ou déposez-le ici.")
+        self.file_label = QLabel(tr("Aucun fichier : ouvrez un PDF ou déposez-le ici."))
         self.file_label.setObjectName("Muted")
         row.addWidget(b)
         row.addWidget(self.file_label, 1)
         self.lay.addLayout(row)
 
     def pick(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Ouvrir un PDF", "", "PDF (*.pdf *.PDF)")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Ouvrir un PDF"), "", tr("PDF (*.pdf *.PDF)"))
         if p:
             self.open(Path(p))
 
@@ -610,7 +610,7 @@ class _PdfPage(QWidget):
     def save_target(self, tag: str) -> Path | None:
         assert self.path
         default = str(out_path(make_output_dir(self.tool.name), self.path, tag=tag))
-        p, _ = QFileDialog.getSaveFileName(self, "Enregistrer sous", default, "PDF (*.pdf)")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Enregistrer sous"), default, tr("PDF (*.pdf)"))
         return Path(p) if p else None
 
 
@@ -630,24 +630,24 @@ class BookmarksPage(_PdfPage):
     def __init__(self, tool):
         super().__init__(tool)
         self.n_pages = 0
-        box, bl = panel("Signets")
-        hint = QLabel("Une ligne par signet : <b>titre | page</b>. Indentez de 4 espaces (ou une tabulation) pour "
-                      "un sous-niveau.")
+        box, bl = panel(tr("Signets"))
+        hint = QLabel(tr("Une ligne par signet : <b>titre | page</b>. Indentez de 4 espaces (ou une tabulation) pour "
+                      "un sous-niveau."))
         hint.setWordWrap(True)
         bl.addWidget(hint)
         self.edit = QPlainTextEdit()
         self.edit.setFont(mono_font())
-        self.edit.setPlaceholderText("Introduction | 1\nChapitre 1 | 3\n    Partie A | 4\n    Partie B | 9\nAnnexes | 20")
+        self.edit.setPlaceholderText(tr("Introduction | 1\nChapitre 1 | 3\n    Partie A | 4\n    Partie B | 9\nAnnexes | 20"))
         bl.addWidget(self.edit, 1)
         self.lay.addWidget(box, 1)
         row = QHBoxLayout()
-        for label, fn in (("↺ Recharger depuis le PDF", self.reload), ("Une entrée par page", self.per_page),
-                          ("✂ Découper par chapitre", self.split)):
+        for label, fn in ((tr("↺ Recharger depuis le PDF"), self.reload), (tr("Une entrée par page"), self.per_page),
+                          (tr("✂ Découper par chapitre"), self.split)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             row.addWidget(b)
         row.addStretch()
-        save = QPushButton("💾  Enregistrer le PDF avec ces signets")
+        save = QPushButton(tr("💾  Enregistrer le PDF avec ces signets"))
         save.setProperty("primary", True)
         save.clicked.connect(self.save)
         row.addWidget(save)
@@ -659,8 +659,7 @@ class BookmarksPage(_PdfPage):
         items = read_outline(r)
         self.edit.setPlainText(outline_to_text(items))
         if not items:
-            self.edit.setPlaceholderText(f"Ce PDF ({self.n_pages} pages) n'a pas encore de signets. Exemple :\n\n"
-                                         "Introduction | 1\nChapitre 1 | 3\n    Partie A | 4")
+            self.edit.setPlaceholderText(tr("Ce PDF ({n_pages} pages) n'a pas encore de signets. Exemple :\n\nIntroduction | 1\nChapitre 1 | 3\n    Partie A | 4", n_pages=self.n_pages))
 
     def reload(self):
         if self.path:
@@ -672,7 +671,7 @@ class BookmarksPage(_PdfPage):
 
     def _need(self) -> bool:
         if not self.path:
-            error(self, "Ouvrez d'abord un PDF.")
+            error(self, tr("Ouvrez d'abord un PDF."))
             return False
         return True
 
@@ -688,7 +687,7 @@ class BookmarksPage(_PdfPage):
         if not dest:
             return
         write_outline(self.path, items, dest)
-        info(self, f"{len(items)} signet(s) enregistré(s) dans :\n{dest}")
+        info(self, tr("{len_items} signet(s) enregistré(s) dans :\n{dest}", len_items=len(items), dest=dest))
         reveal(dest)
 
     def split(self):
@@ -700,7 +699,7 @@ class BookmarksPage(_PdfPage):
             error(self, str(e))
             return
         if not items:
-            error(self, "Ajoutez au moins un signet.")
+            error(self, tr("Ajoutez au moins un signet."))
             return
         import tempfile
 
@@ -715,7 +714,7 @@ class BookmarksPage(_PdfPage):
                 def fraction(self, f): ...
 
             res = split_by_outline(_J(), tmp_pdf, out, 0)
-        info(self, f"{len(res)} fichier(s) créé(s) dans :\n{out}")
+        info(self, tr("{len_res} fichier(s) créé(s) dans :\n{out}", len_res=len(res), out=out))
         reveal(res[0])
 
 
@@ -797,9 +796,9 @@ class FormPage(_PdfPage):
         super().__init__(tool)
         self.fields: list[dict] = []
         self.editors: list = []
-        box, bl = panel("Champs")
+        box, bl = panel(tr("Champs"))
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Champ", "Valeur"])
+        self.table.setHorizontalHeaderLabels([tr("Champ"), tr("Valeur")])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setColumnWidth(0, 300)
@@ -807,15 +806,15 @@ class FormPage(_PdfPage):
         bl.addWidget(self.table, 1)
         self.lay.addWidget(box, 1)
         row = QHBoxLayout()
-        self.flatten = QCheckBox("Figer le formulaire (non modifiable)")
+        self.flatten = QCheckBox(tr("Figer le formulaire (non modifiable)"))
         row.addWidget(self.flatten)
         row.addStretch()
-        exp = QPushButton("Exporter les champs (CSV)…")
-        exp.setToolTip("Crée un modèle de tableur : une colonne par champ, à remplir pour le remplissage en série.")
+        exp = QPushButton(tr("Exporter les champs (CSV)…"))
+        exp.setToolTip(tr("Crée un modèle de tableur : une colonne par champ, à remplir pour le remplissage en série."))
         exp.clicked.connect(self.export_csv)
-        ser = QPushButton("Remplir en série depuis un CSV…")
+        ser = QPushButton(tr("Remplir en série depuis un CSV…"))
         ser.clicked.connect(self.fill_series)
-        save = QPushButton("💾  Enregistrer le PDF rempli")
+        save = QPushButton(tr("💾  Enregistrer le PDF rempli"))
         save.setProperty("primary", True)
         save.clicked.connect(self.save)
         for b in (exp, ser, save):
@@ -827,9 +826,9 @@ class FormPage(_PdfPage):
         fields = form_fields(r)
         if not fields:
             xfa = "/XFA" in (r.trailer["/Root"].get("/AcroForm") or {})
-            raise ToolError("ce PDF n'a pas de champs à remplir." + (
-                " Il utilise un formulaire XFA (Adobe LiveCycle), non pris en charge." if xfa else
-                " Pour écrire sur un PDF non interactif, utilisez « Signer un PDF » ou « Filigrane »."))
+            raise ToolError(tr("ce PDF n'a pas de champs à remplir.") + (
+                tr(" Il utilise un formulaire XFA (Adobe LiveCycle), non pris en charge.") if xfa else
+                tr(" Pour écrire sur un PDF non interactif, utilisez « Signer un PDF » ou « Filigrane ».")))
         self.fields = fields
         self.editors = []
         self.table.setRowCount(len(fields))
@@ -845,7 +844,7 @@ class FormPage(_PdfPage):
                 ed.setChecked(f["value"] not in ("", "/Off"))
             elif f["kind"] == "radio":
                 ed = QComboBox()
-                ed.addItem("(aucun)", "/Off")
+                ed.addItem(tr("(aucun)"), "/Off")
                 for s in f["states"]:
                     ed.addItem(s.lstrip("/"), s)
                 k = ed.findData(f["value"])
@@ -883,7 +882,7 @@ class FormPage(_PdfPage):
 
     def _need(self) -> bool:
         if not self.path or not self.fields:
-            error(self, "Ouvrez d'abord un formulaire PDF.")
+            error(self, tr("Ouvrez d'abord un formulaire PDF."))
             return False
         return True
 
@@ -894,14 +893,14 @@ class FormPage(_PdfPage):
         if not dest:
             return
         fill_pdf(self.path, self.values(), dest, self.flatten.isChecked())
-        info(self, f"Formulaire enregistré :\n{dest}")
+        info(self, tr("Formulaire enregistré :\n{dest}", dest=dest))
         reveal(dest)
 
     def export_csv(self):
         if not self._need():
             return
-        default = str(out_path(make_output_dir(self.tool.name), self.path, ".csv", " (champs)"))
-        p, _ = QFileDialog.getSaveFileName(self, "Modèle CSV", default, "CSV (*.csv)")
+        default = str(out_path(make_output_dir(self.tool.name), self.path, ".csv", tr(" (champs)")))
+        p, _ = QFileDialog.getSaveFileName(self, tr("Modèle CSV"), default, tr("CSV (*.csv)"))
         if not p:
             return
         vals = self.values()
@@ -911,13 +910,13 @@ class FormPage(_PdfPage):
             wr.writerow(csv_safe([("oui" if vals[x["name"]] not in ("/Off", "") else "non") if x["kind"] == "check"
                          else vals[x["name"]].lstrip("/") if x["kind"] == "radio" else vals[x["name"]]
                          for x in self.fields]))
-        info(self, "Modèle enregistré : une colonne par champ. Remplissez une ligne par document, puis utilisez "
-                   "« Remplir en série depuis un CSV ».\n\n" + p)
+        info(self, tr("Modèle enregistré : une colonne par champ. Remplissez une ligne par document, puis utilisez "
+                   "« Remplir en série depuis un CSV ».\n\n") + p)
 
     def fill_series(self):
         if not self._need():
             return
-        p, _ = QFileDialog.getOpenFileName(self, "Tableur CSV", "", "CSV (*.csv *.txt)")
+        p, _ = QFileDialog.getOpenFileName(self, tr("Tableur CSV"), "", tr("CSV (*.csv *.txt)"))
         if not p:
             return
         from ..documents.office_natif import csv_rows
@@ -925,10 +924,10 @@ class FormPage(_PdfPage):
         try:
             rows = csv_rows(Path(p))
         except Exception as e:  # noqa: BLE001
-            error(self, f"CSV illisible : {e}")
+            error(self, tr("CSV illisible : {e}", e=e))
             return
         if len(rows) < 2:
-            error(self, "Le CSV doit avoir une ligne d'en-têtes (noms des champs) et au moins une ligne de données.")
+            error(self, tr("Le CSV doit avoir une ligne d'en-têtes (noms des champs) et au moins une ligne de données."))
             return
         def unquote(c: str) -> str:  # apostrophe de protection ajoutée à l'export (csv_safe)
             c = c.strip()
@@ -940,12 +939,11 @@ class FormPage(_PdfPage):
         unknown = [h for h in head if h and h not in by_name]
         known = [h for h in head if h in by_name]
         if not known:
-            error(self, "Aucune colonne ne correspond aux champs du formulaire. Utilisez « Exporter les champs (CSV) » "
-                        "pour obtenir un modèle.")
+            error(self, tr("Aucune colonne ne correspond aux champs du formulaire. Utilisez « Exporter les champs (CSV) » "
+                        "pour obtenir un modèle."))
             return
         if unknown and QMessageBox.question(
-                self, self.tool.name, f"Colonnes ignorées (pas de champ de ce nom) : {', '.join(unknown[:8])}.\n"
-                "Continuer ?") != QMessageBox.StandardButton.Yes:
+                self, self.tool.name, tr("Colonnes ignorées (pas de champ de ce nom) : {join}.\nContinuer ?", join=', '.join(unknown[:8]))) != QMessageBox.StandardButton.Yes:
             return
         out = make_output_dir(self.tool.name)
         made = []
@@ -974,6 +972,6 @@ class FormPage(_PdfPage):
                 made.append(dest)
         finally:
             QApplication.restoreOverrideCursor()
-        info(self, f"{len(made)} PDF créé(s) dans :\n{out}")
+        info(self, tr("{len_made} PDF créé(s) dans :\n{out}", len_made=len(made), out=out))
         if made:
             reveal(made[0])

@@ -24,6 +24,7 @@ from ...core import (
     unique_path,
 )
 from .. import register
+from ...i18n import tr
 
 CAT = "Documents"
 
@@ -248,6 +249,7 @@ def make_facturx(d: dict, dest: Path, visual_pdf: Path | None = None) -> Path:
 @register
 class FacturX(Tool):
     id = "facturx"
+    french_only = True  # page en français : barèmes et documents propres à la France
     name = "Facture électronique Factur-X"
     category = CAT
     description = ("Crée une facture conforme à la facturation électronique (Factur-X, profil EN 16931) : PDF "
@@ -545,12 +547,15 @@ def compare_report(name_a: str, name_b: str, pa: list[str], pb: list[str]) -> tu
                               f"{html.escape(y)}</p>")
                 stats["added"] += 1
     ratio = round(sm.ratio() * 100)
-    head = (f"<h2>Comparaison de documents</h2><p><b>Avant</b> : {html.escape(name_a)}<br><b>Après</b> : "
-            f"{html.escape(name_b)}<br>Le {dt.datetime.now():%d/%m/%Y à %H:%M} · similarité {ratio} %</p>"
-            f"<p>{stats['changed']} paragraphe(s) modifié(s), {stats['added']} ajouté(s), {stats['removed']} "
-            f"supprimé(s).</p><p style='font-size:8pt'><span style='color:#b71c1c;text-decoration:line-through'>texte "
-            f"supprimé</span> · <span style='color:#1b5e20;text-decoration:underline'>texte ajouté</span></p><hr>")
-    body = "".join(blocks) if any(stats.values()) else "<p><b>Aucune différence de texte.</b></p>"
+    head = (f"<h2>{tr('Comparaison de documents')}</h2><p><b>{tr('Avant')}</b> : {html.escape(name_a)}<br>"
+            f"<b>{tr('Après')}</b> : {html.escape(name_b)}<br>"
+            + tr("Le {now:%d/%m/%Y à %H:%M} · similarité {ratio} %", now=dt.datetime.now(), ratio=ratio) + "</p><p>"
+            + tr("{changed} paragraphe(s) modifié(s), {added} ajouté(s), {removed} supprimé(s).",
+                 changed=stats["changed"], added=stats["added"], removed=stats["removed"])
+            + "</p><p style='font-size:8pt'><span style='color:#b71c1c;text-decoration:line-through'>"
+            + tr("texte supprimé") + "</span> · <span style='color:#1b5e20;text-decoration:underline'>"
+            + tr("texte ajouté") + "</span></p><hr>")
+    body = "".join(blocks) if any(stats.values()) else tr("<p><b>Aucune différence de texte.</b></p>")
     return (f"<html><body style=\"font-family:'Segoe UI','Noto Sans',sans-serif;font-size:10pt\">{head}{body}"
             "</body></html>"), stats
 
@@ -574,22 +579,22 @@ class CompareDocuments(BatchTool):
 
     def process_all(self, job, paths, o, out):
         if len(paths) != 2:
-            raise ToolError("comparez exactement deux fichiers : l'ancienne version, puis la nouvelle.")
+            raise ToolError(tr("comparez exactement deux fichiers : l'ancienne version, puis la nouvelle."))
         a, b = paths
         job.fraction(0.1)
         ta, tb = document_text(job, a), document_text(job, b)
         if not ta.strip() and not tb.strip():
-            raise ToolError("aucun texte trouvé (documents scannés ? passez-les d'abord à l'OCR).")
+            raise ToolError(tr("aucun texte trouvé (documents scannés ? passez-les d'abord à l'OCR)."))
         job.fraction(0.5)
         report, st = compare_report(a.name, b.name, _paragraphs(ta), _paragraphs(tb))
-        dest = unique_path(out / f"Comparaison - {safe_name(a.stem)[:60]}.{o['fmt']}")
+        dest = unique_path(out / tr("Comparaison - {stem}.{ext}", stem=safe_name(a.stem)[:60], ext=o["fmt"]))
         if o["fmt"] == "html":
             dest.write_text(report, encoding="utf-8")
         else:
             from .creation import html_to_pdf
 
-            html_to_pdf(report, dest, 15, title="Comparaison de documents")
-        job.log(f"{st['changed']} modifié(s), {st['added']} ajouté(s), {st['removed']} supprimé(s).")
+            html_to_pdf(report, dest, 15, title=tr("Comparaison de documents"))
+        job.log(tr("{changed} modifié(s), {added} ajouté(s), {removed} supprimé(s).", changed=st['changed'], added=st['added'], removed=st['removed']))
         return dest
 
 
@@ -716,13 +721,13 @@ class SheetToPdf(BatchTool):
                 src = soffice_convert(job, path, "xlsx", Path(tmp))
             tables = sheet_tables(src, o["sheets"])
             if not tables:
-                raise ToolError("aucune feuille non vide" + (" portant ces noms." if o["sheets"].strip() else "."))
+                raise ToolError(tr("aucune feuille non vide") + (tr(" portant ces noms.") if o["sheets"].strip() else "."))
             dest = out_path(out, path, ".pdf")
             info = render_tables_pdf(job, tables, dest, o["orient"], o["grid"], o["title"], o["size"])
-        note = f", texte réduit à {info['min_scale'] * 100:.0f} %" if info["min_scale"] < 0.999 else ""
-        job.log(f"{path.name} : {len(tables)} feuille(s), {info['pages']} page(s){note}.")
+        note = tr(", texte réduit à {min_scale:.0f} %", min_scale=info['min_scale'] * 100) if info["min_scale"] < 0.999 else ""
+        job.log(tr("{name} : {len_tables} feuille(s), {pages} page(s){note}.", name=path.name, len_tables=len(tables), pages=info['pages'], note=note))
         if info["min_scale"] < 0.5:
-            job.log("⚠ tableau très large : le texte est petit. Essayez l'orientation paysage ou moins de colonnes.")
+            job.log(tr("⚠ tableau très large : le texte est petit. Essayez l'orientation paysage ou moins de colonnes."))
         return dest
 
 
@@ -734,10 +739,10 @@ def mhtml_to_folder(path: Path, folder: Path) -> Path:
     msg = email.message_from_bytes(path.read_bytes(), policy=email.policy.default)
     parts = [p for p in msg.walk() if not p.is_multipart()]
     if not parts:
-        raise ToolError("fichier MHTML vide ou illisible.")
+        raise ToolError(tr("fichier MHTML vide ou illisible."))
     main = next((p for p in parts if p.get_content_type() == "text/html"), None)
     if main is None:
-        raise ToolError("aucune page HTML dans ce fichier MHTML.")
+        raise ToolError(tr("aucune page HTML dans ce fichier MHTML."))
     mapping: dict[str, str] = {}
     for i, p in enumerate(parts):
         if p is main:
@@ -773,7 +778,7 @@ def main_content(text: str, keep_all: bool) -> tuple[str, str]:
     try:
         tree = lh.fromstring(text)
     except Exception:  # noqa: BLE001
-        raise ToolError("page HTML illisible.")
+        raise ToolError(tr("page HTML illisible."))
     title = (tree.findtext(".//title") or "").strip()
     for bad in tree.xpath("//script|//style|//noscript|//iframe|//form|//button|//svg|//link|//meta|//input"):
         bad.drop_tree()
@@ -934,29 +939,27 @@ class Summarize(BatchTool):
                              if ln.strip() and "-->" not in ln and not ln.strip().isdecimal() and ln.strip() != "WEBVTT")
         text = re.sub(r"[ \t]+", " ", text).strip()
         if len(text.split()) < 40:
-            raise ToolError("texte trop court pour être résumé (document scanné ? passez-le d'abord à l'OCR).")
+            raise ToolError(tr("texte trop court pour être résumé (document scanné ? passez-le d'abord à l'OCR)."))
         _, tok = _llm(o["model"])
         chunks = text_chunks(text, tok)
         how, max_new = LENGTHS[o["length"]]
+        # consignes du modèle : en français, langue de sortie choisie par l'option « lang »  (i18n: source)
         form = ("sous forme de points clés (une ligne par point, commençant par « - »)" if o["style"] == "bullets"
                 else "en paragraphes rédigés, sans titres, sans listes ni puces")
-        system = (f"Tu résumes fidèlement des documents en {o['lang']}. Tu n'inventes rien, tu gardes les chiffres, "
-                  "dates, noms et décisions importants.")
-        job.log(f"{path.name} : {len(text.split())} mots, {len(chunks)} partie(s) à lire…")
+        system = (f"Tu résumes fidèlement des documents en {o['lang']}. Tu n'inventes rien, tu gardes les chiffres, dates, noms et décisions importants.")
+        job.log(tr("{name} : {len} mots, {len_chunks} partie(s) à lire…", name=path.name, len=len(text.split()), len_chunks=len(chunks)))
         if len(chunks) == 1:
             summary = chat(job, o["model"], system, f"Résume ce texte {how}, {form} :\n\n{chunks[0]}", max_new)
         else:
             notes = []
             for i, c in enumerate(chunks):
                 job.fraction(i / (len(chunks) + 1))
-                notes.append(chat(job, o["model"], system, "Note les informations essentielles de cet extrait, en "
-                                                           f"points courts :\n\n{c}", 350))
-                job.log(f"  partie {i + 1}/{len(chunks)} lue")
+                notes.append(chat(job, o["model"], system, f"Note les informations essentielles de cet extrait, en points courts :\n\n{c}", 350))
+                job.log(tr("  partie {i}/{len_chunks} lue", i=i + 1, len_chunks=len(chunks)))
             joined = "\n".join(notes)
-            summary = chat(job, o["model"], system, f"Voici des notes prises sur les parties successives d'un "
-                                                    f"document. Rédige le résumé de l'ensemble {how}, {form} :\n\n"
-                                                    f"{joined}", max_new)
-        dest = out_path(out, path, ".md", " (résumé)")
-        dest.write_text(f"# Résumé — {path.stem}\n\n{summary}\n\n---\n*Résumé automatique (IA hors ligne, "
-                        f"{o['model']}) : à vérifier sur le document d'origine.*\n", encoding="utf-8")
+            summary = chat(job, o["model"], system, f"Voici des notes prises sur les parties successives d'un document. Rédige le résumé de l'ensemble {how}, {form} :\n\n{joined}", max_new)
+        dest = out_path(out, path, ".md", tr(" (résumé)"))
+        dest.write_text(tr("# Résumé — {stem}", stem=path.stem) + f"\n\n{summary}\n\n---\n*"
+                        + tr("Résumé automatique (IA hors ligne, {model}) : à vérifier sur le document d'origine.",
+                             model=o["model"]) + "*\n", encoding="utf-8")
         return dest

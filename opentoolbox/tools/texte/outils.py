@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QLine
 from ...core import Opt, Tool, ToolError, error, header, panel
 from .. import register
 from .essentiels import GeneratorTool, TransformTool
+from ...i18n import N_, tr
 
 CAT = "Texte et développement"
 
@@ -65,7 +66,7 @@ class EscapeString(TransformTool):
             try:
                 return json.loads(t if t.startswith('"') else f'"{t}"')
             except json.JSONDecodeError as e:
-                raise ToolError(f"chaîne JSON invalide : {e.msg}")
+                raise ToolError(tr("chaîne JSON invalide : {msg}", msg=e.msg))
         if lang == "py":
             if esc:
                 return repr(text)
@@ -74,9 +75,9 @@ class EscapeString(TransformTool):
             try:
                 v = ast.literal_eval(text.strip())
             except (ValueError, SyntaxError) as e:
-                raise ToolError(f"chaîne Python invalide : {e}")
+                raise ToolError(tr("chaîne Python invalide : {e}", e=e))
             if not isinstance(v, (str, bytes)):
-                raise ToolError("ce n'est pas une chaîne Python.")
+                raise ToolError(tr("ce n'est pas une chaîne Python."))
             return v if isinstance(v, str) else v.decode("utf-8", "replace")
         if lang == "regex":
             return re.escape(text) if esc else re.sub(r"\\(.)", r"\1", text)
@@ -209,7 +210,7 @@ class Ciphers(TransformTool):
                            for c in text)
         key = [ord(c) - 65 for c in o["key"].upper() if "A" <= c <= "Z"]
         if not key:
-            raise ToolError("la clé doit contenir des lettres.")
+            raise ToolError(tr("la clé doit contenir des lettres."))
         res, i = [], 0
         for c in text:
             if c.isalpha():
@@ -229,7 +230,7 @@ ROMAN = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC
 
 def to_roman(n: int) -> str:
     if not 0 < n < 4000:
-        raise ToolError("les chiffres romains vont de 1 à 3999.")
+        raise ToolError(tr("les chiffres romains vont de 1 à 3999."))
     out = []
     for v, s in ROMAN:
         while n >= v:
@@ -241,7 +242,7 @@ def to_roman(n: int) -> str:
 def from_roman(s: str) -> int:
     s = s.upper().strip()
     if not re.fullmatch(r"M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})", s) or not s:
-        raise ToolError(f"chiffre romain invalide : {s}")
+        raise ToolError(tr("chiffre romain invalide : {s}", s=s))
     vals = {"M": 1000, "D": 500, "C": 100, "L": 50, "X": 10, "V": 5, "I": 1}
     total = 0
     for i, c in enumerate(s):
@@ -293,8 +294,8 @@ class NumberBases(TransformTool):
         m = o["mode"]
         if m == "text":
             b = t.encode("utf-8")
-            return ("Binaire :\n" + " ".join(f"{x:08b}" for x in b) + "\n\nHexadécimal :\n" + " ".join(f"{x:02x}" for x in b)
-                    + "\n\nDécimal :\n" + " ".join(str(x) for x in b))
+            return (tr("Binaire :\n") + " ".join(f"{x:08b}" for x in b) + tr("\n\nHexadécimal :\n") + " ".join(f"{x:02x}" for x in b)
+                    + tr("\n\nDécimal :\n") + " ".join(str(x) for x in b))
         if m == "frombin":
             clean = t.replace("0x", "").replace(",", " ")
             parts = clean.split()
@@ -305,7 +306,7 @@ class NumberBases(TransformTool):
                 else:
                     data = bytes.fromhex("".join(parts))
             except ValueError:
-                raise ToolError("saisissez des octets en binaire (01000001) ou en hexadécimal (41 42).")
+                raise ToolError(tr("saisissez des octets en binaire (01000001) ou en hexadécimal (41 42)."))
             return data.decode("utf-8", "replace")
         out = []
         for line in t.splitlines():
@@ -318,7 +319,7 @@ class NumberBases(TransformTool):
             try:
                 n = int(s, base) if base else int(s, 0) if not s.isdecimal() or len(s) == 1 else int(s)
             except ValueError:
-                raise ToolError(f"nombre invalide : {line.strip()}")
+                raise ToolError(tr("nombre invalide : {strip}", strip=line.strip()))
             n = -n if neg else n
             a = abs(n)
             sign = "-" if n < 0 else ""
@@ -332,8 +333,7 @@ class NumberBases(TransformTool):
                     break
             binary = f"{a:b}"
             grouped = " ".join(reversed([binary[max(0, i - 4):i] for i in range(len(binary), 0, -4)]))
-            out.append(f"Décimal       {n:,}".replace(",", " ") + f"\nHexadécimal   {sign}0x{a:X}\nBinaire       {sign}{grouped}"
-                       f"\nOctal         {sign}0o{a:o}\nBase 36       {sign}{b36}\nBits          {a.bit_length()}")
+            out.append(f"Décimal       {n:,}".replace(",", " ") + tr("\nHexadécimal   {sign}0x{a:X}\nBinaire       {sign}{grouped}\nOctal         {sign}0o{a:o}\nBase 36       {sign}{b36}\nBits          {bit_length}", sign=sign, a=a, grouped=grouped, b36=b36, bit_length=a.bit_length()))
         return "\n\n".join(out)
 
 
@@ -357,7 +357,7 @@ def _below_100(n: int) -> str:
         return "quatre-vingts" if u == 0 else "quatre-vingt-" + UNITS_FR[u]
     if u == 0:
         return TENS_FR[t]
-    return TENS_FR[t] + (" et un" if u == 1 else "-" + UNITS_FR[u])
+    return TENS_FR[t] + (tr(" et un") if u == 1 else "-" + UNITS_FR[u])
 
 
 def _below_1000(n: int) -> str:
@@ -370,7 +370,7 @@ def _below_1000(n: int) -> str:
 
 def number_to_words(n: int) -> str:
     if n == 0:
-        return "zéro"
+        return tr("zéro")
     if n < 0:
         return "moins " + number_to_words(-n)
     parts = []
@@ -409,7 +409,7 @@ class NumberToWords(TransformTool):
                 out.append("")
                 continue
             if not re.fullmatch(r"-?\d+(\.\d+)?", t):
-                raise ToolError(f"nombre invalide : {line.strip()}")
+                raise ToolError(tr("nombre invalide : {strip}", strip=line.strip()))
             neg = t.startswith("-")
             ent, _, dec = t.lstrip("-").partition(".")
             n = int(ent)
@@ -423,7 +423,7 @@ class NumberToWords(TransformTool):
                 else:
                     s = f"{w} {euro}"
                 if cents:
-                    s += f" et {number_to_words(cents)} centime{'s' if cents > 1 else ''}"
+                    s += tr(" et {number_to_words_cents} centime{v}", number_to_words_cents=number_to_words(cents), v='s' if cents > 1 else '')
             else:
                 s = number_to_words(n)
                 if dec:
@@ -467,11 +467,11 @@ class YamlJson(TransformTool):
                 return json.dumps(tomllib.loads(text), indent=2, ensure_ascii=False, default=str)
             return yaml.safe_dump(json.loads(text), allow_unicode=True, sort_keys=False, default_flow_style=False)
         except yaml.YAMLError as e:
-            raise ToolError(f"YAML invalide : {e}")
+            raise ToolError(tr("YAML invalide : {e}", e=e))
         except json.JSONDecodeError as e:
-            raise ToolError(f"JSON invalide ligne {e.lineno}, colonne {e.colno} : {e.msg}")
+            raise ToolError(tr("JSON invalide ligne {lineno}, colonne {colno} : {msg}", lineno=e.lineno, colno=e.colno, msg=e.msg))
         except ValueError as e:
-            raise ToolError(f"TOML invalide : {e}")
+            raise ToolError(tr("TOML invalide : {e}", e=e))
 
 
 SQL_KW = ["SELECT", "FROM", "WHERE", "AND", "OR", "GROUP BY", "ORDER BY", "HAVING", "LIMIT", "OFFSET", "INSERT INTO",
@@ -596,12 +596,12 @@ class FindReplace(TransformTool):
         try:
             rx = re.compile(pat, 0 if o["case"] else re.I)
         except re.error as e:
-            raise ToolError(f"expression invalide : {e}")
+            raise ToolError(tr("expression invalide : {e}", e=e))
         repl = o["repl"].replace("\\n", "\n").replace("\\t", "\t")
         try:
             res, n = rx.subn(repl if o["regex"] else repl.replace("\\", "\\\\"), text)
         except (re.error, IndexError) as e:
-            raise ToolError(f"remplacement invalide : {e}")
+            raise ToolError(tr("remplacement invalide : {e}", e=e))
         return res
 
 
@@ -737,7 +737,7 @@ class ChmodCalc(TransformTool):
         else:
             s = t[-9:] if len(t) >= 9 else ""
             if not re.fullmatch(r"[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]", s):
-                raise ToolError("saisissez 3-4 chiffres octaux (755) ou 9 caractères rwx (rwxr-xr-x).")
+                raise ToolError(tr("saisissez 3-4 chiffres octaux (755) ou 9 caractères rwx (rwxr-xr-x)."))
             v = 0
             for i, c in enumerate(s):
                 if c not in "-ST":
@@ -750,16 +750,16 @@ class ChmodCalc(TransformTool):
             if special & (4 >> k):
                 x = ("s" if k < 2 else "t") if bits & 1 else ("S" if k < 2 else "T")
             sym += ("r" if bits & 4 else "-") + ("w" if bits & 2 else "-") + x
-        who = ["Propriétaire", "Groupe", "Autres"]
-        lines = [f"Octal       {special or ''}{v:03o}", f"Symbolique  {sym}", f"Commande    chmod {special or ''}{v:03o} fichier", ""]
+        who = [tr("Propriétaire"), tr("Groupe"), tr("Autres")]
+        lines = [f"Octal       {special or ''}{v:03o}", tr("Symbolique  {sym}", sym=sym), tr("Commande    chmod {v}{v2:03o} fichier", v=special or '', v2=v), ""]
         for k in range(3):
             bits = (v >> (6 - 3 * k)) & 7
-            rights = [n for b, n in ((4, "lire"), (2, "écrire"), (1, "exécuter / ouvrir le dossier")) if bits & b]
-            lines.append(f"{who[k]:<13}{', '.join(rights) or 'aucun droit'}")
-        for b, n in ((4, "setuid : s'exécute avec les droits du propriétaire"), (2, "setgid : droits du groupe"),
-                     (1, "sticky bit : seul le propriétaire peut supprimer ses fichiers")):
+            rights = [n for b, n in ((4, tr("lire")), (2, tr("écrire")), (1, tr("exécuter / ouvrir le dossier"))) if bits & b]
+            lines.append(f"{who[k]:<13}{', '.join(rights) or tr('aucun droit')}")
+        for b, n in ((4, tr("setuid : s'exécute avec les droits du propriétaire")), (2, tr("setgid : droits du groupe")),
+                     (1, tr("sticky bit : seul le propriétaire peut supprimer ses fichiers"))):
             if special & b:
-                lines.append(f"Spécial      {n}")
+                lines.append(tr("Spécial      {n}", n=n))
         return "\n".join(lines)
 
 
@@ -787,39 +787,39 @@ class SubnetCalc(TransformTool):
             except ValueError as e:
                 raise ToolError(f"{t} : {e}")
             net = iface.network
-            lines = [f"Adresse          {iface.ip}", f"Réseau           {net.with_prefixlen}"]
+            lines = [tr("Adresse          {ip}", ip=iface.ip), tr("Réseau           {with_prefixlen}", with_prefixlen=net.with_prefixlen)]
             if net.version == 4:
                 hosts = net.num_addresses - 2 if net.prefixlen < 31 else net.num_addresses
                 first = net.network_address + (1 if net.prefixlen < 31 else 0)
                 last = net.broadcast_address - (1 if net.prefixlen < 31 else 0)
-                lines += [f"Masque           {net.netmask}", f"Masque inverse   {net.hostmask}",
-                          f"Broadcast        {net.broadcast_address}", f"Première adresse {first}",
-                          f"Dernière adresse {last}", f"Hôtes utilisables {hosts:,}".replace(",", " ")]
+                lines += [tr("Masque           {netmask}", netmask=net.netmask), tr("Masque inverse   {hostmask}", hostmask=net.hostmask),
+                          f"Broadcast        {net.broadcast_address}", tr("Première adresse {first}", first=first),
+                          tr("Dernière adresse {last}", last=last), tr("Hôtes utilisables {hosts}", hosts=f"{hosts:,}".replace(",", " "))]
                 b = ".".join(f"{int(x):08b}" for x in str(net.netmask).split("."))
-                lines.append(f"Masque binaire   {b}")
+                lines.append(tr("Masque binaire   {b}", b=b))
             else:
-                lines += [f"Première adresse {net.network_address}", f"Dernière adresse {net[-1]}",
-                          f"Adresses         {net.num_addresses:,}".replace(",", " ")]
-            kind = ("privée" if iface.ip.is_private else "publique") + (" (loopback)" if iface.ip.is_loopback else "") + \
-                   (" (lien local)" if iface.ip.is_link_local else "") + (" (multicast)" if iface.ip.is_multicast else "")
-            lines.append(f"Type             adresse {kind}")
+                lines += [tr("Première adresse {network_address}", network_address=net.network_address), tr("Dernière adresse {net}", net=net[-1]),
+                          tr("Adresses         {n}", n=f"{net.num_addresses:,}".replace(",", " "))]
+            kind = (tr("privée") if iface.ip.is_private else tr("publique")) + (" (loopback)" if iface.ip.is_loopback else "") + \
+                   (tr(" (lien local)") if iface.ip.is_link_local else "") + (" (multicast)" if iface.ip.is_multicast else "")
+            lines.append(tr("Type             adresse {kind}", kind=kind))
             out.append("\n".join(lines))
         return "\n\n".join(out)
 
 
 HTTP_CODES = {
-    100: "Continue", 101: "Changement de protocole", 200: "OK", 201: "Créé", 202: "Accepté", 204: "Pas de contenu",
-    206: "Contenu partiel", 301: "Déplacé définitivement", 302: "Trouvé (redirection temporaire)", 303: "Voir ailleurs",
-    304: "Non modifié (cache)", 307: "Redirection temporaire", 308: "Redirection permanente",
-    400: "Requête incorrecte", 401: "Non authentifié", 402: "Paiement requis", 403: "Interdit", 404: "Introuvable",
-    405: "Méthode non autorisée", 406: "Non acceptable", 408: "Délai de requête dépassé", 409: "Conflit",
-    410: "Supprimé définitivement", 411: "Longueur requise", 412: "Précondition échouée", 413: "Contenu trop volumineux",
-    414: "URI trop longue", 415: "Type de média non supporté", 416: "Plage non satisfaisable", 418: "Je suis une théière",
-    422: "Entité non traitable", 425: "Trop tôt", 426: "Mise à niveau requise", 428: "Précondition requise",
-    429: "Trop de requêtes", 431: "En-têtes trop grands", 451: "Indisponible pour raisons légales",
-    500: "Erreur interne du serveur", 501: "Non implémenté", 502: "Mauvaise passerelle", 503: "Service indisponible",
-    504: "Délai de passerelle dépassé", 505: "Version HTTP non supportée", 507: "Stockage insuffisant",
-    508: "Boucle détectée", 511: "Authentification réseau requise",
+    100: N_("Continue"), 101: N_("Changement de protocole"), 200: "OK", 201: N_("Créé"), 202: N_("Accepté"), 204: N_("Pas de contenu"),
+    206: N_("Contenu partiel"), 301: N_("Déplacé définitivement"), 302: N_("Trouvé (redirection temporaire)"), 303: N_("Voir ailleurs"),
+    304: N_("Non modifié (cache)"), 307: N_("Redirection temporaire"), 308: N_("Redirection permanente"),
+    400: N_("Requête incorrecte"), 401: N_("Non authentifié"), 402: N_("Paiement requis"), 403: N_("Interdit"), 404: N_("Introuvable"),
+    405: N_("Méthode non autorisée"), 406: N_("Non acceptable"), 408: N_("Délai de requête dépassé"), 409: N_("Conflit"),
+    410: N_("Supprimé définitivement"), 411: N_("Longueur requise"), 412: N_("Précondition échouée"), 413: N_("Contenu trop volumineux"),
+    414: N_("URI trop longue"), 415: N_("Type de média non supporté"), 416: N_("Plage non satisfaisable"), 418: N_("Je suis une théière"),
+    422: N_("Entité non traitable"), 425: N_("Trop tôt"), 426: N_("Mise à niveau requise"), 428: N_("Précondition requise"),
+    429: N_("Trop de requêtes"), 431: N_("En-têtes trop grands"), 451: N_("Indisponible pour raisons légales"),
+    500: N_("Erreur interne du serveur"), 501: N_("Non implémenté"), 502: N_("Mauvaise passerelle"), 503: N_("Service indisponible"),
+    504: N_("Délai de passerelle dépassé"), 505: N_("Version HTTP non supportée"), 507: N_("Stockage insuffisant"),
+    508: N_("Boucle détectée"), 511: N_("Authentification réseau requise"),
 }
 
 
@@ -835,10 +835,10 @@ class HttpCodes(TransformTool):
 
     def transform(self, text, o):
         q = text.strip().lower()
-        fam = {1: "Information", 2: "Succès", 3: "Redirection", 4: "Erreur du client", 5: "Erreur du serveur"}
-        rows = [(c, d) for c, d in HTTP_CODES.items() if not q or q in str(c) or q in d.lower()]
+        fam = {1: "Information", 2: tr("Succès"), 3: "Redirection", 4: tr("Erreur du client"), 5: tr("Erreur du serveur")}
+        rows = [(c, tr(d)) for c, d in HTTP_CODES.items() if not q or q in str(c) or q in d.lower() or q in tr(d).lower()]
         if not rows:
-            return "Aucun code ne correspond."
+            return tr("Aucun code ne correspond.")
         out, last = [], None
         for c, d in rows:
             if c // 100 != last:
@@ -864,6 +864,10 @@ def luhn(digits: str) -> bool:
     return s % 10 == 0
 
 
+def _ok(ok: bool) -> str:
+    return tr("✔ valide") if ok else tr("✖ invalide")
+
+
 @register
 class Validator(TransformTool):
     id = "validate"
@@ -880,41 +884,39 @@ class Validator(TransformTool):
             num = int("".join(str(int(c, 36)) for c in s[4:] + s[:4]))
             ok = num % 97 == 1 and (s[:2] not in IBAN_LEN or len(s) == IBAN_LEN[s[:2]])
             pretty = " ".join(s[i:i + 4] for i in range(0, len(s), 4))
-            return f"IBAN {s[:2]} {pretty} : {'✔ valide' if ok else '✖ invalide'}"
+            return f"IBAN {s[:2]} {pretty} : {_ok(ok)}"
         if re.fullmatch(r"FR[0-9A-Z]{2}\d{9}", s):
             siren = s[4:]
             key = (12 + 3 * (int(siren) % 97)) % 97
             ok = s[2:4].isdecimal() and int(s[2:4]) == key
-            return f"N° TVA intracommunautaire : {'✔ valide' if ok else '✖ invalide (clé attendue ' + f'{key:02d})'}"
+            return tr("N° TVA intracommunautaire : {v}", v=_ok(ok) if ok else tr("✖ invalide (clé attendue {key:02d})", key=key))
         dept = s[5:7]  # affiché tel quel (2A/2B pour la Corse)
         if not s.isdecimal():
             if re.fullmatch(r"[12]\d{4}(2A|2B)\d{8}", s):
                 s = s[:5] + ("19" if s[5:7] == "2A" else "18") + s[7:]  # convention de calcul de la clé
             else:
-                return f"{raw.strip()} : format non reconnu"
+                return tr("{strip} : format non reconnu", strip=raw.strip())
         n = len(s)
         if n == 15 and s[0] in "12":
             key = 97 - int(s[:13]) % 97
             ok = key == int(s[13:])
-            sexe = "homme" if s[0] == "1" else "femme"
-            return (f"N° de sécurité sociale : {'✔ valide' if ok else f'✖ invalide (clé attendue {key:02d})'} — "
-                    f"{sexe}, né(e) en {s[3:5]}/{'19' if int(s[1:3]) > dt.date.today().year % 100 else '20'}{s[1:3]}, "
-                    f"département {dept}")
+            sexe = tr("homme") if s[0] == "1" else tr("femme")
+            return (tr("N° de sécurité sociale : {v} — {sexe}, né(e) en {s}/{v2}{s2}, département {dept}", v=_ok(ok) if ok else tr("✖ invalide (clé attendue {key:02d})", key=key), sexe=sexe, s=s[3:5], v2='19' if int(s[1:3]) > dt.date.today().year % 100 else '20', s2=s[1:3], dept=dept))
         if n == 9:
-            return f"SIREN : {'✔ valide' if luhn(s) else '✖ invalide'}"
+            return f"SIREN : {_ok(luhn(s))}"
         if n == 14:
             ok = luhn(s) or (s.startswith("356000000") and sum(map(int, s)) % 5 == 0)
-            return f"SIRET (SIREN {s[:9]}, établissement {s[9:]}) : {'✔ valide' if ok else '✖ invalide'}"
+            return tr("SIRET (SIREN {s}, établissement {s2}) : {v}", s=s[:9], s2=s[9:], v=_ok(ok))
         if n in (8, 12, 13):
             tot = sum(int(c) * (3 if i % 2 == 0 else 1) for i, c in enumerate(reversed(s[:-1])))
             ok = (10 - tot % 10) % 10 == int(s[-1])
             if ok or n != 13 or not luhn(s):
-                return f"{'UPC-A' if n == 12 else f'EAN-{n}'} (code-barres) : {'✔ valide' if ok else '✖ invalide'}"
+                return tr("{code} (code-barres) : {v}", code="UPC-A" if n == 12 else f"EAN-{n}", v=_ok(ok))
         if 13 <= n <= 19:
             brand = ("Visa" if s[0] == "4" else "Mastercard" if s[:2] in ("51", "52", "53", "54", "55") or
-                     2221 <= int(s[:4]) <= 2720 else "American Express" if s[:2] in ("34", "37") else "carte")
-            return f"Carte {brand} : {'✔ numéro valide (Luhn)' if luhn(s) else '✖ numéro invalide'}"
-        return f"{raw.strip()} : format non reconnu"
+                     2221 <= int(s[:4]) <= 2720 else "American Express" if s[:2] in ("34", "37") else tr("carte"))
+            return tr("Carte {brand} : {v}", brand=brand, v=tr("✔ numéro valide (Luhn)") if luhn(s) else tr("✖ numéro invalide"))
+        return tr("{strip} : format non reconnu", strip=raw.strip())
 
     def transform(self, text, o):
         return "\n".join(self.check(line) for line in text.splitlines() if line.strip())
@@ -944,7 +946,7 @@ class EncryptText(TransformTool):
         if not text.strip():
             return ""
         if not o["pw"]:
-            raise ToolError("saisissez un mot de passe.")
+            raise ToolError(tr("saisissez un mot de passe."))
         if o["mode"] == "enc":
             salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
             ct = AESGCM(_derive_key(o["pw"], salt, 14)).encrypt(nonce, text.encode("utf-8"), None)
@@ -957,9 +959,9 @@ class EncryptText(TransformTool):
             salt, nonce, ct = raw[:16], raw[16:28], raw[28:]
             return AESGCM(_derive_key(o["pw"], salt, 14)).decrypt(nonce, ct, None).decode("utf-8")
         except InvalidTag:
-            raise ToolError("mot de passe incorrect ou message modifié.")
+            raise ToolError(tr("mot de passe incorrect ou message modifié."))
         except (ValueError, IndexError):
-            raise ToolError("ce n'est pas un message chiffré par OpenToolbox.")
+            raise ToolError(tr("ce n'est pas un message chiffré par OpenToolbox."))
 
 
 # --------------------------------------------------------------------------- cron
@@ -969,9 +971,9 @@ CRON_NAMES = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul":
               "nov": 11, "dec": 12, "sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
 CRON_MACROS = {"@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *", "@monthly": "0 0 1 * *", "@weekly": "0 0 * * 0",
                "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@hourly": "0 * * * *"}
-JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"]
-MOIS = ["", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
-        "novembre", "décembre"]
+JOURS = [N_("dimanche"), N_("lundi"), N_("mardi"), N_("mercredi"), N_("jeudi"), N_("vendredi"), N_("samedi")]
+MOIS = ["", N_("janvier"), N_("février"), N_("mars"), N_("avril"), N_("mai"), N_("juin"), N_("juillet"), N_("août"),
+        N_("septembre"), N_("octobre"), N_("novembre"), N_("décembre")]
 
 
 def cron_field(spec: str, lo: int, hi: int) -> set[int]:
@@ -1007,15 +1009,16 @@ class CronTool(TransformTool):
     monospace = False
 
     @staticmethod
-    def describe(field: str, vals: set[int], lo: int, hi: int, unit: str, names=None) -> str | None:
+    def describe(field: str, vals: set[int], lo: int, hi: int, unit: str, names=None,
+                 span: str = N_("de {a} à {b}")) -> str | None:
         if field in ("*", "?"):
             return None
-        fmt = (lambda v: names[v]) if names else str
+        fmt = (lambda v: tr(names[v])) if names else str
         if field.startswith("*/"):
-            return f"toutes les {field[2:]} {unit}"
+            return tr("toutes les {field} {unit}", field=field[2:], unit=tr(unit))
         s = sorted(vals)
         if len(s) > 2 and s == list(range(s[0], s[-1] + 1)):
-            return f"de {fmt(s[0])} à {fmt(s[-1])}"
+            return tr(span, a=fmt(s[0]), b=fmt(s[-1]))
         return ", ".join(fmt(v) for v in s)
 
     def transform(self, text, o):
@@ -1027,35 +1030,39 @@ class CronTool(TransformTool):
         if len(f) == 6:
             f = f[1:]  # format avec secondes
         if len(f) != 5:
-            raise ToolError("une expression cron a 5 champs : minute heure jour mois jour-de-la-semaine.")
+            raise ToolError(tr("une expression cron a 5 champs : minute heure jour mois jour-de-la-semaine."))
         try:
             mi, ho = cron_field(f[0], 0, 59), cron_field(f[1], 0, 23)
             dom, mon = cron_field(f[2], 1, 31), cron_field(f[3], 1, 12)
             dow = {d % 7 for d in cron_field(f[4], 0, 7)}
         except (ValueError, KeyError, TypeError):
-            raise ToolError("expression cron invalide.")
+            raise ToolError(tr("expression cron invalide."))
         parts = []
         if f[0] == "*" and f[1] == "*":
-            parts.append("Toutes les minutes")
+            parts.append(tr("Toutes les minutes"))
         elif f[0].isdecimal() and f[1].isdecimal():
-            parts.append(f"À {int(f[1]):02d}:{int(f[0]):02d}")
+            parts.append(tr("À {h:02d}:{m:02d}", h=int(f[1]), m=int(f[0])))
         else:
-            m = self.describe(f[0], mi, 0, 59, "minutes")
-            h = self.describe(f[1], ho, 0, 23, "heures")
-            parts.append((f"Minute(s) {m}" if m and not m.startswith("toutes") else (m or "Toutes les minutes").capitalize())
-                         + (f", heure(s) {h}" if h else ""))
-        d = self.describe(f[2], dom, 1, 31, "jours")
+            m = self.describe(f[0], mi, 0, 59, N_("minutes"))
+            h = self.describe(f[1], ho, 0, 23, N_("heures"))
+            parts.append((tr("Minute(s) {m}", m=m) if m and not f[0].startswith("*/")
+                          else (m or tr("Toutes les minutes")).capitalize())
+                         + (tr(", heure(s) {h}", h=h) if h else ""))
+        d = self.describe(f[2], dom, 1, 31, N_("jours"))
         if d:
-            parts.append(f"le(s) jour(s) {d} du mois")
-        w = self.describe(f[4], dow, 0, 6, "jours", JOURS)
-        if w and w.startswith("de "):
-            w = "du " + w[3:].replace(" à ", " au ", 1)
+            parts.append(tr("le(s) jour(s) {d} du mois", d=d))
+        w = self.describe(f[4], dow, 0, 6, N_("jours"), JOURS, span="\0{a}\0{b}")
         if w:
             both = f[2][:1] not in ("*", "?") and f[4][:1] not in ("*", "?")  # sinon cron combine en « et »
-            parts.append(("ou " if d and both else "") + (w if w.startswith("du ") else f"le(s) {w}"))
-        mo = self.describe(f[3], mon, 1, 12, "mois", MOIS)
+            if w.startswith("\0"):  # plage de jours : « du lundi au vendredi »
+                a, b = w[1:].split("\0")
+                w = tr("du {a} au {b}", a=a, b=b)
+            else:
+                w = tr("le(s) {w}", w=w)
+            parts.append((tr("ou ") if d and both else "") + w)
+        mo = self.describe(f[3], mon, 1, 12, N_("mois"), MOIS)
         if mo:
-            parts.append(f"en {mo}")
+            parts.append(tr("en {mo}", mo=mo))
         desc = ", ".join(parts) + "."
         # prochaines exécutions
         now = dt.datetime.now().replace(second=0, microsecond=0) + dt.timedelta(minutes=1)
@@ -1079,8 +1086,9 @@ class CronTool(TransformTool):
             if len(runs) >= 8:
                 break
             day += dt.timedelta(days=1)
-        nxt = "\n".join(f"  • {JOURS[r.isoweekday() % 7]} {r.day} {MOIS[r.month]} {r.year} à {r:%H:%M}" for r in runs)
-        return f"{desc}\n\nProchaines exécutions :\n{nxt or '  (aucune dans les 5 prochaines années)'}"
+        nxt = "\n".join(tr("  • {wd} {d} {month} {y} à {t:%H:%M}", wd=tr(JOURS[r.isoweekday() % 7]), d=r.day,
+                            month=tr(MOIS[r.month]), y=r.year, t=r) for r in runs)
+        return tr("{desc}\n\nProchaines exécutions :\n{v}", desc=desc, v=nxt or '  (aucune dans les 5 prochaines années)')
 
 
 # --------------------------------------------------------------------------- générateurs
@@ -1154,7 +1162,7 @@ class FakeData(GeneratorTool):
                  "uuid", "societe", "iban", "montant", "actif"}
         bad = [f for f in fields if f not in known]
         if bad or not fields:
-            raise ToolError(f"champ(s) inconnu(s) : {', '.join(bad) or '(aucun)'}. Disponibles : {', '.join(sorted(known))}")
+            raise ToolError(tr("champ(s) inconnu(s) : {v}. Disponibles : {join}", v=', '.join(bad) or '(aucun)', join=', '.join(sorted(known))))
         rnd = random.Random()
         rows = [self.row(i, fields, rnd) for i in range(o["count"])]
         if o["fmt"] == "json":
@@ -1202,12 +1210,12 @@ class RandomPicker(GeneratorTool):
         items = [x.strip() for x in re.split(r"[,\n;]", o["items"]) if x.strip()]
         m = o["mode"]
         if m in ("pick", "shuffle", "teams") and not items:
-            raise ToolError("saisissez une liste.")
+            raise ToolError(tr("saisissez une liste."))
         if m == "pick":
             if o["n"] > len(items):
-                raise ToolError("plus de gagnants que de participants.")
+                raise ToolError(tr("plus de gagnants que de participants."))
             win = r.sample(items, o["n"])
-            return "🎉 Tiré(s) au sort :\n\n" + "\n".join(f"{k}. {w}" for k, w in enumerate(win, 1))
+            return tr("🎉 Tiré(s) au sort :\n\n") + "\n".join(f"{k}. {w}" for k, w in enumerate(win, 1))
         if m == "shuffle":
             r.shuffle(items)
             return "\n".join(f"{k}. {w}" for k, w in enumerate(items, 1))
@@ -1231,9 +1239,9 @@ class RandomPicker(GeneratorTool):
 # --------------------------------------------------------------------------- codes-barres
 
 
-BARCODES = [("ean13", "EAN-13 (produits)"), ("ean8", "EAN-8"), ("upca", "UPC-A (Amérique du Nord)"),
-            ("isbn13", "ISBN-13 (livres)"), ("code128", "Code 128 (texte libre, logistique)"), ("code39", "Code 39"),
-            ("itf", "ITF (cartons)"), ("codabar", "Codabar (bibliothèques)"), ("gs1_128", "GS1-128")]
+BARCODES = [("ean13", N_("EAN-13 (produits)")), ("ean8", "EAN-8"), ("upca", N_("UPC-A (Amérique du Nord)")),
+            ("isbn13", N_("ISBN-13 (livres)")), ("code128", N_("Code 128 (texte libre, logistique)")), ("code39", N_("Code 39")),
+            ("itf", N_("ITF (cartons)")), ("codabar", N_("Codabar (bibliothèques)")), ("gs1_128", "GS1-128")]
 
 
 @register
@@ -1253,16 +1261,16 @@ class BarcodePage(QWidget):
         super().__init__()
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
-        box, bl = panel("Code-barres")
+        box, bl = panel(tr("Code-barres"))
         row = QHBoxLayout()
         self.kind = QComboBox()
         for k, lab in BARCODES:
-            self.kind.addItem(lab, k)
+            self.kind.addItem(tr(lab), k)
         self.data = QLineEdit("3017620422003")
-        self.data.setPlaceholderText("Chiffres ou texte à encoder")
+        self.data.setPlaceholderText(tr("Chiffres ou texte à encoder"))
         self.text = QComboBox()
-        self.text.addItem("Texte sous le code", True)
-        self.text.addItem("Sans texte", False)
+        self.text.addItem(tr("Texte sous le code"), True)
+        self.text.addItem(tr("Sans texte"), False)
         row.addWidget(self.kind)
         row.addWidget(self.data, 1)
         row.addWidget(self.text)
@@ -1277,8 +1285,8 @@ class BarcodePage(QWidget):
         self.status.setWordWrap(True)
         lay.addWidget(self.status)
         btns = QHBoxLayout()
-        for lab, fn in (("Copier l'image", self.copy), ("Enregistrer en PNG…", lambda: self.save("png")),
-                        ("Enregistrer en SVG…", lambda: self.save("svg"))):
+        for lab, fn in ((tr("Copier l'image"), self.copy), (tr("Enregistrer en PNG…"), lambda: self.save("png")),
+                        (tr("Enregistrer en SVG…"), lambda: self.save("svg"))):
             b = QPushButton(lab)
             b.clicked.connect(fn)
             btns.addWidget(b)
@@ -1298,7 +1306,7 @@ class BarcodePage(QWidget):
 
         data = self.data.text().strip()
         if not data:
-            raise ToolError("saisissez le contenu du code-barres.")
+            raise ToolError(tr("saisissez le contenu du code-barres."))
         cls = barcode.get_barcode_class(self.kind.currentData())
         writer = ImageWriter() if fmt == "png" else SVGWriter()
         buf = io.BytesIO()
@@ -1312,10 +1320,10 @@ class BarcodePage(QWidget):
             msg = str(e)
             m = re.search(r"must have (\d+) digits", msg)
             if m:
-                msg = f"ce type demande {m.group(1)} chiffres (sans la clé de contrôle)"
+                msg = tr("ce type demande {group} chiffres (sans la clé de contrôle)", group=m.group(1))
             elif "only contain numbers" in msg or "numeric" in msg.lower():
-                msg = "ce type n'accepte que des chiffres"
-            raise ToolError(f"contenu invalide : {msg}" if msg else "contenu invalide pour ce type de code-barres.")
+                msg = tr("ce type n'accepte que des chiffres")
+            raise ToolError(tr("contenu invalide : {msg}", msg=msg) if msg else tr("contenu invalide pour ce type de code-barres."))
         self.full = code.get_fullcode()
         return buf.getvalue()
 
@@ -1332,14 +1340,14 @@ class BarcodePage(QWidget):
         pm = QPixmap.fromImage(img)
         self.preview.setPixmap(pm.scaled(min(700, pm.width()), 200, Qt.AspectRatioMode.KeepAspectRatio,
                                          Qt.TransformationMode.SmoothTransformation))
-        extra = f" — code complet avec clé : {self.full}" if self.full != self.data.text().strip() else ""
-        self.status.setText(f"✔ Code valide{extra}")
+        extra = tr(" — code complet avec clé : {full}", full=self.full) if self.full != self.data.text().strip() else ""
+        self.status.setText(tr("✔ Code valide{extra}", extra=extra))
         self.status.setStyleSheet("")
 
     def copy(self):
         if self.png:
             QGuiApplication.clipboard().setImage(QImage.fromData(self.png))
-            self.status.setText("Image copiée dans le presse-papiers.")
+            self.status.setText(tr("Image copiée dans le presse-papiers."))
 
     def save(self, fmt):
         from ...core import output_root
@@ -1352,8 +1360,8 @@ class BarcodePage(QWidget):
         if not data:
             return
         default = str(output_root() / f"code-barres {self.data.text().strip()[:40]}.{fmt}")
-        p, _ = QFileDialog.getSaveFileName(self, "Enregistrer", default, f"{fmt.upper()} (*.{fmt})")
+        p, _ = QFileDialog.getSaveFileName(self, tr("Enregistrer"), default, f"{fmt.upper()} (*.{fmt})")
         if p:
             with open(p, "wb") as f:
                 f.write(data)
-            self.status.setText(f"Enregistré : {p}")
+            self.status.setText(tr("Enregistré : {p}", p=p))

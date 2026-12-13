@@ -10,6 +10,7 @@ from typing import Any, Callable
 from PySide6.QtCore import QThread, Signal
 
 from .base import _CURRENT, Cancelled, ToolError, _popen_kwargs, ffmpeg_safe
+from ..i18n import tr
 
 # --------------------------------------------------------------------------- tâches
 
@@ -99,7 +100,7 @@ class Job(QThread):
                 err.seek(0)
                 msg = err.read().strip().splitlines()
                 tail = "\n".join(msg[-12:])
-                raise ToolError(f"{Path(args[0]).stem} a échoué (code {code}) :\n{tail}")
+                raise ToolError(tr("{stem} a échoué (code {code}) :\n{tail}", stem=Path(args[0]).stem, code=code, tail=tail))
             return "".join(out_lines)
 
     def run(self) -> None:  # QThread
@@ -109,7 +110,7 @@ class Job(QThread):
             self.progressed.emit(1000)
             self.succeeded.emit(res)
         except Cancelled:
-            self.failed.emit("Opération annulée.")
+            self.failed.emit(tr("Opération annulée."))
         except ToolError as e:
             self.failed.emit(str(e))
         except Exception:  # noqa: BLE001
