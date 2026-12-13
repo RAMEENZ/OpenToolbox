@@ -483,7 +483,7 @@ class NetworkPage(QWidget):
             job.log("Adresses locales :")
             for line in local_ips() or ["(aucune)"]:
                 job.log(f"  {line}")
-            job.log("\nAdresse publique (vue depuis Internet) :")
+            job.log("\nAdresse publique (demandée au service api.ipify.org) :")
             try:
                 st, _, body, _ = http_get("https://api.ipify.org", 6)
                 job.log(f"  {body.decode().strip()}" if st == 200 else f"  indisponible (HTTP {st})")

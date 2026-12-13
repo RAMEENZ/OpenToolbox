@@ -30,6 +30,8 @@ from .core import (
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_NAME = "opentoolbox"
+# appels exécutés en même temps : les suivants attendent (une IA peut lancer des dizaines de FFmpeg / OCR d'un coup)
+SLOTS = threading.BoundedSemaphore(max(1, (os.cpu_count() or 2) // 2))
 
 INSTRUCTIONS = (
     "OpenToolbox : boîte à outils locale et hors ligne (PDF, images, vidéo, audio, documents, texte, fichiers). "
@@ -616,7 +618,9 @@ class Server:
 
         core._CURRENT.job = job
         try:
-            result = self.execute(ex, args, job)
+            with SLOTS:
+                job.check()  # annulé pendant l'attente
+                result = self.execute(ex, args, job)
         except Cancelled:
             return  # le client a annulé : pas de réponse
         except ToolError as e:

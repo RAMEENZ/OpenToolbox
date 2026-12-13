@@ -230,9 +230,12 @@ clients qui chargent toute la liste dans leur contexte.
 
 ```bash
 git clone https://github.com/RAMEENZ/OpenToolbox.git && cd OpenToolbox
-uv venv && uv pip install -e ".[heic]"      # ou : python -m venv .venv && .venv/bin/pip install -e ".[heic]"
+python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock   # Python 3.12, versions de la CI
+.venv/bin/pip install --no-deps --no-build-isolation -e .
 .venv/bin/python -m opentoolbox
 ```
+
+Détails (autre version de Python, tests) dans [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Construire un exécutable
 

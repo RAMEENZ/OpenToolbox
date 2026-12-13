@@ -14,15 +14,17 @@ Pour un gros changement (nouvelle catégorie, traduction de l'interface, refonte
 
 ## Lancer depuis les sources
 
-Python 3.12 ou plus récent.
+Python 3.12, avec exactement les versions de la CI (`requirements.lock`) :
 
 ```bash
 git clone https://github.com/RAMEENZ/OpenToolbox.git && cd OpenToolbox
-python -m venv .venv && .venv/bin/pip install -e ".[heic]"   # Windows : .venv\Scripts\pip
+python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock   # Windows : .venv\Scripts\pip
+.venv/bin/pip install --no-deps --no-build-isolation -e .
 .venv/bin/python -m opentoolbox
 ```
 
-`uv venv && uv pip install -e ".[heic]"` fonctionne aussi. Sous Ubuntu ou Debian, la fenêtre Qt peut demander `libegl1 libxkbcommon-x11-0 libxcb-cursor0` (ce que la CI installe).
+Avec un autre Python (3.13 et plus), `pip install -e ".[heic]"` installe les dernières versions des dépendances :
+cela fonctionne en général, mais un écart avec la CI peut alors venir de là. Sous Ubuntu ou Debian, la fenêtre Qt peut demander `libegl1 libxkbcommon-x11-0 libxcb-cursor0` (ce que la CI installe).
 
 ## Ajouter un outil
 
@@ -51,7 +53,7 @@ python tests/regress_test.py    # chaque bug corrigé reste corrigé
 python tests/calculs_test.py    # calculs français et du quotidien
 ```
 
-D'autres tests (`mcp_test`, `edge_test`, `pages_test`, `app_test`, `text_fuzz_test`, `redact_test`, `updater_test`) sont décrits dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Sans écran (Linux, serveur), ajoutez `QT_QPA_PLATFORM=offscreen`. La CI lance l'ensemble sur Windows, macOS et Linux à chaque envoi et à chaque pull request, avec `ruff check opentoolbox packaging tests --select F,E9 --line-length 120`.
+D'autres tests (`mcp_test`, `edge_test`, `pages_test`, `app_test`, `text_fuzz_test`, `redact_test`, `updater_test`) sont décrits dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Sans écran (Linux, serveur), ajoutez `QT_QPA_PLATFORM=offscreen`. La CI lance tous ces tests (sauf `office_links_test`, lancé à la construction d'une version) sur Windows, macOS et Linux à chaque envoi et à chaque pull request, avec `ruff check opentoolbox packaging tests --select F,E9 --line-length 120`.
 
 ## Règles du projet
 
@@ -71,7 +73,7 @@ Thanks for helping. OpenToolbox is a young project maintained by one person, so 
 - **Open an issue** for bugs and tool ideas. Include your OS, the OpenToolbox version, steps to reproduce and, if you can, a sample file with no personal data.
 - **Translate**: the README first, then the UI (see the `help wanted` issues).
 - **Add a tool**: a tool is one class registered with `@register` in `opentoolbox/tools/<category>/` (`BatchTool`, `TransformTool`, `GeneratorTool` or a custom `Tool`). The first three show up in the MCP server automatically. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French).
-- **Run from source**: Python 3.12+, `python -m venv .venv && .venv/bin/pip install -e ".[heic]"`, then `.venv/bin/python -m opentoolbox`.
+- **Run from source**: Python 3.12 with the CI versions: `python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps --no-build-isolation -e .`, then `.venv/bin/python -m opentoolbox` (other Python versions: `pip install -e ".[heic]"`, latest dependency versions).
 - **Before a pull request**: run `python tests/smoke_test.py` and the tests that touch your change, regenerate the tool list with `python packaging/tool_list.py`, and keep `ruff check opentoolbox packaging tests --select F,E9 --line-length 120` clean. CI runs everything on Windows, macOS and Linux.
 - For a big change (translating the UI, a new module), open an issue first so we can agree on the approach.
 - Everything stays local: no network access the user did not ask for, no telemetry, and original files are never modified or overwritten.

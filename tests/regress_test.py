@@ -176,6 +176,18 @@ for s in ("x" * 5000, "/" + "x" * 300, "a\x00b", "", "   "):
 check("chemin saisi valide", existing_dir(str(Path.home())) is not None)
 check("MCP entier infini", refused(lambda: m.coerce(T["password"].options[0], 1e309)))
 
+
+# signets illisibles : erreur claire, pas « ce PDF n'a pas de signets » ni une liste vide enregistrée telle quelle
+class _BadOutline:
+    @property
+    def outline(self):
+        raise ValueError("table des signets abîmée")
+
+
+from opentoolbox.tools.pdf.contenu import read_outline  # noqa: E402
+
+check("signets illisibles signalés", refused(lambda: read_outline(_BadOutline())))
+
 for f in failures:
     print(f"✖ {f}")
 print("non-régression : " + ("OK" if not failures else f"{len(failures)} ERREUR(S)"))

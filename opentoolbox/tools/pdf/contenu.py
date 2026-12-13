@@ -461,8 +461,9 @@ def read_outline(reader: PdfReader) -> list[tuple[int, str, int | None]]:
 
     try:
         walk(reader.outline, 0)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        # une liste partielle ferait croire à « pas de signets » ou les perdrait à l'enregistrement
+        raise ToolError(f"signets de ce PDF illisibles ({e}).") from e
     return res
 
 

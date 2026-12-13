@@ -109,6 +109,9 @@ jobs:
         run: python -m pip install ruff==0.17.7 && python -m ruff check opentoolbox packaging tests --select F,E9 --line-length 120
       - run: python tests/smoke_test.py
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+      - run: python tests/options_test.py
+        timeout-minutes: 20
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/updater_test.py
         env: { PYTHONIOENCODING: utf-8 }
       - run: python tests/calculs_test.py
