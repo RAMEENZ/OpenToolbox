@@ -13,7 +13,6 @@ from fractions import Fraction
 from ...core import Opt, ToolError
 from .. import register
 from ..texte.essentiels import GeneratorTool, TransformTool
-from ...i18n import tr
 
 CAT = "Utilitaires"
 
