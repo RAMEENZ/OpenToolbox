@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from ...core import BatchTool, Opt, OptionsForm, Tool, ToolError, error, header, mono_font
 from .. import register
-from ...i18n import tr
+from ...i18n import N_, tr
 
 CAT = "Texte et développement"
 
@@ -330,13 +330,13 @@ class ColorPage(QWidget):
         mid.addLayout(self.grid, 1)
         lay.addLayout(mid)
         self.fields: dict[str, QLineEdit] = {}
-        for i, k in enumerate(("HEX", "RGB", "HSL", "HSV", "CMJN", "OKLCH", "Flottants", "Contraste")):
+        for i, k in enumerate(("HEX", "RGB", "HSL", "HSV", N_("CMJN"), "OKLCH", N_("Flottants"), N_("Contraste"))):
             e = QLineEdit()
             e.setReadOnly(True)
             e.setFont(mono_font())
             b = QPushButton(tr("Copier"))
             b.clicked.connect(lambda _=False, e=e: QGuiApplication.clipboard().setText(e.text()))
-            self.grid.addWidget(QLabel(k), i, 0)
+            self.grid.addWidget(QLabel(tr(k)), i, 0)
             self.grid.addWidget(e, i, 1)
             self.grid.addWidget(b, i, 2)
             self.fields[k] = e
@@ -448,22 +448,22 @@ class QrPage(QWidget):
         body = QHBoxLayout()
         left = QVBoxLayout()
         self.form = OptionsForm([
-            Opt("kind", "Contenu", "choice", "text", [("text", "Lien ou texte"), ("wifi", "Réseau Wi-Fi"), ("vcard", "Contact")]),
-            Opt("text", "Lien ou texte", "str", "https://", visible_if=("kind", ("text",))),
-            Opt("ssid", "Nom du réseau", "str", "", visible_if=("kind", ("wifi",))),
-            Opt("pw", "Mot de passe", "str", "", visible_if=("kind", ("wifi",))),
-            Opt("sec", "Sécurité", "choice", "WPA", [("WPA", "WPA/WPA2/WPA3"), ("WEP", "WEP"), ("nopass", "Aucune")],
+            Opt("kind", tr("Contenu"), "choice", "text", [("text", tr("Lien ou texte")), ("wifi", tr("Réseau Wi-Fi")), ("vcard", tr("Contact"))]),
+            Opt("text", tr("Lien ou texte"), "str", "https://", visible_if=("kind", ("text",))),
+            Opt("ssid", tr("Nom du réseau"), "str", "", visible_if=("kind", ("wifi",))),
+            Opt("pw", tr("Mot de passe"), "str", "", visible_if=("kind", ("wifi",))),
+            Opt("sec", tr("Sécurité"), "choice", "WPA", [("WPA", "WPA/WPA2/WPA3"), ("WEP", "WEP"), ("nopass", tr("Aucune"))],
                 visible_if=("kind", ("wifi",))),
-            Opt("hidden", "Réseau masqué", "bool", False, visible_if=("kind", ("wifi",))),
-            Opt("name", "Nom complet", "str", "", visible_if=("kind", ("vcard",))),
-            Opt("tel", "Téléphone", "str", "", visible_if=("kind", ("vcard",))),
-            Opt("email", "E-mail", "str", "", visible_if=("kind", ("vcard",))),
-            Opt("org", "Organisation", "str", "", visible_if=("kind", ("vcard",))),
-            Opt("url", "Site web", "str", "", visible_if=("kind", ("vcard",))),
-            Opt("ec", "Correction d'erreurs", "choice", "M", [("L", "Faible (7 %)"), ("M", "Moyenne (15 %)"),
-                                                              ("Q", "Élevée (25 %)"), ("H", "Maximale (30 %)")]),
-            Opt("fg", "Couleur", "str", "#000000"),
-            Opt("bg", "Fond", "str", "#ffffff"),
+            Opt("hidden", tr("Réseau masqué"), "bool", False, visible_if=("kind", ("wifi",))),
+            Opt("name", tr("Nom complet"), "str", "", visible_if=("kind", ("vcard",))),
+            Opt("tel", tr("Téléphone"), "str", "", visible_if=("kind", ("vcard",))),
+            Opt("email", tr("E-mail"), "str", "", visible_if=("kind", ("vcard",))),
+            Opt("org", tr("Organisation"), "str", "", visible_if=("kind", ("vcard",))),
+            Opt("url", tr("Site web"), "str", "", visible_if=("kind", ("vcard",))),
+            Opt("ec", tr("Correction d'erreurs"), "choice", "M", [("L", tr("Faible (7 %)")), ("M", tr("Moyenne (15 %)")),
+                                                              ("Q", tr("Élevée (25 %)")), ("H", tr("Maximale (30 %)"))]),
+            Opt("fg", tr("Couleur"), "str", "#000000"),
+            Opt("bg", tr("Fond"), "str", "#ffffff"),
         ])
         left.addWidget(self.form)
         btns = QHBoxLayout()

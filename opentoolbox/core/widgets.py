@@ -358,7 +358,7 @@ def output_label() -> str:
     home = str(Path.home())
     if root.startswith(home):
         root = "~" + root[len(home):]
-    return f"{root}{os.sep}<date> - <outil>"
+    return f"{root}{os.sep}<date> - {tr('<outil>')}"
 
 
 # --------------------------------------------------------------------------- liste de fichiers

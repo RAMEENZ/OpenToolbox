@@ -211,6 +211,11 @@ from opentoolbox.tools.pdf.contenu import read_outline  # noqa: E402
 
 check("signets illisibles signalés", refused(lambda: read_outline(_BadOutline())))
 
+# nombres à la française tant que l'interface est en français (num() ne les touche qu'en anglais)
+from opentoolbox.tools.utilitaires.essentiels import fmt_num  # noqa: E402
+
+check("nombres à la française", fmt_num(1234567.5) == "1 234 567,5" and fmt_num(1 / 3) == "0,33333333", fmt_num(1234567.5))
+
 for f in failures:
     print(f"✖ {f}")
 print("non-régression : " + ("OK" if not failures else f"{len(failures)} ERREUR(S)"))

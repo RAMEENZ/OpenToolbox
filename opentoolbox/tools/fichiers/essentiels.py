@@ -97,18 +97,18 @@ class RenamePage(QWidget):
         lay.addWidget(header(tool))
         self.files = FileList(placeholder=tr("Déposez les fichiers à renommer"))
         self.form = OptionsForm([
-            Opt("pattern", "Modèle", "str", "{nom}",
-                help="{nom} nom d'origine • {n} numéro • {date} date de modification • {dossier} dossier parent • {ext} extension"),
-            Opt("start", "Premier numéro", "int", 1, minimum=0),
-            Opt("digits", "Chiffres", "int", 2, minimum=1, maximum=10),
-            Opt("find", "Rechercher", "str", ""),
-            Opt("replace", "Remplacer par", "str", ""),
-            Opt("regex", "Expression régulière", "bool", False),
-            Opt("case", "Casse", "choice", "keep", [("keep", "Inchangée"), ("lower", "minuscules"), ("upper", "MAJUSCULES"),
-                                                    ("title", "Première Lettre En Majuscule")]),
-            Opt("ext", "Extension", "choice", "keep", [("keep", "Inchangée"), ("lower", "en minuscules")]),
-            Opt("sort", "Ordre de numérotation", "choice", "list", [("list", "Ordre de la liste"), ("name", "Nom"),
-                                                                   ("date", "Date de modification")]),
+            Opt("pattern", tr("Modèle de nom"), "str", "{nom}",
+                help=tr("{nom} nom d'origine • {n} numéro • {date} date de modification • {dossier} dossier parent • {ext} extension")),
+            Opt("start", tr("Premier numéro"), "int", 1, minimum=0),
+            Opt("digits", tr("Chiffres"), "int", 2, minimum=1, maximum=10),
+            Opt("find", tr("Rechercher"), "str", ""),
+            Opt("replace", tr("Remplacer par"), "str", ""),
+            Opt("regex", tr("Expression régulière"), "bool", False),
+            Opt("case", tr("Casse"), "choice", "keep", [("keep", tr("Inchangée")), ("lower", tr("minuscules")), ("upper", tr("MAJUSCULES")),
+                                                    ("title", tr("Première Lettre En Majuscule"))]),
+            Opt("ext", tr("Extension"), "choice", "keep", [("keep", tr("Inchangée")), ("lower", tr("en minuscules"))]),
+            Opt("sort", tr("Ordre de numérotation"), "choice", "list", [("list", tr("Ordre de la liste")), ("name", tr("Nom")),
+                                                                   ("date", tr("Date de modification"))]),
         ])
         top = QSplitter(Qt.Orientation.Horizontal)
         top.addWidget(self.files)
@@ -357,8 +357,8 @@ class DuplicatesPage(QWidget):
         row, self.folder = folder_row(tr("Dossier :"), str(Path.home()))
         lay.addLayout(row)
         self.form = OptionsForm([
-            Opt("min", "Ignorer les fichiers de moins de", "int", 100, minimum=0, maximum=10_000_000, suffix=" Ko"),
-            Opt("hidden", "Inclure les fichiers cachés", "bool", False),
+            Opt("min", tr("Ignorer les fichiers de moins de"), "int", 100, minimum=0, maximum=10_000_000, suffix=tr(" Ko")),
+            Opt("hidden", tr("Inclure les fichiers cachés"), "bool", False),
         ])
         lay.addWidget(self.form)
         self.panel = RunPanel(tr("Rechercher"))
@@ -672,9 +672,9 @@ class OrganizePage(QWidget):
         row, self.folder = folder_row(tr("Dossier :"), str(downloads_dir()))
         lay.addLayout(row)
         self.form = OptionsForm([
-            Opt("mode", "Ranger par", "choice", "type", [("type", "Type (Images, Documents…)"), ("month", "Mois (2026-12)"),
-                                                         ("year", "Année"), ("ext", "Extension (PDF, JPG…)")]),
-            Opt("older", "Seulement les fichiers de plus de", "int", 0, minimum=0, maximum=3650, suffix=" jour(s)"),
+            Opt("mode", tr("Ranger par"), "choice", "type", [("type", tr("Type (Images, Documents…)")), ("month", tr("Mois (2026-12)")),
+                                                         ("year", tr("Année")), ("ext", tr("Extension (PDF, JPG…)"))]),
+            Opt("older", tr("Seulement les fichiers de plus de"), "int", 0, minimum=0, maximum=3650, suffix=tr(" jour(s)")),
         ])
         lay.addWidget(self.form)
         btns = QHBoxLayout()
@@ -827,7 +827,7 @@ class StoragePage(QWidget):
         lay.addWidget(header(tool))
         row, self.folder = folder_row(tr("Dossier :"), str(Path.home()))
         lay.addLayout(row)
-        self.form = OptionsForm([Opt("hidden", "Inclure les dossiers cachés", "bool", True)])
+        self.form = OptionsForm([Opt("hidden", tr("Inclure les dossiers cachés"), "bool", True)])
         lay.addWidget(self.form)
         self.usage = QLabel()
         lay.addWidget(self.usage)

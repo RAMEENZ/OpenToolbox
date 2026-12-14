@@ -418,7 +418,7 @@ def route(src: str, dst: str) -> list[str]:
     keys = [f"argos-{src}-en", f"argos-en-{dst}"]
     for k in keys:
         if k not in MODELS:
-            raise ToolError(tr("traduction {get_src} → {get_dst} non disponible.", get_src=LANGS.get(src, src), get_dst=LANGS.get(dst, dst)))
+            raise ToolError(tr("traduction {get_src} → {get_dst} non disponible.", get_src=tr(LANGS.get(src, src)), get_dst=tr(LANGS.get(dst, dst))))
     return keys
 
 
@@ -535,8 +535,8 @@ class TranslatePage(QWidget):
         row = QHBoxLayout()
         self.src, self.dst = QComboBox(), QComboBox()
         for code, name in LANG_CHOICES:
-            self.src.addItem(name.capitalize(), code)
-            self.dst.addItem(name.capitalize(), code)
+            self.src.addItem(tr(name).capitalize(), code)
+            self.dst.addItem(tr(name).capitalize(), code)
         self.src.setCurrentIndex(self.src.findData("fr"))
         self.dst.setCurrentIndex(self.dst.findData("en"))
         swap = QPushButton("⇄")

@@ -66,8 +66,14 @@ def saved_language() -> str:
 
 
 def init_language() -> str:
-    """Au démarrage de l'interface (après QApplication.setOrganizationName) : langue des préférences."""
-    return set_language(saved_language())
+    """Au démarrage de l'interface (après QApplication.setOrganizationName) : langue des préférences. Hors français,
+    dates et nombres des champs Qt suivent la langue de l'interface, pas celle du système."""
+    lang = set_language(saved_language())
+    if lang != SOURCE:
+        from PySide6.QtCore import QLocale
+
+        QLocale.setDefault(QLocale(lang))
+    return lang
 
 
 def tr(text: str, /, **fields) -> str:
@@ -79,6 +85,11 @@ def tr(text: str, /, **fields) -> str:
         except (KeyError, IndexError, ValueError, AttributeError):
             return text.format(**fields)  # traduction abîmée (champ mal recopié) : le texte d'origine
     return s
+
+
+def num(s: str) -> str:
+    """Nombre formaté par Python (« 1,234.5 ») écrit à la française (« 1 234,5 ») si l'interface est en français."""
+    return s.replace(",", " ").replace(".", ",") if _lang == SOURCE else s
 
 
 def N_(text: str) -> str:

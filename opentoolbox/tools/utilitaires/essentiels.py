@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 
 from ...core import IS_MAC, IS_WINDOWS, Job, RunPanel, Tool, ToolError, _popen_kwargs, header, mono_font, panel
 from .. import register
-from ...i18n import N_, tr
+from ...i18n import N_, num, tr
 
 CAT = "Utilitaires"
 
@@ -86,13 +86,9 @@ def fmt_num(x: float) -> str:
     if x == 0:
         return "0"
     if abs(x) >= 1e12 or abs(x) < 1e-6:
-        return f"{x:.6g}".replace(".", ",")
-    s = f"{x:,.10f}".rstrip("0").rstrip(".")
-    s = s.replace(",", " ").replace(".", ",")
-    if "," in s:
-        ent, dec = s.split(",")
-        s = ent + "," + dec[:8]
-    return s
+        return num(f"{x:.6g}")
+    ent, _, dec = f"{x:,.10f}".rstrip("0").rstrip(".").partition(".")
+    return num(ent + ("." + dec[:8] if dec else ""))
 
 
 @register
@@ -261,8 +257,8 @@ class DatePage(QWidget):
         w1 = QWidget()
         f1 = QFormLayout(w1)
         self.a, self.b = self._date(), self._date(QDate.currentDate().addMonths(1))
-        f1.addRow("Du", self.a)
-        f1.addRow("Au", self.b)
+        f1.addRow(tr("Du"), self.a)
+        f1.addRow(tr("Au"), self.b)
         self.res1 = QLabel()
         self.res1.setWordWrap(True)
         self.res1.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -277,7 +273,7 @@ class DatePage(QWidget):
         self.n.setRange(-100000, 100000)
         self.n.setValue(30)
         self.unit = QComboBox()
-        for v, lab in (("d", "jours"), ("bd", tr("jours ouvrés")), ("w", "semaines"), ("m", "mois"), ("y", tr("années"))):
+        for v, lab in (("d", tr("jours")), ("bd", tr("jours ouvrés")), ("w", tr("semaines")), ("m", tr("mois")), ("y", tr("années"))):
             self.unit.addItem(lab, v)
         row = QHBoxLayout()
         row.addWidget(self.n)
@@ -341,7 +337,7 @@ class DatePage(QWidget):
             else:
                 break
         rest = (hi - _add_months(lo, y * 12 + m)).days
-        parts = [f"{y} an(s)"] * bool(y) + [f"{m} mois"] * bool(m) + [tr("{rest} jour(s)", rest=rest)]
+        parts = [tr("{y} an(s)", y=y)] * bool(y) + [tr("{m} mois", m=m)] * bool(m) + [tr("{rest} jour(s)", rest=rest)]
         self.res1.setText(
             tr("<b>{sign}{ad} jour(s)</b> — soit {sign}{join_parts}<br>{ad2} semaine(s) et {ad3} jour(s) • {ad4} heures<br>Jours ouvrés (lun.–ven.) : {business_days_a} • hors jours fériés français : {business_days_a2}", sign=sign, ad=ad, join_parts=', '.join(parts), ad2=ad // 7, ad3=ad % 7, ad4=ad * 24, business_days_a=business_days(a, b, False), business_days_a2=business_days(a, b, True)))
 

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from ...core import IS_MAC, IS_WINDOWS, Job, RunPanel, csv_safe, from_timestamp, Tool, ToolError, _popen_kwargs, error, header, human_size, page_problem, panel
 from .. import register
-from ...i18n import tr
+from ...i18n import N_, tr
 
 CAT_SYS = "Système"
 CAT_FILES = "Fichiers"
@@ -445,7 +445,7 @@ class InstalledApps(Tool):
 
 
 class AppsPage(QWidget):
-    COLS = ["Nom", "Version", "Éditeur", "Installé le", "Taille", "Pour"]
+    COLS = [N_("Nom"), "Version", N_("Éditeur"), N_("Installé le"), N_("Taille"), N_("Pour")]
 
     def __init__(self, tool):
         super().__init__()
@@ -462,7 +462,7 @@ class AppsPage(QWidget):
         row.addWidget(self.count)
         lay.addLayout(row)
         self.table = QTableWidget(0, len(self.COLS))
-        self.table.setHorizontalHeaderLabels(self.COLS)
+        self.table.setHorizontalHeaderLabels([tr(c) for c in self.COLS])
         h = self.table.horizontalHeader()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for c in range(1, len(self.COLS)):
@@ -543,7 +543,7 @@ class AppsPage(QWidget):
             return
         with open(p, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, delimiter=";")
-            w.writerow(self.COLS)
+            w.writerow([tr(c) for c in self.COLS])
             for a in self.apps:
                 w.writerow(csv_safe([a.name, a.version, a.publisher, a.date, a.size // 1024 or "", a.source]))
         self.count.setText(tr("Exporté : {name}", name=Path(p).name))
