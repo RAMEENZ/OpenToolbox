@@ -10,7 +10,7 @@ from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
 
 from ...core import LIBREOFFICE_HINT, BatchTool, Opt, ToolError, find_exe, out_path, require_exe
 from .. import register
-from ...i18n import tr
+from ...i18n import N_, tr
 
 CAT = "Documents"
 OFFICE_EXT = ("doc", "docx", "odt", "rtf", "txt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp",
@@ -159,7 +159,7 @@ class ConvertDocuments(BatchTool):
     def process(self, job, path, o, out):
         src, dst = doc_family(path.suffix), DOC_FAMILY_OUT.get(o["fmt"])
         if src and dst and src != dst:
-            raise ToolError(tr("un {FAMILY_LABEL} ne peut pas devenir un {FAMILY_LABEL2} : choisissez {join}.", FAMILY_LABEL=FAMILY_LABEL[src], FAMILY_LABEL2=FAMILY_LABEL[dst], join=', '.join(k.upper() for k, v in DOC_FAMILY_OUT.items() if v == src)))
+            raise ToolError(tr("un {FAMILY_LABEL} ne peut pas devenir un {FAMILY_LABEL2} : choisissez {join}.", FAMILY_LABEL=tr(FAMILY_LABEL[src]), FAMILY_LABEL2=tr(FAMILY_LABEL[dst]), join=', '.join(k.upper() for k, v in DOC_FAMILY_OUT.items() if v == src)))
         if path.suffix.lower() == ".md":  # LibreOffice ne lit pas le Markdown : on passe par une page HTML
             with tempfile.TemporaryDirectory(prefix="otb-md-") as tmp:
                 html = Path(tmp) / f"{path.stem}.html"
@@ -177,7 +177,7 @@ DOC_FAMILY_IN = {**{e: "text" for e in ("doc", "docx", "odt", "rtf", "txt", "htm
                  **{e: "slides" for e in ("ppt", "pptx", "odp", "key")}}
 DOC_FAMILY_OUT = {"docx": "text", "odt": "text", "rtf": "text", "txt": "text", "html": "text", "epub": "text",
                   "xlsx": "sheet", "ods": "sheet", "csv": "sheet", "pptx": "slides", "odp": "slides"}
-FAMILY_LABEL = {"text": "document texte", "sheet": "tableur", "slides": "présentation"}
+FAMILY_LABEL = {"text": N_("document texte"), "sheet": N_("tableur"), "slides": N_("présentation")}
 
 
 def doc_family(suffix: str) -> str | None:

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QLine
 from ...core import Opt, Tool, ToolError, error, header, panel
 from .. import register
 from .essentiels import GeneratorTool, TransformTool
-from ...i18n import N_, tr
+from ...i18n import N_, num, tr
 
 CAT = "Texte et développement"
 
@@ -333,7 +333,7 @@ class NumberBases(TransformTool):
                     break
             binary = f"{a:b}"
             grouped = " ".join(reversed([binary[max(0, i - 4):i] for i in range(len(binary), 0, -4)]))
-            out.append(f"Décimal       {n:,}".replace(",", " ") + tr("\nHexadécimal   {sign}0x{a:X}\nBinaire       {sign}{grouped}\nOctal         {sign}0o{a:o}\nBase 36       {sign}{b36}\nBits          {bit_length}", sign=sign, a=a, grouped=grouped, b36=b36, bit_length=a.bit_length()))
+            out.append(tr("Décimal       {dec}\nHexadécimal   {sign}0x{a:X}\nBinaire       {sign}{grouped}\nOctal         {sign}0o{a:o}\nBase 36       {sign}{b36}\nBits          {bit_length}", dec=num(f"{n:,}"), sign=sign, a=a, grouped=grouped, b36=b36, bit_length=a.bit_length()))
         return "\n\n".join(out)
 
 
@@ -794,12 +794,12 @@ class SubnetCalc(TransformTool):
                 last = net.broadcast_address - (1 if net.prefixlen < 31 else 0)
                 lines += [tr("Masque           {netmask}", netmask=net.netmask), tr("Masque inverse   {hostmask}", hostmask=net.hostmask),
                           f"Broadcast        {net.broadcast_address}", tr("Première adresse {first}", first=first),
-                          tr("Dernière adresse {last}", last=last), tr("Hôtes utilisables {hosts}", hosts=f"{hosts:,}".replace(",", " "))]
+                          tr("Dernière adresse {last}", last=last), tr("Hôtes utilisables {hosts}", hosts=num(f"{hosts:,}"))]
                 b = ".".join(f"{int(x):08b}" for x in str(net.netmask).split("."))
                 lines.append(tr("Masque binaire   {b}", b=b))
             else:
                 lines += [tr("Première adresse {network_address}", network_address=net.network_address), tr("Dernière adresse {net}", net=net[-1]),
-                          tr("Adresses         {n}", n=f"{net.num_addresses:,}".replace(",", " "))]
+                          tr("Adresses         {n}", n=num(f"{net.num_addresses:,}"))]
             kind = (tr("privée") if iface.ip.is_private else tr("publique")) + (" (loopback)" if iface.ip.is_loopback else "") + \
                    (tr(" (lien local)") if iface.ip.is_link_local else "") + (" (multicast)" if iface.ip.is_multicast else "")
             lines.append(tr("Type             adresse {kind}", kind=kind))

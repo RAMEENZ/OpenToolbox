@@ -258,7 +258,7 @@ MAGIC = [
     (b"\x1f\x8b", 0, N_("Archive GZip"), "gz"), (b"BZh", 0, N_("Archive BZip2"), "bz2"), (b"\xfd7zXZ\x00", 0, N_("Archive XZ"), "xz"),
     (b"ustar", 257, N_("Archive TAR"), "tar"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", 0, N_("Document Office ancien (doc/xls/ppt/msg)"), "doc"),
     (b"{\\rtf", 0, N_("Document RTF"), "rtf"), (b"ID3", 0, N_("Audio MP3"), "mp3"), (b"\xff\xfb", 0, N_("Audio MP3"), "mp3"),
-    (b"\xff\xf3", 0, N_("Audio MP3"), "mp3"), (b"fLaC", 0, N_("Audio FLAC"), "flac"), (b"OggS", 0, "Audio/vidéo Ogg", "ogg"),
+    (b"\xff\xf3", 0, N_("Audio MP3"), "mp3"), (b"fLaC", 0, N_("Audio FLAC"), "flac"), (b"OggS", 0, N_("Audio/vidéo Ogg"), "ogg"),
     (b"\x1aE\xdf\xa3", 0, N_("Vidéo Matroska/WebM"), "mkv"), (b"ftyp", 4, None, None), (b"MZ", 0, N_("Programme Windows"), "exe"),
     (b"\x7fELF", 0, N_("Programme Linux (ELF)"), ""), (b"SQLite format 3", 0, N_("Base SQLite"), "sqlite"),
     (b"wOFF", 0, N_("Police WOFF"), "woff"), (b"wOF2", 0, N_("Police WOFF2"), "woff2"), (b"\x00\x01\x00\x00", 0, N_("Police TrueType"), "ttf"),

@@ -778,13 +778,13 @@ class DownloadPage(QWidget):
         row.addStretch()
         lay.addLayout(row)
         self.form = OptionsForm([
-            Opt("mode", "Télécharger", "choice", "video",
-                [("video", "Vidéo (MP4)"), ("mp3", "Audio seul (MP3)"), ("m4a", "Audio seul (M4A, sans réencodage)")]),
-            Opt("height", "Qualité maximale", "choice", 1080,
-                [(4320, "Meilleure disponible"), (2160, "2160p (4K)"), (1440, "1440p"), (1080, "1080p"), (720, "720p"),
+            Opt("mode", tr("Télécharger"), "choice", "video",
+                [("video", tr("Vidéo (MP4)")), ("mp3", tr("Audio seul (MP3)")), ("m4a", tr("Audio seul (M4A, sans réencodage)"))]),
+            Opt("height", tr("Qualité maximale"), "choice", 1080,
+                [(4320, tr("Meilleure disponible")), (2160, "2160p (4K)"), (1440, "1440p"), (1080, "1080p"), (720, "720p"),
                  (480, "480p"), (360, "360p")], visible_if=("mode", ("video",))),
-            Opt("subs", "Télécharger aussi les sous-titres (fr, en)", "bool", False, visible_if=("mode", ("video",))),
-            Opt("playlist", "Télécharger toute la playlist si le lien en contient une", "bool", False),
+            Opt("subs", tr("Télécharger aussi les sous-titres (fr, en)"), "bool", False, visible_if=("mode", ("video",))),
+            Opt("playlist", tr("Télécharger toute la playlist si le lien en contient une"), "bool", False),
         ], memory_key=tool.id)
         box, _ = panel(tr("Réglages"), self.form)
         lay.addWidget(box)

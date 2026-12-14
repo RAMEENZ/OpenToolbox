@@ -34,6 +34,8 @@ SAMPLE = "Hello world! Sample text with accents: é à ç; link https://example.
 def main() -> int:
     errors: list[str] = []
     assert tr("Annuler") == "Cancel", "catalogue anglais non chargé"
+    from opentoolbox.tools.utilitaires.essentiels import fmt_num
+    assert fmt_num(1234567.5) == "1,234,567.5" and fmt_num(1 / 3) == "0.33333333", "nombres à l'anglaise"
     tools = load_all()
     for t in tools:
         try:

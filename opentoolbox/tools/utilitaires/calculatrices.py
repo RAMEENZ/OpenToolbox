@@ -18,13 +18,13 @@ from ...core import Opt, Tool, ToolError, header, notify, panel
 from .. import register
 from ..texte.essentiels import TransformTool
 from .essentiels import fmt_num
-from ...i18n import N_, tr
+from ...i18n import N_, num, tr
 
 CAT = "Utilitaires"
 
 
 def money(x: float) -> str:
-    return f"{x:,.2f} €".replace(",", " ").replace(".", ",")
+    return num(f"{x:,.2f}") + " €"
 
 
 def spin(lo=0.0, hi=1e12, val=0.0, dec=2, suffix="", step=1.0) -> QDoubleSpinBox:
@@ -159,7 +159,7 @@ class Calculator(TransformTool):
                     else:
                         v = safe_eval(t, variables)
                 variables["ans"] = v
-                out.append("= " + (fmt_num(v) if isinstance(v, float) else f"{v:,}".replace(",", " ")))
+                out.append("= " + (fmt_num(v) if isinstance(v, float) else num(f"{v:,}")))
             except ToolError as e:
                 out.append(f"⚠ {e}")
         return "\n".join(out)
@@ -286,9 +286,9 @@ class EverydayPage(QWidget):
             r = percents(a.value(), b.value(), P)
             lines = [tr("{fmt_num_P} % de A = <b>{fmt_num}</b>", fmt_num_P=fmt_num(P), fmt_num=fmt_num(r['part'])),
                      f"A + {fmt_num(P)} % = <b>{fmt_num(r['plus'])}</b> &nbsp;•&nbsp; "
-                     f"A − {fmt_num(P)} % (remise) = <b>{fmt_num(r['minus'])}</b>"]
+                     + tr("A − {P} % (remise) = <b>{minus}</b>", P=fmt_num(P), minus=fmt_num(r['minus']))]
             if r["change"] is not None:
-                lines.append(f"Évolution de A vers B : <b>{r['change']:+.2f} %</b>".replace(".", ","))
+                lines.append(tr("Évolution de A vers B : <b>{change} %</b>", change=num(f"{r['change']:+.2f}")))
             if r["share"] is not None:
                 lines.append(tr("A représente <b>{fmt_num} %</b> de B", fmt_num=fmt_num(r['share'])))
             if r["before"] is not None:
@@ -453,7 +453,7 @@ class LoanPage(QWidget):
         self.years.setRange(1, 40)
         self.years.setValue(20)
         self.years.setSuffix(" ans")
-        self.ins = spin(0, 5, 0.30, 2, " % (assurance)", 0.01)
+        self.ins = spin(0, 5, 0.30, 2, tr(" % (assurance)"), 0.01)
         for lab, wd in ((tr("Montant emprunté"), self.cap), (tr("Taux annuel"), self.rate), (tr("Durée"), self.years),
                         (tr("Assurance emprunteur"), self.ins)):
             f.addRow(lab, wd)
@@ -651,7 +651,7 @@ class WorldClockPage(QWidget):
             it.setFont(f)
             self.table.setItem(r, 0, QTableWidgetItem(tr(name)))
             self.table.setItem(r, 1, it)
-            self.table.setItem(r, 2, QTableWidgetItem(tr("même heure") if diff == 0 else f"{diff:+g} h".replace(".", ",")))
+            self.table.setItem(r, 2, QTableWidgetItem(tr("même heure") if diff == 0 else num(f"{diff:+g}") + " h"))
         self.table.resizeColumnsToContents()
 
 
@@ -1046,7 +1046,7 @@ class RatioPage(QWidget):
         self.nw.setValue(1280)
         self.nw.setSuffix(" px")
         f.addRow(tr("Nouvelle largeur"), self.nw)
-        self.inch = spin(0, 500, 27, 1, " pouces", 0.5)
+        self.inch = spin(0, 500, 27, 1, tr(" pouces"), 0.5)
         f.addRow(tr("Diagonale de l'écran"), self.inch)
         bl.addLayout(f)
         lay.addWidget(box)
@@ -1064,16 +1064,17 @@ class RatioPage(QWidget):
         named = {(16, 9): "16:9", (4, 3): "4:3", (3, 2): "3:2", (1, 1): "1:1", (21, 9): "21:9", (16, 10): "16:10",
                  (9, 16): "9:16", (5, 4): "5:4", (4, 5): "4:5", (64, 27): "≈ 21:9", (43, 18): "≈ 21:9"}
         approx = min(named, key=lambda k: abs(k[0] / k[1] - W / H))
-        lines = [f"Ratio exact : <b>{rw}:{rh}</b> ({W / H:.4f})".replace(".", ",") +
+        lines = [tr("Ratio exact : <b>{rw}:{rh}</b> ({ratio})", rw=rw, rh=rh, ratio=num(f"{W / H:.4f}")) +
                  (tr(" — proche de {named}", named=named[approx]) if (rw, rh) != approx else ""),
-                 f"Mégapixels : {W * H / 1e6:.2f} Mpx".replace(".", ",")]
+                 tr("Mégapixels : {mpx} Mpx", mpx=num(f"{W * H / 1e6:.2f}"))]
         if self.nw.value():
             lines.append(tr("Pour une largeur de {value} px → hauteur <b>{round} px</b>", value=self.nw.value(), round=round(self.nw.value() * H / W)))
         if self.inch.value():
             ppi = math.hypot(W, H) / self.inch.value()
             wi = self.inch.value() * W / math.hypot(W, H) * 2.54
             hi = self.inch.value() * H / math.hypot(W, H) * 2.54
-            lines.append(f"Densité : <b>{ppi:.0f} PPP</b> — dalle d'environ {wi:.1f} × {hi:.1f} cm".replace(".", ","))
+            lines.append(tr("Densité : <b>{ppi} PPP</b> — dalle d'environ {wi} × {hi} cm", ppi=f"{ppi:.0f}",
+                               wi=num(f"{wi:.1f}"), hi=num(f"{hi:.1f}")))
         self.res.setText("<br>".join(lines))
 
 

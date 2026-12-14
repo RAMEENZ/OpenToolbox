@@ -157,7 +157,7 @@ class WorkflowPage(QWidget):
         add_row = QHBoxLayout()
         self.picker = QComboBox()
         for t in sorted(chain_tools(), key=lambda t: (t.category, t.name)):
-            self.picker.addItem(f"{icon_for(t)}  {t.name}   — {t.category}", t.id)
+            self.picker.addItem(f"{icon_for(t)}  {t.name}   — {tr(t.category)}", t.id)
         add = QPushButton(tr("＋ Ajouter"))
         add.clicked.connect(self.add_step)
         add_row.addWidget(self.picker, 1)
@@ -262,9 +262,9 @@ class WorkflowPage(QWidget):
         self.chain_combo.clear()
         self.chain_combo.addItem(tr("(nouvelle chaîne)"), None)
         examples = {
-            "Photos pour le web": [("img-resize", {"mode": "long", "size": 1600}), ("img-metadata", {}),
+            tr("Photos pour le web"): [("img-resize", {"mode": "long", "size": 1600}), ("img-metadata", {}),
                                    ("img-compress", {})],
-            "Scans vers PDF léger": [("images-to-pdf", {}), ("pdf-ocr", {}), ("pdf-compress", {})],
+            tr("Scans vers PDF léger"): [("images-to-pdf", {}), ("pdf-ocr", {}), ("pdf-compress", {})],
         }
         chains = load_chains()
         if not chains:  # exemples proposés au premier lancement

@@ -142,11 +142,11 @@ class KeepAwakePage(QWidget):
         lay = QVBoxLayout(self)
         lay.addWidget(header(tool))
         self.form = OptionsForm([
-            Opt("dur", "Durée", "choice", 0, [(0, "Jusqu'à ce que je l'arrête"), (15, "15 minutes"), (30, "30 minutes"),
-                                              (60, "1 heure"), (120, "2 heures"), (240, "4 heures"), (480, "8 heures"),
-                                              (-1, "Personnalisée")]),
-            Opt("custom", "Minutes", "int", 90, minimum=1, maximum=10000, visible_if=("dur", (-1,))),
-            Opt("display", "Garder aussi l'écran allumé", "bool", True),
+            Opt("dur", tr("Durée"), "choice", 0, [(0, tr("Jusqu'à ce que je l'arrête")), (15, tr("15 minutes")), (30, tr("30 minutes")),
+                                              (60, tr("1 heure")), (120, tr("2 heures")), (240, tr("4 heures")), (480, tr("8 heures")),
+                                              (-1, tr("Personnalisée"))]),
+            Opt("custom", tr("Minutes"), "int", 90, minimum=1, maximum=10000, visible_if=("dur", (-1,))),
+            Opt("display", tr("Garder aussi l'écran allumé"), "bool", True),
         ])
         lay.addWidget(self.form)
         self.btn = QPushButton(tr("Activer"))
@@ -368,8 +368,8 @@ class DiskSpeed(Tool):
         lay = QVBoxLayout(w)
         lay.addWidget(header(self))
         form = OptionsForm([
-            Opt("folder", "Dossier à tester", "folder", str(Path.home())),
-            Opt("size", "Taille du test", "choice", 1024, [(256, "256 Mo"), (1024, "1 Go"), (4096, "4 Go")]),
+            Opt("folder", tr("Dossier à tester"), "folder", str(Path.home())),
+            Opt("size", tr("Taille du test"), "choice", 1024, [(256, tr("256 Mo")), (1024, tr("1 Go")), (4096, tr("4 Go"))]),
         ])
         lay.addWidget(form)
         panel = RunPanel(tr("Démarrer le test"))
