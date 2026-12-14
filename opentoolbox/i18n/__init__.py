@@ -108,7 +108,7 @@ def is_text(v) -> bool:
 
 
 def translate_opt(o):
-    changes = {a: tr(getattr(o, a)) for a in OPT_ATTRS if getattr(o, a)}
+    changes: dict[str, object] = {a: tr(getattr(o, a)) for a in OPT_ATTRS if getattr(o, a)}
     if o.kind == "str" and is_text(o.default):
         changes["default"] = tr(o.default)
     if o.choices:

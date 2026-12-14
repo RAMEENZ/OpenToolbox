@@ -608,6 +608,8 @@ class EraserPage(_ImagePage):
 
         self.go.setEnabled(False)
         self.status.setText(tr("Effacement en cours…"))
+        if self.job is not None:
+            self.job.deleteLater()  # le précédent est terminé
         self.job = Job(work, self)
         self.job.logged.connect(self.status.setText)
         self.job.succeeded.connect(self._done)

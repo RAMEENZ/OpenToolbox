@@ -104,7 +104,7 @@ def _fetch(job: Job | None, url: str, dest: Path, label: str, expected: str) -> 
     digest = hashlib.sha256()
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
-    req = urllib.request.Request(url, headers=UA)
+    req = urllib.request.Request(url, headers=UA)  # noqa: S310 (adresses https figées)
     try:
         with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:  # noqa: S310 (https fixes)
             total = int(r.headers.get("Content-Length") or 0)

@@ -66,10 +66,10 @@ class BatchTool(Tool):
     # options qui modifient ou suppriment les fichiers d'origine (désactivées par défaut via MCP)
     modifies_inputs: tuple[str, ...] = ()
 
-    def process(self, job: Job, path: Path, opts: dict, out: Path):  # -> Path | list[Path] | None
+    def process(self, job: Job, path: Path, opts: dict, out: Path | None):  # -> Path | list[Path] | None
         raise NotImplementedError
 
-    def process_all(self, job: Job, paths: list[Path], opts: dict, out: Path):
+    def process_all(self, job: Job, paths: list[Path], opts: dict, out: Path | None):
         raise NotImplementedError
 
     def validate(self, opts: dict) -> str | None:

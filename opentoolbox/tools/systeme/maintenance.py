@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ...core import IS_MAC, IS_WINDOWS, RunPanel, csv_safe, from_timestamp, Tool, ToolError, _popen_kwargs, error, header, human_size, page_problem, panel
+from ...core import IS_MAC, IS_WINDOWS, Job, RunPanel, csv_safe, from_timestamp, Tool, ToolError, _popen_kwargs, error, header, human_size, page_problem, panel
 from .. import register
 from ...i18n import tr
 
@@ -87,7 +87,7 @@ def clean_targets() -> list[CleanTarget]:
         t.append(CleanTarget("apps", tr("Autres caches d'applications (~/Library/Caches)"), [caches], 0, default=False))
     else:
         cache = Path(os.environ.get("XDG_CACHE_HOME") or home / ".cache")
-        t.append(CleanTarget("temp", tr("Fichiers temporaires (/tmp, les vôtres)"), [Path("/tmp"), Path("/var/tmp")], 24))
+        t.append(CleanTarget("temp", tr("Fichiers temporaires (/tmp, les vôtres)"), [Path("/tmp"), Path("/var/tmp")], 24))  # noqa: S108 (nettoyage des dossiers temporaires du système)
         t.append(CleanTarget("browsers", tr("Caches des navigateurs"), [cache / n for n in (
             "google-chrome", "chromium", "mozilla", "BraveSoftware", "microsoft-edge", "vivaldi")], 0))
         t.append(CleanTarget("thumbs", tr("Miniatures"), [cache / "thumbnails"], 0))
@@ -318,7 +318,7 @@ def windows_apps() -> list[App]:
                 with sub:
                     def val(n, default=""):
                         try:
-                            return winreg.QueryValueEx(sub, n)[0]
+                            return winreg.QueryValueEx(sub, n)[0]  # noqa: B023 (appelée dans la même itération)
                         except OSError:
                             return default
                     name = str(val("DisplayName")).strip()
@@ -483,6 +483,7 @@ class AppsPage(QWidget):
         lay.addLayout(row)
         self.apps: list[App] = []
         self._loaded = False
+        self.job: Job | None = None
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -491,11 +492,24 @@ class AppsPage(QWidget):
             self.refresh()
 
     def refresh(self):
-        try:
-            self.apps = installed_apps()
-        except Exception as e:  # noqa: BLE001
-            page_problem(self, tr("Lecture impossible : {e}", e=e))
+        if self.job is not None and self.job.isRunning():
             return
+
+        def work(job):  # gestionnaires de paquets (dpkg, rpm, flatpak…) : hors du thread de l'interface
+            try:
+                return installed_apps()
+            except Exception as e:  # noqa: BLE001
+                raise ToolError(str(e)) from e
+
+        if self.job is not None:
+            self.job.deleteLater()  # le précédent est terminé
+        self.job = Job(work, self)
+        self.job.succeeded.connect(self.loaded)
+        self.job.failed.connect(lambda e: page_problem(self, tr("Lecture impossible : {e}", e=e)))
+        self.job.start()
+
+    def loaded(self, apps):
+        self.apps = apps
         page_problem(self)
         self.fill()
 
@@ -921,7 +935,7 @@ def wifi_profiles() -> list[tuple[str, str, str]]:
                            capture_output=True, timeout=30, **_popen_kwargs())
             for f in sorted(Path(tmp).glob("*.xml")):
                 try:
-                    root = ET.parse(f).getroot()
+                    root = ET.parse(f).getroot()  # noqa: S314 (XML écrit par netsh)
                 except ET.ParseError:
                     continue
                 ns = {"w": root.tag.split("}")[0].strip("{")}
@@ -1041,6 +1055,7 @@ class WifiPage(QWidget):
         lay.addLayout(row)
         self.items: list[tuple[str, str, str]] = []
         self._loaded = False
+        self.job: Job | None = None
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -1049,11 +1064,24 @@ class WifiPage(QWidget):
             self.load()
 
     def load(self):
-        try:
-            self.items = wifi_profiles()
-        except (ToolError, OSError, subprocess.SubprocessError) as e:
-            page_problem(self, tr("Lecture impossible : {e}", e=e))
+        if self.job is not None and self.job.isRunning():
             return
+
+        def work(job):  # netsh / nmcli (un appel par réseau) : hors du thread de l'interface
+            try:
+                return wifi_profiles()
+            except (OSError, subprocess.SubprocessError) as e:
+                raise ToolError(str(e)) from e
+
+        if self.job is not None:
+            self.job.deleteLater()  # le précédent est terminé
+        self.job = Job(work, self)
+        self.job.succeeded.connect(self.loaded)
+        self.job.failed.connect(lambda e: page_problem(self, tr("Lecture impossible : {e}", e=e)))
+        self.job.start()
+
+    def loaded(self, items):
+        self.items = items
         page_problem(self)
         self.fill()
 

@@ -406,7 +406,7 @@ def local_ips() -> list[str]:
 def http_get(url: str, timeout: float = 8) -> tuple[int, dict, bytes, float]:
     import urllib.request
 
-    req = urllib.request.Request(url, headers={"User-Agent": "OpenToolbox"})
+    req = urllib.request.Request(url, headers={"User-Agent": "OpenToolbox"})  # noqa: S310 (http(s) vérifié par l'appelant)
     t0 = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (URL saisie par l'utilisateur)
@@ -556,6 +556,9 @@ class NetworkPage(QWidget):
             self.panel.set_status(tr("Saisissez une adresse de site."), "err")
             return
         url = t if "://" in t else f"https://{t}"
+        if not url.lower().startswith(("http://", "https://")):  # urlopen lirait aussi file:// et ftp://
+            self.panel.set_status(tr("Seules les adresses http:// et https:// sont acceptées."), "err")
+            return
 
         def work(job: Job):
             import ssl
@@ -589,7 +592,7 @@ class NetworkPage(QWidget):
                             ctx.wrap_socket(s, server_hostname=host) as ss:
                         cert = ss.getpeercert()
                     exp = dt.datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")
-                    left = (exp - dt.datetime.utcnow()).days
+                    left = (exp - dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)).days
                     issuer = dict(x[0] for x in cert.get("issuer", ())).get("organizationName", "?")
                     job.log(tr("  Certificat : émis par {issuer}, expire le {exp:%d/%m/%Y} (dans {left} jours)", issuer=issuer, exp=exp, left=left))
                 except (OSError, ssl.SSLError, KeyError, ValueError) as e:

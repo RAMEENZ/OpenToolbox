@@ -1163,7 +1163,7 @@ class FakeData(GeneratorTool):
         bad = [f for f in fields if f not in known]
         if bad or not fields:
             raise ToolError(tr("champ(s) inconnu(s) : {v}. Disponibles : {join}", v=', '.join(bad) or '(aucun)', join=', '.join(sorted(known))))
-        rnd = random.Random()
+        rnd = random.Random()  # noqa: S311 (données de test fictives)
         rows = [self.row(i, fields, rnd) for i in range(o["count"])]
         if o["fmt"] == "json":
             return json.dumps(rows, indent=2, ensure_ascii=False)
@@ -1171,7 +1171,7 @@ class FakeData(GeneratorTool):
             def q(v):
                 return str(v).upper() if isinstance(v, bool) else str(v) if isinstance(v, (int, float)) else \
                     "'" + str(v).replace("'", "''") + "'"
-            return "\n".join(f"INSERT INTO personnes ({', '.join(fields)}) VALUES ({', '.join(q(r[f]) for f in fields)});"
+            return "\n".join(f"INSERT INTO personnes ({', '.join(fields)}) VALUES ({', '.join(q(r[f]) for f in fields)});"  # noqa: S608 (SQL généré pour l'utilisateur, jamais exécuté)
                              for r in rows)
         if o["fmt"] == "md":
             from .essentiels import _markdown

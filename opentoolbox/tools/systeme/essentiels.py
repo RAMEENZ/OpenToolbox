@@ -519,18 +519,21 @@ def battery_info() -> list[str]:
             lines.append(_charge(b))
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "battery.xml"
-            r = subprocess.run(["powercfg", "/batteryreport", "/xml", "/output", str(out)], capture_output=True,
-                               **_popen_kwargs())
-            if r.returncode == 0 and out.exists():
+            try:
+                r = subprocess.run(["powercfg", "/batteryreport", "/xml", "/output", str(out)], capture_output=True,
+                                   timeout=30, **_popen_kwargs())
+            except (OSError, subprocess.TimeoutExpired):
+                r = None
+            if r is not None and r.returncode == 0 and out.exists():
                 import xml.etree.ElementTree as ET
 
-                root = ET.parse(out).getroot()
+                root = ET.parse(out).getroot()  # noqa: S314 (XML écrit par powercfg)
                 for bat in root.iter():
                     if bat.tag.endswith("}Battery"):
                         vals = {c.tag.split("}")[-1]: (c.text or "") for c in bat}
                         design = int(vals.get("DesignCapacity") or 0)
                         full = int(vals.get("FullChargeCapacity") or 0)
-                        lines += [f"Batterie : {vals.get('Manufacturer', '')} {vals.get('Id', '')}".strip(),
+                        lines += [tr("Batterie : {name}", name=f"{vals.get('Manufacturer', '')} {vals.get('Id', '')}".strip()),
                                   tr("Capacité d'origine : {design:.1f} Wh", design=design / 1000),
                                   tr("Capacité actuelle maximale : {full:.1f} Wh", full=full / 1000)]
                         if design:
@@ -542,7 +545,7 @@ def battery_info() -> list[str]:
     for bat in sorted(base.glob("BAT*")) if base.exists() else []:
         def rd(name):
             try:
-                return (bat / name).read_text().strip()
+                return (bat / name).read_text().strip()  # noqa: B023 (appelée dans la même itération)
             except OSError:
                 return ""
 
@@ -550,7 +553,7 @@ def battery_info() -> list[str]:
         design = rd("energy_full_design") or rd("charge_full_design")
         unit = "Wh" if rd("energy_full") else "Ah"
         lines.append(f"■ {bat.name} : {rd('manufacturer')} {rd('model_name')} ({rd('technology')})")
-        lines.append(f"  Charge : {rd('capacity')} % — {rd('status')}")
+        lines.append(tr("  Charge : {capacity} % — {status}", capacity=rd('capacity'), status=rd('status')))
         if full and design:
             lines.append(tr("  Capacité d'origine : {int_design:.1f} {unit}", int_design=int(design) / 1e6, unit=unit))
             lines.append(tr("  Capacité actuelle maximale : {int_full:.1f} {unit}", int_full=int(full) / 1e6, unit=unit))
@@ -646,7 +649,14 @@ class SystemInfo(Tool):
         lay.addLayout(row)
 
         def refresh():
-            txt.setPlainText("\n".join(system_info() + ["", "— Batterie —"] + battery_info()))
+            # programmes externes (powercfg, ioreg…) : hors du thread de l'interface
+            ref.setEnabled(False)
+            job = Job(lambda j: "\n".join(system_info() + ["", tr("— Batterie —")] + battery_info()), w)
+            job.succeeded.connect(txt.setPlainText)
+            job.failed.connect(txt.setPlainText)
+            job.finished.connect(lambda: ref.setEnabled(True))
+            job.finished.connect(job.deleteLater)
+            job.start()
 
         ref.clicked.connect(refresh)
         cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(txt.toPlainText()))

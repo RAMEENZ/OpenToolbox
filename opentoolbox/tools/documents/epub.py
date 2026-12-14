@@ -179,7 +179,7 @@ class MakeEpub(BatchTool):
             dropped: set = set()  # images retirées qui sont elles-mêmes des éléments du chapitre
 
             def drop(img):
-                dropped.add(id(img))
+                dropped.add(id(img))  # noqa: B023 (appelée dans la même itération)
                 img.drop_tree()
 
             for img in [i for e in els for i in ([e] if e.tag == "img" else e.xpath(".//img"))]:

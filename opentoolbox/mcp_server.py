@@ -165,15 +165,37 @@ def local_path(raw: Any, what: str) -> Path:
     p = Path(s).expanduser()
     if not p.is_absolute():
         raise ToolError(f"{what} : chemin relatif refusé (« {s} ») ; donnez un chemin absolu.")
-    if ALLOWED_ROOTS:  # résolu : un lien symbolique ou « .. » ne fait pas sortir des dossiers autorisés
-        try:
-            r = p.resolve()
-        except (OSError, ValueError, RuntimeError):
-            raise ToolError(f"{what} : chemin invalide.")
-        if not any(r == root or r.is_relative_to(root) for root in ALLOWED_ROOTS):
-            raise ToolError(f"{what} : en dehors des dossiers autorisés par l'utilisateur ("
-                            + ", ".join(str(x) for x in ALLOWED_ROOTS) + ").")
+    try:
+        inside = within_allowed(p)  # résolu : un lien symbolique ou « .. » ne fait pas sortir des dossiers autorisés
+    except (OSError, ValueError, RuntimeError):
+        raise ToolError(f"{what} : chemin invalide.")
+    if not inside:
+        raise ToolError(f"{what} : en dehors des dossiers autorisés par l'utilisateur ("
+                        + ", ".join(str(x) for x in ALLOWED_ROOTS) + ").")
     return p
+
+
+def within_allowed(p: Path) -> bool:
+    if not ALLOWED_ROOTS:
+        return True
+    r = p.resolve()
+    return any(r == root or r.is_relative_to(root) for root in ALLOWED_ROOTS)
+
+
+def check_links(d: Path) -> None:
+    """Un dossier donné par l'IA ne doit pas contenir de lien (symbolique ou jonction) vers l'extérieur des dossiers
+    autorisés : les outils qui le parcourent (archive ZIP, liste…) liraient le fichier visé."""
+    if not ALLOWED_ROOTS:
+        return
+    for x in d.rglob("*"):
+        if not (x.is_symlink() or x.is_junction()):
+            continue
+        try:
+            inside = within_allowed(x)
+        except (OSError, ValueError, RuntimeError):  # boucle de liens, chemin illisible
+            inside = False
+        if not inside:
+            raise ToolError(f"dossier {d} : le lien {x} mène en dehors des dossiers autorisés par l'utilisateur.")
 
 
 def _forbidden_outputs() -> list[Path]:
@@ -223,10 +245,10 @@ def coerce(o: Opt, value: Any) -> Any:
                 raise ToolError(f"« {o.key} » doit être entre {int(o.minimum)} et {int(o.maximum)}.")
             return v
         if o.kind == "float":
-            v = float(str(value).replace(",", "."))
-            if not o.minimum <= v <= o.maximum:
+            f = float(str(value).replace(",", "."))
+            if not o.minimum <= f <= o.maximum:
                 raise ToolError(f"« {o.key} » doit être entre {o.minimum:g} et {o.maximum:g}.")
-            return v
+            return f
         if o.kind == "choice":
             for v, _ in _choices(o):
                 if v == value or str(v) == str(value):
@@ -314,7 +336,7 @@ class Exposed:
             "inputSchema": {"type": "object", "properties": props, "required": required, "additionalProperties": False},
             "annotations": {
                 "title": t.name,
-                "readOnlyHint": self.kind != "batch" or (not t.writes_output and not self.destructive),
+                "readOnlyHint": self.kind != "batch" or (not getattr(t, "writes_output", True) and not self.destructive),
                 "destructiveHint": self.destructive,
                 "idempotentHint": self.kind != "batch",
                 "openWorldHint": False,
@@ -354,6 +376,7 @@ def collect_files(tool: BatchTool, raw: Any) -> list[Path]:
         if not p.exists():
             raise ToolError(f"fichier introuvable : {p}")
         if p.is_dir():
+            check_links(p)
             if tool.accept_dirs:
                 paths.append(p)
             else:
@@ -366,8 +389,7 @@ def collect_files(tool: BatchTool, raw: Any) -> list[Path]:
         else:
             raise ToolError(f"format non pris en charge par « {tool.name} » : {p.name} "
                             f"(formats acceptés : {', '.join(exts)})")
-    seen: set[Path] = set()
-    uniq = [p for p in paths if not (p in seen or seen.add(p))]
+    uniq = list(dict.fromkeys(paths))  # sans doublons, dans l'ordre
     if len(uniq) < tool.min_files:
         raise ToolError(f"« {tool.name} » demande au moins {tool.min_files} fichiers.")
     return uniq
@@ -599,7 +621,7 @@ class Server:
             else:
                 self.fail(rid, -32602, f"Outil inconnu : {name}")
                 return
-        ex = self.get_tools().get(name)
+        ex = self.get_tools().get(name) if isinstance(name, str) else None
         if ex is None:
             self.fail(rid, -32602, f"Outil inconnu : {name}")
             return
@@ -684,7 +706,7 @@ class Server:
         report = [ln for ln in job.lines if not ln.startswith("→ ")]
         if report:
             lines += ["", "Journal :"] + report[-200:]
-        structured = {"files": files, "log": job.lines[-200:]}
+        structured: dict[str, Any] = {"files": files, "log": job.lines[-200:]}
         if out_dir:
             structured["output_dir"] = str(out_dir)
         return {"content": [{"type": "text", "text": "\n".join(lines)}], "structuredContent": structured}
@@ -714,8 +736,8 @@ def _std_streams():
 
         k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
         k32.GetStdHandle.restype = ctypes.c_void_p  # HANDLE 64 bits (int par défaut : tronqué)
-        fin = os.fdopen(msvcrt.open_osfhandle(k32.GetStdHandle(-10), os.O_RDONLY | os.O_BINARY), "rb")
-        fout = os.fdopen(msvcrt.open_osfhandle(k32.GetStdHandle(-11), os.O_WRONLY | os.O_BINARY), "wb")
+        fin = os.fdopen(msvcrt.open_osfhandle(k32.GetStdHandle(-10), os.O_RDONLY | os.O_BINARY), "rb")  # type: ignore[attr-defined]
+        fout = os.fdopen(msvcrt.open_osfhandle(k32.GetStdHandle(-11), os.O_WRONLY | os.O_BINARY), "wb")  # type: ignore[attr-defined, assignment]
         devnull = open(os.devnull, "w", encoding="utf-8")
         sys.stdout = devnull
         if sys.stderr is None:

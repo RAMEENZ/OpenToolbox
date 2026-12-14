@@ -321,7 +321,7 @@ def headless_qt_fonts() -> None:
 
 def _popen_kwargs(env: dict | None = None) -> dict:
     if IS_WINDOWS:
-        return {"creationflags": subprocess.CREATE_NO_WINDOW, "env": env}
+        return {"creationflags": subprocess.CREATE_NO_WINDOW, "env": env}  # type: ignore[attr-defined]
     return {"env": child_env(env)}
 
 

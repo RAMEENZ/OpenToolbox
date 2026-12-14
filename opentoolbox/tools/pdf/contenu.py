@@ -403,7 +403,7 @@ class PdfToExcel(BatchTool):
             dest = out_path(out, path, ".csv")
             with open(dest, "w", encoding="utf-8-sig", newline="") as f:
                 wr = csv.writer(f, delimiter=";")
-                for n, (pg, rows) in enumerate(tables):
+                for n, (_pg, rows) in enumerate(tables):
                     if n:
                         wr.writerow([])
                     wr.writerows(csv_safe(r) for r in rows)

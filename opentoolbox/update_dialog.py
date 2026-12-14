@@ -132,8 +132,8 @@ class UpdateDialog(QDialog):
 
     def restart(self):
         main = self.parent()
-        if main is not None and hasattr(main, "running_panels") and [p for p in main.running_panels()
-                                                                        if p is not self.panel]:
+        if main is not None and hasattr(main, "running_jobs") and [j for j in main.running_jobs()
+                                                                      if j is not self.panel.job]:
             QMessageBox.warning(self, tr("Mises à jour"), tr("Un traitement est en cours : attendez qu'il se termine "
                                 "avant de redémarrer."))
             return

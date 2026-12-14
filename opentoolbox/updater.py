@@ -87,7 +87,7 @@ def _get(url: str, limit: int = 1 << 20) -> bytes:
     """Petit fichier (signature, inventaire, liste des versions), lu en entier."""
     from .components import UA
 
-    req = urllib.request.Request(url, headers={**UA, "Accept": "application/vnd.github+json"})
+    req = urllib.request.Request(url, headers={**UA, "Accept": "application/vnd.github+json"})  # noqa: S310 (adresses https de GitHub)
     try:
         with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (adresses https de GitHub)
             data = r.read(limit + 1)
@@ -210,9 +210,9 @@ def _extract(job: Job, archive: Path, dest: Path) -> Path:
                 if not (dest / n).resolve().is_relative_to(root):
                     raise ToolError(tr("archive de mise à jour suspecte ({n}) : refusée.", n=n))
             if not IS_MAC:
-                z.extractall(dest)
+                z.extractall(dest)  # noqa: S202 (chemins vérifiés ci-dessus)
         if IS_MAC:  # ditto garde les liens symboliques, les droits et les signatures de l'application
-            job.exec_cmd(["/usr/bin/ditto", "-x", "-k", archive, dest])
+            job.exec_cmd(["/usr/bin/ditto", "-x", "-k", str(archive), str(dest)])
     else:
         with tarfile.open(archive) as t:
             t.extractall(dest, filter="data")  # refuse les chemins hors du dossier et les liens dangereux
@@ -348,10 +348,10 @@ def launch_installer(stage: Path, relaunch: bool = True) -> None:
         # surtout pas DETACHED_PROCESS : sans console, powershell.exe quitte aussitôt (code 0) sans lancer le script,
         # et la mise à jour n'était jamais installée. CREATE_NO_WINDOW lui donne une console invisible.
         # BREAKAWAY_FROM_JOB : survivre à l'application si elle tourne dans un « job » Windows (refusé parfois)
-        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
         try:
             subprocess.Popen(cmd, close_fds=True, cwd=updates_dir(),
-                             creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB)
+                             creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB)  # type: ignore[attr-defined]
         except OSError:
             subprocess.Popen(cmd, close_fds=True, cwd=updates_dir(), creationflags=flags)
     else:
