@@ -843,7 +843,7 @@ class LoremIpsum(GeneratorTool):
     ]
 
     def generate(self, o):
-        rnd = random.Random()
+        rnd = random.Random()  # noqa: S311 (Lorem ipsum)
 
         def sentence():
             w = [rnd.choice(LOREM) for _ in range(rnd.randint(8, 16))]
@@ -946,7 +946,7 @@ class DataConverter(TransformTool):
             from xml.parsers.expat import ExpatError
 
             try:
-                pretty = minidom.parseString(text.strip().encode("utf-8")).toprettyxml(indent="  ")
+                pretty = minidom.parseString(text.strip().encode("utf-8")).toprettyxml(indent="  ")  # noqa: S318 (texte collé, expat sans entités externes)
             except ExpatError as e:
                 raise ToolError(tr("XML invalide : {e}", e=e))
             return "\n".join(line for line in pretty.splitlines() if line.strip())

@@ -52,9 +52,23 @@ include = ["opentoolbox*"]  # sous-paquets (core, tools.*) compris : « pip inst
 [tool.setuptools.package-data]
 opentoolbox = ["assets/*", "i18n/*.json"]
 
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+# B : pièges courants ; S : sécurité ; BLE : « except Exception » à justifier (noqa avec la raison)
+select = ["F", "E9", "B", "S", "BLE", "DTZ003"]
+# S603/S607 : subprocess avec une liste d'arguments, sans shell (voulu) ; B904/B905 : style ; S101 : assert de typage
+ignore = ["S603", "S607", "B904", "B905", "S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S311", "B023"]
+"packaging/*" = ["S"]
+
 [tool.mypy]
-# progressif : les modules les plus sensibles d'abord (mise à jour, serveur MCP, cœur), informatif en CI
-files = ["opentoolbox/updater.py", "opentoolbox/mcp_server.py", "opentoolbox/core", "opentoolbox/checksums.py"]
+# progressif : les modules les plus sensibles d'abord (mise à jour, serveur MCP, cœur, traduction), bloquant en CI
+files = ["opentoolbox/updater.py", "opentoolbox/mcp_server.py", "opentoolbox/core", "opentoolbox/checksums.py",
+         "opentoolbox/i18n"]
 python_version = "3.12"
 ignore_missing_imports = true
 follow_imports = "silent"

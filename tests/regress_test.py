@@ -165,6 +165,29 @@ check("MCP octet nul (avec dossiers autorisés)", refused(lambda: m.local_path(s
 m.set_allowed_roots([])
 check("MCP octet nul", refused(lambda: m.local_path(str(Path.home() / "a\x00b"), "f")))
 
+# lien symbolique dans un dossier autorisé vers l'extérieur : refusé aussi quand l'IA donne le dossier entier
+import tempfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as _tmp:
+    _allowed, _secret = Path(_tmp) / "autorise", Path(_tmp) / "secret.txt"
+    _allowed.mkdir()
+    _secret.write_text("secret", encoding="utf-8")
+    try:
+        (_allowed / "lien.txt").symlink_to(_secret)
+    except OSError:  # Windows sans le mode développeur : pas de lien symbolique possible
+        print("· lien symbolique impossible ici : cas ignoré")
+    else:
+        m.set_allowed_roots([str(_allowed)])
+        _zip = m.exposed_tools()["zip"].tool
+        _txt = next(e.tool for e in m.exposed_tools().values() if e.kind == "batch" and "txt" in e.tool.extensions)
+        check("MCP lien vers l'extérieur (fichier)", refused(lambda: m.collect_files(_txt, str(_allowed / "lien.txt"))))
+        check("MCP lien vers l'extérieur (dossier)", refused(lambda: m.collect_files(_txt, str(_allowed))))
+        check("MCP lien vers l'extérieur (dossier, ZIP)", refused(lambda: m.collect_files(_zip, str(_allowed))))
+        (_allowed / "lien.txt").unlink()
+        (_allowed / "a.txt").write_text("a", encoding="utf-8")
+        check("MCP dossier sans lien", not refused(lambda: m.collect_files(_txt, str(_allowed))))
+    m.set_allowed_roots([])
+
 # chemins saisis : nom trop long (Linux, macOS), octet nul → « introuvable », jamais d'exception
 from opentoolbox.core import existing_dir, existing_file  # noqa: E402
 

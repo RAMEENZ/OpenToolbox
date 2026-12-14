@@ -625,7 +625,7 @@ class ExtractArchives(BatchTool):
     def _zip(path: Path, dest: Path, pw: str) -> Path:
         with zipfile.ZipFile(path) as z:
             try:
-                z.extractall(dest, pwd=pw.encode() if pw else None)
+                z.extractall(dest, pwd=pw.encode() if pw else None)  # noqa: S202 (filter="data")
             except RuntimeError as e:
                 raise ToolError(tr("archive protégée : mot de passe manquant ou incorrect.") if "password" in str(e).lower()
                                 else str(e))

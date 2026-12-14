@@ -222,7 +222,7 @@ def tone(freq: float, secs: float, rate: int = 44100, kind: str = "sine") -> lis
     out = []
     for i in range(n):
         if kind == "noise":
-            s = random.uniform(-0.6, 0.6)
+            s = random.uniform(-0.6, 0.6)  # noqa: S311 (bruit audio)
         elif kind == "square":
             s = 0.4 if math.sin(2 * math.pi * freq * i / rate) >= 0 else -0.4
         elif kind == "sweep":  # balayage exponentiel 20 Hz → 20 kHz

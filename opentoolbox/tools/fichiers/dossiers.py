@@ -401,7 +401,7 @@ def taken_at(p: Path) -> tuple[dt.datetime, str]:
                 raw = ex.get_ifd(0x8769).get(36867) or ex.get(306)
             if raw:
                 return dt.datetime.strptime(str(raw).strip()[:19], "%Y:%m:%d %H:%M:%S"), "EXIF"
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110
             pass
     m = re.search(r"(20\d{2}|19\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]?(\d{2})?[-_.:]?(\d{2})?[-_.:]?(\d{2})?", p.stem)
     if m:
@@ -604,7 +604,7 @@ class MergeTextFiles(BatchTool):
     def process_all(self, job, paths, o, out):
         parts = []
         header = None
-        for i, p in enumerate(paths):
+        for p in paths:
             job.check()
             text, _ = read_text_any(p)
             text = text.replace("\r\n", "\n").rstrip("\n")

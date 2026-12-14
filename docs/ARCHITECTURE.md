@@ -135,7 +135,7 @@ vérification de mise à jour.
 
 | Déclencheur | Tâches |
 |---|---|
-| chaque envoi sur `main`, chaque pull request | `tests` : ruff, test de fumée, mise à jour, calculs, caviardage, liste des outils, mypy (informatif) |
+| chaque envoi sur `main`, chaque pull request | `tests` : ruff, test de fumée, mise à jour, calculs, caviardage, liste des outils, mypy (bloquant, sous Linux) |
 | tag `v*` (ou manuel) | `build` sur Windows, macOS et Linux : PyInstaller, composants intégrés, autotest, démarrage réel, test des liens LibreOffice, archives ; puis `release` : signature, attestation de provenance, publication |
 
 Les actions sont épinglées par empreinte de commit. Tests locaux :

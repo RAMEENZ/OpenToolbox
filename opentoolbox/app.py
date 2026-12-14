@@ -1005,9 +1005,10 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ fermeture
 
-    def running_panels(self) -> list[core.RunPanel]:
-        return [rp for s in self.pages.values() for rp in s.findChildren(core.RunPanel)
-                if rp.job is not None and rp.job.isRunning()]
+    def running_jobs(self) -> list[core.Job]:
+        # tous les Job de la fenêtre (pages, dialogues, vérification des mises à jour), pas seulement ceux d'un
+        # RunPanel : détruire un QThread actif fait planter
+        return [j for j in self.findChildren(core.Job) if j.isRunning()]
 
     # ------------------------------------------------------------------ zone de notification
 
@@ -1088,15 +1089,15 @@ class MainWindow(QMainWindow):
                                       "Clic droit sur l'icône → Quitter pour le fermer."), QApplication.windowIcon(), 5000)
             e.ignore()
             return
-        running = self.running_panels()
+        running = self.running_jobs()
         if running:
             # On ne détruit pas un QThread encore actif (plantage) : on annule, on masque la fenêtre
             # et on ferme réellement quand toutes les tâches se sont arrêtées.
             if not getattr(self, "_closing", False):
                 self._closing = True
                 self.settings.setValue("geometry", self.saveGeometry())
-                for rp in running:
-                    rp.cancel()
+                for j in running:
+                    j.cancel()
                 self.hide()
                 self._close_timer = QTimer(self, interval=200)
                 self._close_timer.timeout.connect(self.close)
@@ -1231,6 +1232,12 @@ def selftest() -> int:
         xsd = Path(facturx.__file__).parent / "xsd_and_schematron"
         ok &= xsd.is_dir() and iban.is_valid("FR7630006000011234567890189")
         lines.append(tr("Factur-X {v}: schémas {v2}", v=facturx.__version__ if hasattr(facturx, '__version__') else '', v2='présents' if xsd.is_dir() else 'ABSENTS'))
+        if getattr(sys, "frozen", False):  # logiciel hors ligne : pas de bibliothèques réseau inutilisées embarquées
+            import importlib.util
+
+            found = [m for m in ("huggingface_hub", "hf_xet", "httpx2", "fsspec") if importlib.util.find_spec(m)]
+            ok &= not found
+            lines.append(f"bibliothèques réseau inutilisées : {', '.join(found) or 'aucune'}")
         from . import updater
 
         lines.append(tr("mise à jour : {ASSET}, {v}", ASSET=updater.ASSET, v=updater.can_self_update() or 'possible'))

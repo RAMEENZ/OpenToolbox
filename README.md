@@ -40,6 +40,7 @@ calculer un prêt… <b>240 outils</b> réunis dans une seule application, sans 
 | 🧰 **240 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
+| 🌍 **Français ou anglais** | Interface en français ou en anglais (*English interface*) : Préférences › Langue. |
 | 🌓 **Clair ou sombre** | Suit le thème de votre système, ou choisissez-le. |
 
 ## 📸 Aperçu

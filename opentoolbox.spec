@@ -5,7 +5,11 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 
 hidden = collect_submodules("yt_dlp") + collect_submodules("opentoolbox.tools") + ["pillow_heif"]
 # moteurs d'IA : bibliothèques natives (les modèles se téléchargent à la demande)
-hidden += collect_submodules("sherpa_onnx") + collect_submodules("ctranslate2") + ["sentencepiece", "onnxruntime"]
+# ctranslate2 sans converters ni specs (conversion de modèles, inutile ici) : ils tirent transformers, torch et
+# huggingface_hub (bibliothèques réseau), embarqués jusqu'en 1.10.0
+hidden += collect_submodules("sherpa_onnx") + collect_submodules(
+    "ctranslate2", filter=lambda n: not n.startswith(("ctranslate2.converters", "ctranslate2.specs"))
+) + ["sentencepiece", "onnxruntime"]
 ai_libs = collect_dynamic_libs("sherpa_onnx") + collect_dynamic_libs("ctranslate2") + collect_dynamic_libs("onnxruntime")
 
 a = Analysis(
@@ -17,7 +21,10 @@ a = Analysis(
           + collect_data_files("iso4217"),
     hiddenimports=hidden,
     excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore",
-              "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtCharts", "PySide6.QtDataVisualization"],
+              "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtCharts", "PySide6.QtDataVisualization",
+              # bibliothèques réseau de Hugging Face, inutilisées (logiciel hors ligne) ; requests reste : factur-x
+              # l'importe au chargement (validation par un serveur Saxon local, jamais appelée ici)
+              "huggingface_hub", "hf_xet", "httpx2", "fsspec", "transformers", "torch"],
 )
 pyz = PYZ(a.pure)
 MAC = sys.platform == "darwin"

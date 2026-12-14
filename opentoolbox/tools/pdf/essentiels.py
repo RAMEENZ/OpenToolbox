@@ -277,7 +277,7 @@ class CompressPdf(BatchTool):
                     if im.mode == "CMYK":
                         im = im.convert("RGB")
                     img.replace(im, quality=quality)
-                except Exception:  # noqa: BLE001 - image non prise en charge : on la laisse
+                except Exception:  # noqa: BLE001, S112 (image non prise en charge : on la laisse)
                     continue
             page.compress_content_streams()
         w.compress_identical_objects()  # par défaut : supprime doublons et objets orphelins

@@ -385,7 +385,7 @@ class FacturXPage(QWidget):
         out = []
         for r in range(self.table.rowCount()):
             def cell(c):
-                it = self.table.item(r, c)
+                it = self.table.item(r, c)  # noqa: B023 (appelée dans la même itération)
                 return it.text().strip() if it else ""
             name = cell(0)
             if not name:

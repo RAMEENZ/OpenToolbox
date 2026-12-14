@@ -73,7 +73,10 @@ class Job(QThread):
                 stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE,
                 text=True, encoding="utf-8", errors="replace", cwd=cwd, **_popen_kwargs(env),
             )
+            if self.cancelled:  # annulé pendant le lancement : cancel() n'a pas encore pu voir self._proc
+                self._proc.kill()
             if stdin_text is not None:
+                assert self._proc.stdin
                 try:
                     self._proc.stdin.write(stdin_text)
                     self._proc.stdin.close()

@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QShortcut
@@ -20,6 +20,9 @@ from .base import APP_NAME, IS_MAC, IS_WINDOWS, child_env, human_size, make_outp
 from .jobs import Job
 from .model import BatchTool, Opt, Tool, run_batch
 from ..i18n import N_, tr
+
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QFileIconProvider
 
 
 class OptionsForm(QWidget):
@@ -51,6 +54,7 @@ class OptionsForm(QWidget):
         self._update_visibility()
 
     def _build(self, o: Opt):
+        w: Any  # un type de widget par sorte d'option
         if o.kind == "bool":
             w = QCheckBox(o.label)
             w.setChecked(bool(o.default))
@@ -153,6 +157,7 @@ class OptionsForm(QWidget):
     def _save(self):
         from ..theme import prefs
 
+        assert self.memory_key  # le minuteur d'enregistrement ne part qu'avec une clé
         prefs().save_tool_options(self.memory_key, {o.key: v for o, v in zip(self.opts, self.values().values())
                                                     if o.kind != "password"})
 
@@ -301,7 +306,7 @@ def page_problem(page: QWidget, text: str = "") -> None:
         lab.setObjectName("Warn")
         lab.setStyleSheet("color: #d9822b; font-weight: 600;")
         lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        page.layout().insertWidget(1, lab)
+        page.layout().insertWidget(1, lab)  # type: ignore[union-attr]
         page._problem_label = lab  # type: ignore[attr-defined]
     lab.setText(f"⚠ {text}" if text else "")
     lab.setVisible(bool(text))
@@ -331,8 +336,8 @@ def notify(title: str, message: str) -> None:
         app = QApplication.instance()
         tray = getattr(app, "_otb_tray", None)
         if tray is None:
-            tray = QSystemTrayIcon(app.windowIcon(), app)
-            app._otb_tray = tray  # type: ignore[attr-defined]
+            tray = QSystemTrayIcon(app.windowIcon(), app)  # type: ignore[union-attr]
+            app._otb_tray = tray  # type: ignore[union-attr]
         tray.show()
         tray.showMessage(title, message, QSystemTrayIcon.MessageIcon.Information, 6000)
 
@@ -377,7 +382,7 @@ class FileList(QWidget):
         self.extensions = tuple(e.lower().lstrip(".") for e in extensions)
         self.accept_dirs = accept_dirs
         self.placeholder = tr(placeholder)
-        self._icons = None
+        self._icons: QFileIconProvider | None = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -412,7 +417,7 @@ class FileList(QWidget):
         self.count_label.setObjectName("Muted")
         btns.addWidget(self.count_label)
         lay.addLayout(btns)
-        QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.list, activated=self._remove_selected,
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.list, activated=self._remove_selected,  # type: ignore[call-overload]
                   context=Qt.ShortcutContext.WidgetShortcut)
         self.list.model().rowsInserted.connect(self._emit)
         self.list.model().rowsRemoved.connect(self._emit)
@@ -711,6 +716,8 @@ class RunPanel(QWidget):
         self.cancel_btn.setEnabled(True)
         self.open_btn.setEnabled(False)
         self.set_status(tr("En cours…"))
+        if self.job is not None:
+            self.job.deleteLater()  # le précédent est terminé (isRunning() vérifié plus haut)
         self.job = Job(fn, self)
         self.job.logged.connect(self.log)
         self.job.progressed.connect(self._progress)
@@ -797,8 +804,8 @@ class BatchPage(QWidget):
         self.panel = RunPanel(tool.run_label, show_log=not tool.writes_output)
         lay.addWidget(self.panel, 2 if not tool.writes_output else 0)
         self.panel.run_btn.clicked.connect(self.run)
-        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.run)
-        QShortcut(QKeySequence("Ctrl+O"), self, activated=self.files._add_dialog)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.run)  # type: ignore[call-overload]
+        QShortcut(QKeySequence("Ctrl+O"), self, activated=self.files._add_dialog)  # type: ignore[call-overload]
 
     def _refresh_out_info(self):
         self.out_info.setText(tr("📁 Résultats : {output_label}", output_label=output_label()))

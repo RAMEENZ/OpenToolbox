@@ -240,7 +240,7 @@ class EverydayPage(QWidget):
 
     def _wire(self, fn, *widgets):
         for w in widgets:
-            sig = getattr(w, "valueChanged", None) or getattr(w, "currentIndexChanged")
+            sig = getattr(w, "valueChanged", None) or w.currentIndexChanged
             sig.connect(fn)
         self.updaters.append(fn)
 

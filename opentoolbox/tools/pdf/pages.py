@@ -469,7 +469,7 @@ class PdfBlankPages(BatchTool):
                 raise ToolError(tr("toutes les pages semblent blanches : choisissez une sensibilité plus stricte."))
             job.log(tr("{name} : page(s) supprimée(s) : {join}", name=path.name, join=', '.join(map(str, removed))))
         else:
-            for i, page in enumerate(r.pages):
+            for page in r.pages:
                 w.add_page(page)
                 if o["mode"] == "after":
                     w.add_blank_page(float(page.mediabox.width), float(page.mediabox.height))
