@@ -5,6 +5,7 @@ Merci de vouloir donner un coup de main. OpenToolbox est un projet jeune, mené 
 ## Par où commencer
 
 - **Tester** sur votre système (Windows, macOS Apple Silicon, une autre distribution Linux) et dire ce qui ne marche pas.
+- **Une faille de sécurité** : pas d'issue publique, voir [SECURITY.md](SECURITY.md).
 - **Signaler un bug ou proposer un outil** : [ouvrez une issue](https://github.com/RAMEENZ/OpenToolbox/issues/new). Donnez votre système, la version d'OpenToolbox, les étapes pour reproduire et, si possible, un fichier d'exemple sans données personnelles.
 - **Traduire** : le README, ou l'interface dans une nouvelle langue (un fichier `opentoolbox/i18n/<code>.json`, voir les issues [help wanted](https://github.com/RAMEENZ/OpenToolbox/labels/help%20wanted)).
 - **Ajouter ou améliorer un outil**.
@@ -48,6 +49,7 @@ Avant d'ouvrir une pull request :
 ## Tests
 
 ```bash
+python tests/run_all.py         # tous les tests, résumé à la fin (ou : run_all.py mcp regress)
 python tests/smoke_test.py      # chaque outil avec ses réglages par défaut (ou : smoke_test.py pdf-merge)
 python tests/options_test.py    # chaque valeur de chaque option
 python tests/regress_test.py    # chaque bug corrigé reste corrigé
@@ -76,7 +78,8 @@ Thanks for helping. OpenToolbox is a young project maintained by one person, so 
 - **Add a tool**: a tool is one class registered with `@register` in `opentoolbox/tools/<category>/` (`BatchTool`, `TransformTool`, `GeneratorTool` or a custom `Tool`). The first three show up in the MCP server automatically. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French).
 - **Run from source**: Python 3.12 with the CI versions: `python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps --no-build-isolation -e .`, then `.venv/bin/python -m opentoolbox` (other Python versions: `pip install -e ".[heic]"`, latest dependency versions).
 - **Displayed text**: wrap every new or changed UI string in `tr("…")` (or `N_("…")` for a module-level constant, translated where it is shown), run `python packaging/i18n_catalog.py --update`, then fill in its translation in `opentoolbox/i18n/en.json` (CI runs `--check`).
-- **Before a pull request**: run `python tests/smoke_test.py` and the tests that touch your change, regenerate the tool list with `python packaging/tool_list.py`, and keep `ruff check opentoolbox packaging tests` clean (rules in `pyproject.toml`). CI runs everything on Windows, macOS and Linux.
+- **Security issues**: no public issue, see [SECURITY.md](SECURITY.md).
+- **Before a pull request**: run `python tests/run_all.py` (or at least `smoke_test.py` and the tests that touch your change), regenerate the tool list with `python packaging/tool_list.py`, and keep `ruff check opentoolbox packaging tests` clean (rules in `pyproject.toml`). CI runs everything on Windows, macOS and Linux.
 - For a big change (a new language, a new module), open an issue first so we can agree on the approach.
 - Everything stays local: no network access the user did not ask for, no telemetry, and original files are never modified or overwritten.
 - By contributing, you agree to license your work under the project's MIT license.
