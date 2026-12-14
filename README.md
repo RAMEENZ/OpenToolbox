@@ -1,4 +1,8 @@
 <p align="center">
+  <b>Français</b> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <img src="docs/banner.png" alt="OpenToolbox : 240 outils pour vos PDF, images, vidéos, documents et fichiers, avec IA hors ligne" width="100%">
 </p>
 
