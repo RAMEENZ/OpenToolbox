@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/banner.png" alt="OpenToolbox: 240 tools for your PDFs, images, videos, documents and files, with offline AI" width="100%">
+  <img src="docs/banner.png" alt="OpenToolbox: 250 tools for your PDFs, images, videos, documents and files, with offline AI" width="100%">
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 <p align="center">
 Merge PDFs, compress videos, convert images, create an invoice, read the text of a scan,<br>
-calculate a loan… <b>240 tools</b> in a single app, with no ads, no account and no uploading your files to the Internet.
+calculate a loan… <b>250 tools</b> in a single app, with no ads, no account and no uploading your files to the Internet.
 </p>
 
 <p align="center">
@@ -41,7 +41,7 @@ calculate a loan… <b>240 tools</b> in a single app, with no ads, no account an
 |---|---|
 | 🔒 **Your files stay with you** | Everything is processed on your computer. No uploads, no account, no telemetry. |
 | 📦 **Nothing else to install** | FFmpeg, 7-Zip, OCR (28 languages), LibreOffice and the AI models are included: one download, and everything works offline, except the few tools whose job is to go online. |
-| 🧰 **240 tools, one app** | PDF, images, video, audio, documents, text, files, system and everyday calculations. |
+| 🧰 **250 tools, one app** | PDF, images, video, audio, documents, text, files, system and everyday calculations. |
 | ⚡ **Simple and fast** | Drop your files in and the app suggests the right tools. Batch processing, progress and cancel. |
 | 🇫🇷 **Made in France** | Numbers in words, VAT, IBAN/SIRET, public holidays, gross ↔ net salary, invoices… |
 | 🌓 **Light or dark** | Follows your system theme, or pick one yourself. |
@@ -86,9 +86,9 @@ Office → PDF, office conversions, PDF → Word, Markdown → PDF/HTML, **invoi
 
 </details>
 <details>
-<summary><b>🔤 Text and dev</b> — 45 tools</summary>
+<summary><b>🔤 Text and dev</b> — 48 tools</summary>
 
-JSON, Base64, URL, tracking links, case, cleanup, lines, word counter, Unicode, hash, JWT, timestamps, passwords, UUID, Lorem ipsum, regex, diff, colours, QR code, CSV ↔ JSON/Markdown/XML, HTML entities, escaping (JSON, SQL, shell…), slug, Morse, Caesar/ROT13/Vigenère, Roman numerals, number bases, numbers in words (cheques), YAML/TOML ↔ JSON, SQL formatter, extraction (e-mails, links, phone numbers, IBANs…), find/replace, spelling alphabets (Alpha, Bravo…), styled text for social media, chmod, CIDR subnets, HTTP codes, IBAN/SIRET/card/French social security/VAT number checks, encrypt a message, cron, fake test data, random draw, **barcodes**, 🤖 **offline translator** (7 languages, AI)
+JSON, Base64, URL, tracking links, case, cleanup, lines, word counter, Unicode, hash, JWT, timestamps, passwords, UUID, Lorem ipsum, regex, diff, colours, QR code, CSV ↔ JSON/Markdown/XML, HTML entities, escaping (JSON, SQL, shell…), slug, Morse, Caesar/ROT13/Vigenère/Rail Fence, Roman numerals, number bases, numbers in words (cheques), YAML/TOML ↔ JSON, SQL formatter, extraction (e-mails, links, phone numbers, IBANs…), find/replace, spelling alphabets (Alpha, Bravo…), styled text for social media, chmod, CIDR subnets, HTTP codes, IBAN/SIRET/card/French social security/VAT number checks, encrypt a message, cron, fake test data, random draw, **barcodes**, Punycode (international domains), **.htpasswd and Basic Auth**, **vCard business card**, 🤖 **offline translator** (7 languages, AI)
 
 </details>
 <details>
@@ -104,9 +104,9 @@ stay awake, dead pixels / keyboard cleaning, disk speed, Internet speed, system 
 
 </details>
 <details>
-<summary><b>🧰 Utilities</b> — 25 tools</summary>
+<summary><b>🧰 Utilities</b> — 32 tools</summary>
 
-unit converter, date calculator, calculator, everyday calculations (VAT, percentages, bill splitting, trip, gross ↔ net salary), loan and savings calculator, world clock, timer / stopwatch / Pomodoro, notepad, ratio and resolution, **income tax** (French 2026 brackets), **mileage allowance**, **paid leave**, **severance pay / mutual termination**, **rent review (IRL)**, **BMI and calories**, **recipe: scale the quantities**, French simulators for **unemployment benefits (ARE)**, **pension**, **prime d'activité**, **employer cost of an employee**, **micro-enterprise or SASU**, **property capital gains**, **notary fees**, **expense sharing** between friends, **cost of a trip**
+unit converter, date calculator, calculator, everyday calculations (VAT, percentages, bill splitting, trip, gross ↔ net salary), loan and savings calculator, world clock, timer / stopwatch / Pomodoro, notepad, ratio and resolution, **income tax** (French 2026 brackets), **mileage allowance**, **paid leave**, **severance pay / mutual termination**, **rent review (IRL)**, **BMI and calories**, **recipe: scale the quantities**, French simulators for **unemployment benefits (ARE)**, **pension**, **prime d'activité**, **employer cost of an employee**, **micro-enterprise or SASU**, **property capital gains**, **notary fees**, **expense sharing** between friends, **cost of a trip**, arithmetic (GCD, prime factors, quadratic equations), **statistics of a series**, **resistor color code**, quick physics (Ohm's law, storm distance, free fall, half-life), **sunrise, sunset and Moon phase**, **timesheet hours**, **electric car: charging and cost**
 
 </details>
 
@@ -227,7 +227,7 @@ from the Internet, which OpenToolbox deliberately refuses to open.
 
 The MCP server works in French (the source language), whatever the interface language.
 
-**Details**: 191 tools exposed (file processing, text, generators; not the interactive pages).
+**Details**: 201 tools exposed (file processing, text, generators; not the interactive pages).
 Compact mode (`--mcp --compact`) exposes only 3 tools (`find_tools`, `get_tool_schema`, `run_tool`), for clients
 that load the whole list into their context.
 

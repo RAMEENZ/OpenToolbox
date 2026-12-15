@@ -2,7 +2,7 @@
 
 <!-- Fichier généré par packaging/tool_list.py depuis le code : ne pas modifier à la main. -->
 
-OpenToolbox compte **240 outils**. La colonne MCP indique ceux qu'une IA peut appeler par le serveur MCP (outils sans page interactive ; « Aide › Connecter à une IA »).
+OpenToolbox compte **250 outils**. La colonne MCP indique ceux qu'une IA peut appeler par le serveur MCP (outils sans page interactive ; « Aide › Connecter à une IA »).
 
 ## 📄 PDF (40)
 
@@ -157,7 +157,7 @@ OpenToolbox compte **240 outils**. La colonne MCP indique ceux qu'une IA peut ap
 | Page web enregistrée en PDF ou EPUB | `web-to-pdf` | Transforme une page web enregistrée (HTML ou MHTML « fichier unique ») en PDF ou en livre EPUB propre, sans menus ni publicités, pour la lire ou l'archiver. | ✓ |
 | Résumer un document (IA) | `ai-summarize` | Résume un document, un PDF, un compte rendu ou une transcription, en paragraphes ou en points clés, sur votre ordinateur (modèle Qwen2.5, hors ligne). | ✓ |
 
-## ⌨️ Texte et développement (45)
+## ⌨️ Texte et développement (48)
 
 | Outil | Identifiant | Description | MCP |
 |---|---|---|---|
@@ -181,7 +181,7 @@ OpenToolbox compte **240 outils**. La colonne MCP indique ceux qu'une IA peut ap
 | Échapper une chaîne | `escape` | Échappe ou déséchappe du texte pour JSON, JavaScript, Python, regex, shell, SQL, CSV ou XML. | ✓ |
 | Créer un slug d'URL | `slug` | Transforme un titre en adresse web propre : « Été 2026 : nos idées ! » → ete-2026-nos-idees. | ✓ |
 | Code Morse | `morse` | Traduit du texte en morse (· —) et inversement. Le sens est détecté automatiquement. | ✓ |
-| Chiffres classiques (César, ROT13, Vigenère) | `cipher` | Codes secrets classiques : ROT13, César (décalage), Vigenère (clé), Atbash. Pour jouer ou les énigmes. | ✓ |
+| Chiffres classiques (César, ROT13, Vigenère) | `cipher` | Codes secrets classiques : ROT13, César (décalage), Vigenère (clé), Atbash, Rail Fence (zigzag). Pour jouer ou les énigmes. | ✓ |
 | Chiffres romains | `roman` | Convertit des nombres en chiffres romains (2026 → MMXXVI) et inversement, une valeur par ligne. | ✓ |
 | Bases numériques (binaire, hexa…) | `bases` | Convertit un nombre entre décimal, hexadécimal, binaire, octal et base 36 ; ou du texte en binaire/hexa. | ✓ |
 | Nombre en toutes lettres | `number-words` | Écrit un nombre ou un montant en lettres (chèques, factures, contrats) : 1 280,50 € → mille deux cent quatre-vingts euros… | ✓ |
@@ -206,6 +206,9 @@ OpenToolbox compte **240 outils**. La colonne MCP indique ceux qu'une IA peut ap
 | Générateur de QR code | `qrcode` | Crée un QR code pour un lien, un texte, un accès Wi-Fi ou une carte de contact. Export PNG ou SVG. |  |
 | Empreintes de fichiers (checksum) | `hash-files` | Calcule SHA-256, MD5… d'un fichier téléchargé et compare-la à l'empreinte attendue. | ✓ |
 | Traduire un texte (IA) | `translate` | Traduit un texte entre 7 langues européennes, entièrement hors ligne : rien n'est envoyé sur Internet. |  |
+| Punycode (domaines accentués) | `punycode` | Convertit un nom de domaine accentué ou non latin en Punycode (café.fr → xn--caf-dma.fr) et inversement, une valeur par ligne. Les adresses web complètes sont acceptées. | ✓ |
+| Fichier .htpasswd et en-tête Basic Auth | `htpasswd` | Crée la ligne à ajouter dans un fichier .htpasswd (Apache, nginx) et l'en-tête HTTP « Authorization: Basic » d'un identifiant et d'un mot de passe. | ✓ |
+| Carte de visite (vCard) | `vcard` | Crée une fiche contact vCard (.vcf) à importer dans un carnet d'adresses ou à mettre dans un QR code (outil « Générateur de QR code »). | ✓ |
 
 ## 🗂️ Fichiers (19)
 
@@ -254,7 +257,7 @@ OpenToolbox compte **240 outils**. La colonne MCP indique ceux qu'une IA peut ap
 | Santé des disques (SMART) | `disk-health` | Indique si vos disques durs et SSD sont en bon état : alertes SMART, usure, température, heures de fonctionnement et erreurs, pour anticiper une panne. |  |
 | Mots de passe Wi-Fi enregistrés | `wifi-passwords` | Retrouve le mot de passe des réseaux Wi-Fi déjà enregistrés sur cet ordinateur, et le partage par QR code à scanner avec un téléphone. |  |
 
-## 🧰 Utilitaires (25)
+## 🧰 Utilitaires (32)
 
 | Outil | Identifiant | Description | MCP |
 |---|---|---|---|
@@ -283,4 +286,11 @@ OpenToolbox compte **240 outils**. La colonne MCP indique ceux qu'une IA peut ap
 | Frais de notaire | `notary-fees` | Estime les « frais de notaire » d'un achat immobilier, ancien ou neuf : droits de mutation selon le département, émoluments du notaire, contribution de sécurité immobilière, débours. | ✓ |
 | Partage de dépenses entre amis | `split-expenses` | Vacances, colocation, cadeau commun : notez qui a payé quoi, OpenToolbox calcule qui doit combien à qui, avec le moins de virements possible. | ✓ |
 | Coût d'un trajet en voiture | `trip-cost` | Calcule le coût d'un trajet en voiture thermique ou électrique : carburant ou recharge, péages, et le prix par passager pour un covoiturage. | ✓ |
+| Arithmétique : PGCD, nombres premiers, équations | `arithmetic` | PGCD et PPCM, décomposition en facteurs premiers, combinaisons et arrangements, résolution d'une équation du second degré (racines réelles ou complexes). | ✓ |
+| Statistiques d'une série | `stats` | Moyenne, médiane, mode, quartiles, écart-type et étendue d'une liste de nombres (notes, mesures, dépenses…), à coller depuis un tableur. | ✓ |
+| Code couleur des résistances | `resistor` | Trouve la valeur d'une résistance à partir de ses anneaux de couleur (4 ou 5 anneaux), ou les couleurs d'une valeur. | ✓ |
+| Petits calculs de physique | `physics` | Loi d'Ohm et puissance, distance d'un orage (délai entre éclair et tonnerre), chute libre, décroissance radioactive (demi-vie). | ✓ |
+| Lever et coucher du soleil, phase de la Lune | `sun-moon` | Heures de lever et de coucher du soleil, aube et crépuscule, durée du jour, et phase de la Lune pour un lieu et une date. Heures données à l'heure de cet ordinateur. | ✓ |
+| Compter ses heures (pointage) | `timesheet` | Additionne les heures travaillées à partir des horaires de pointage (une ligne par jour, plusieurs plages possibles) et les compare à la durée prévue : heures supplémentaires ou manquantes. | ✓ |
+| Voiture électrique : recharge et coût | `ev-cost` | Temps et coût d'une recharge selon la batterie et la borne, et comparaison du coût au kilomètre avec une voiture essence ou diesel. | ✓ |
 

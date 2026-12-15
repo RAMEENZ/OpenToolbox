@@ -178,14 +178,16 @@ class Ciphers(TransformTool):
     id = "cipher"
     name = "Chiffres classiques (César, ROT13, Vigenère)"
     category = CAT
-    description = "Codes secrets classiques : ROT13, César (décalage), Vigenère (clé), Atbash. Pour jouer ou les énigmes."
-    keywords = "césar rot13 vigenère atbash code secret énigme chiffrement escape game"
+    description = "Codes secrets classiques : ROT13, César (décalage), Vigenère (clé), Atbash, Rail Fence (zigzag). Pour jouer ou les énigmes."
+    keywords = "césar rot13 vigenère atbash rail fence zigzag code secret énigme chiffrement escape game"
     options = [
         Opt("algo", "Méthode", "choice", "rot13", [("rot13", "ROT13"), ("caesar", "César"), ("vigenere", "Vigenère"),
-                                                   ("atbash", "Atbash (alphabet inversé)")]),
+                                                   ("atbash", "Atbash (alphabet inversé)"),
+                                                   ("railfence", "Rail Fence (zigzag)")]),
         Opt("shift", "Décalage", "int", 3, minimum=-25, maximum=25, visible_if=("algo", ("caesar",))),
         Opt("key", "Clé", "str", "CLE", visible_if=("algo", ("vigenere",))),
-        Opt("dec", "Déchiffrer", "bool", False, visible_if=("algo", ("caesar", "vigenere"))),
+        Opt("rails", "Nombre de rails", "int", 3, minimum=2, maximum=20, visible_if=("algo", ("railfence",))),
+        Opt("dec", "Déchiffrer", "bool", False, visible_if=("algo", ("caesar", "vigenere", "railfence"))),
     ]
 
     @staticmethod
@@ -208,6 +210,8 @@ class Ciphers(TransformTool):
         if a == "atbash":
             return "".join(chr(155 - ord(c)) if "A" <= c <= "Z" else chr(219 - ord(c)) if "a" <= c <= "z" else c
                            for c in text)
+        if a == "railfence":
+            return rail_fence(text, o["rails"], o["dec"])
         key = [ord(c) - 65 for c in o["key"].upper() if "A" <= c <= "Z"]
         if not key:
             raise ToolError(tr("la clé doit contenir des lettres."))
@@ -220,6 +224,21 @@ class Ciphers(TransformTool):
             else:
                 res.append(c)
         return "".join(res)
+
+
+def rail_fence(text: str, rails: int, decrypt: bool = False) -> str:
+    """Écrit le texte en zigzag sur plusieurs lignes puis lit ligne par ligne (ou l'inverse pour déchiffrer)."""
+    if rails < 2 or len(text) <= rails:
+        return text
+    cycle = 2 * (rails - 1)
+    row_of = [min(i % cycle, cycle - i % cycle) for i in range(len(text))]
+    order = sorted(range(len(text)), key=lambda i: (row_of[i], i))  # position d'origine de chaque lettre chiffrée
+    if not decrypt:
+        return "".join(text[i] for i in order)
+    out = [""] * len(text)
+    for c, i in zip(text, order):
+        out[i] = c
+    return "".join(out)
 
 
 # --------------------------------------------------------------------------- nombres

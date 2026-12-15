@@ -88,6 +88,9 @@ ICONS = {
     "temp-cleaner": "🧹", "installed-apps": "📦", "usb-check": "🔌", "disk-health": "🩺", "wifi-passwords": "📶",
     "unemployment": "💼", "retirement": "👴", "activity-bonus": "💶", "employee-cost": "🧑‍💼", "micro-vs-sasu": "⚖️",
     "property-capital-gain": "🏘️", "notary-fees": "🖋️", "split-expenses": "🤝", "trip-cost": "⛽",
+    # v1.11
+    "punycode": "🌍", "htpasswd": "🔐", "vcard": "📇", "arithmetic": "➗", "stats": "📊", "resistor": "🌈",
+    "physics": "⚛️", "sun-moon": "🌅", "timesheet": "🕘", "ev-cost": "🔌",
 }
 
 CATEGORY_ICON = dict(CATEGORIES)
@@ -130,6 +133,8 @@ def load_all() -> list[Tool]:
     from .media import ia as _media_ia  # noqa: F401
     from .systeme import maintenance as _sys_maint  # noqa: F401
     from .utilitaires import calculs_fr_social as _ut_social  # noqa: F401
+    from .texte import web as _txt_web  # noqa: F401
+    from .utilitaires import sciences as _ut_sci, quotidien as _ut_quot  # noqa: F401
     from . import workflow as _workflow  # noqa: F401  (en dernier : propose les outils déjà enregistrés)
     from ..i18n import SOURCE, language, translate_tool
 

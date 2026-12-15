@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/banner.png" alt="OpenToolbox : 240 outils pour vos PDF, images, vidéos, documents et fichiers, avec IA hors ligne" width="100%">
+  <img src="docs/banner.png" alt="OpenToolbox : 250 outils pour vos PDF, images, vidéos, documents et fichiers, avec IA hors ligne" width="100%">
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 <p align="center">
 Fusionner des PDF, compresser des vidéos, convertir des images, créer une facture, lire le texte d'un scan,<br>
-calculer un prêt… <b>240 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
+calculer un prêt… <b>250 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
 </p>
 
 <p align="center">
@@ -37,7 +37,7 @@ calculer un prêt… <b>240 outils</b> réunis dans une seule application, sans 
 |---|---|
 | 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
 | 📦 **Rien à installer** | FFmpeg, 7-Zip, l'OCR (28 langues), LibreOffice et les modèles d'IA sont inclus : un seul téléchargement, et tout fonctionne hors ligne, sauf les quelques outils dont c'est le rôle d'aller sur Internet. |
-| 🧰 **240 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
+| 🧰 **250 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
 | 🌍 **Français ou anglais** | Interface en français ou en anglais (*English interface*) : Préférences › Langue. |
@@ -83,9 +83,9 @@ Office → PDF, conversions bureautiques, PDF → Word, Markdown → PDF/HTML, *
 
 </details>
 <details>
-<summary><b>🔤 Texte et dév.</b> — 45 outils</summary>
+<summary><b>🔤 Texte et dév.</b> — 48 outils</summary>
 
-JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots, Unicode, hash, JWT, timestamps, mots de passe, UUID, Lorem ipsum, regex, diff, couleurs, QR code, CSV ↔ JSON/Markdown/XML, entités HTML, échappement (JSON, SQL, shell…), slug, morse, César/ROT13/Vigenère, chiffres romains, bases numériques, nombres en toutes lettres (chèques), YAML/TOML ↔ JSON, formateur SQL, extraction (e-mails, liens, téléphones, IBAN…), rechercher/remplacer, épeler (Anatole, Alpha…), texte stylé pour réseaux sociaux, chmod, sous-réseaux CIDR, codes HTTP, vérification IBAN/SIRET/carte/n° de sécu/TVA, chiffrer un message, cron, données de test fictives, tirage au sort, **codes-barres**, 🤖 **traducteur hors ligne** (7 langues, IA)
+JSON, Base64, URL, liens de pistage, casse, nettoyage, lignes, compteur de mots, Unicode, hash, JWT, timestamps, mots de passe, UUID, Lorem ipsum, regex, diff, couleurs, QR code, CSV ↔ JSON/Markdown/XML, entités HTML, échappement (JSON, SQL, shell…), slug, morse, César/ROT13/Vigenère/Rail Fence, chiffres romains, bases numériques, nombres en toutes lettres (chèques), YAML/TOML ↔ JSON, formateur SQL, extraction (e-mails, liens, téléphones, IBAN…), rechercher/remplacer, épeler (Anatole, Alpha…), texte stylé pour réseaux sociaux, chmod, sous-réseaux CIDR, codes HTTP, vérification IBAN/SIRET/carte/n° de sécu/TVA, chiffrer un message, cron, données de test fictives, tirage au sort, **codes-barres**, Punycode (domaines accentués), **.htpasswd et Basic Auth**, **carte de visite vCard**, 🤖 **traducteur hors ligne** (7 langues, IA)
 
 </details>
 <details>
@@ -101,9 +101,9 @@ rester éveillé, pixels morts / nettoyage du clavier, vitesse du disque, vitess
 
 </details>
 <details>
-<summary><b>🧰 Utilitaires</b> — 25 outils</summary>
+<summary><b>🧰 Utilitaires</b> — 32 outils</summary>
 
-convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution, **impôt sur le revenu** (barème 2026), **frais kilométriques**, **congés payés**, **indemnité de licenciement / rupture conventionnelle**, **révision de loyer (IRL)**, **IMC et calories**, **recette : ajuster les quantités**, simulateurs **chômage (ARE)**, **retraite**, **prime d'activité**, **coût d'un salarié**, **micro-entreprise ou SASU**, **plus-value immobilière**, **frais de notaire**, **partage de dépenses** entre amis, **coût d'un trajet**
+convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidien (TVA, pourcentages, addition, trajet, salaire brut ↔ net), simulateur de prêt et d'épargne, horloge mondiale, minuteur / chronomètre / Pomodoro, bloc-notes, ratio et résolution, **impôt sur le revenu** (barème 2026), **frais kilométriques**, **congés payés**, **indemnité de licenciement / rupture conventionnelle**, **révision de loyer (IRL)**, **IMC et calories**, **recette : ajuster les quantités**, simulateurs **chômage (ARE)**, **retraite**, **prime d'activité**, **coût d'un salarié**, **micro-entreprise ou SASU**, **plus-value immobilière**, **frais de notaire**, **partage de dépenses** entre amis, **coût d'un trajet**, arithmétique (PGCD, facteurs premiers, équations du 2nd degré), **statistiques d'une série**, **code couleur des résistances**, petits calculs de physique (loi d'Ohm, orage, chute libre, demi-vie), **lever et coucher du soleil, phase de la Lune**, **compter ses heures de pointage**, **voiture électrique : recharge et coût**
 
 </details>
 
@@ -225,7 +225,7 @@ serveur joignable depuis Internet, ce qu'OpenToolbox refuse volontairement d'ouv
 - **Vous gardez la main** : choix des catégories accessibles ; les fichiers d'origine ne sont jamais modifiés, sauf
   si vous l'autorisez explicitement.
 
-**Détails** : 191 outils exposés (traitement de fichiers, texte, générateurs ; pas les pages interactives).
+**Détails** : 201 outils exposés (traitement de fichiers, texte, générateurs ; pas les pages interactives).
 Le mode compact (`--mcp --compact`) n'expose que 3 outils (`find_tools`, `get_tool_schema`, `run_tool`), pour les
 clients qui chargent toute la liste dans leur contexte.
 

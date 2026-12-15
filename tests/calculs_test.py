@@ -164,6 +164,68 @@ check("épargne : capital", calc.savings(0, 100, 12.682503013197, 1)[-1][2], 1_2
 check("épargne sans intérêt : capital", calc.savings(1_000, 100, 0, 10)[-1][2], 13_000)
 check("épargne sans intérêt : versé", calc.savings(1_000, 100, 0, 10)[-1][1], 13_000)
 
+# --------------------------------------------------------------------------- maths, sciences, quotidien (v1.11)
+from opentoolbox.tools.texte import web  # noqa: E402
+from opentoolbox.tools.texte.outils import rail_fence  # noqa: E402
+from opentoolbox.tools.utilitaires import quotidien as quot, sciences as sci  # noqa: E402
+
+
+def same(label: str, got, want) -> None:
+    if got != want:
+        failures.append(f"{label} : {got!r} au lieu de {want!r}")
+
+
+# Références produites par `openssl passwd -apr1 -salt …` et `printf secret | openssl dgst -sha1 -binary | base64`.
+same("apr1 secret", web.apr1("secret", "8sFt66rZ"), "$apr1$8sFt66rZ$eup.HOtZcQ/VrnApBM3rR/")
+same("apr1 UTF-8", web.apr1("mot de passe é", "abc"), "$apr1$abc$nxarL4m2LkenHf948DZf01")
+same("htpasswd SHA-1", web.htpasswd_sha1("secret"), "{SHA}5en6G6MezRroT3XKqkdPOmY/BfQ=")
+same("punycode", web.idna_convert("café.fr", "auto"), "xn--caf-dma.fr")
+same("punycode inverse", web.idna_convert("xn--caf-dma.fr", "auto"), "café.fr")
+same("punycode adresse web", web.idna_convert("https://bücher.example/a", "enc"), "https://xn--bcher-kva.example/a")
+# Exemple classique de Wikipédia (3 rails).
+same("rail fence", rail_fence("WEAREDISCOVEREDFLEEATONCE", 3), "WECRLTEERDSOEEFEAOCAIVDEN")
+same("rail fence aller-retour", rail_fence(rail_fence("Bonjour le monde", 4), 4, True), "Bonjour le monde")
+# 84 = 2²·3·7, 36 = 2²·3², 120 = 2³·3·5 : PGCD 2²·3 = 12, PPCM 2³·3²·5·7 = 2 520.
+same("PGCD / PPCM", sci.gcd_lcm([84, 36, 120]), (12, 2520))
+same("facteurs premiers 360", sci.prime_factors(360), [(2, 3), (3, 2), (5, 1)])
+same("facteurs premiers d'un premier", sci.prime_factors(97), [(97, 1)])
+# x² − 3x + 2 = (x − 1)(x − 2) ; x² + 2x + 5 : Δ = −16, x = −1 ± 2i.
+same("2nd degré réel", sci.quadratic(1, -3, 2), (1, [1 + 0j, 2 + 0j]))
+same("2nd degré complexe", sci.quadratic(1, 2, 5), (-16, [-1 - 2j, -1 + 2j]))
+# Série 2 4 4 4 5 5 7 9 : moyenne 5, écart-type (population) 2, médiane 4,5, mode 4.
+st = sci.stats_summary([2, 4, 4, 4, 5, 5, 7, 9])
+check("stats : moyenne", st["mean"], 5)
+check("stats : écart-type", st["pstdev"], 2)
+check("stats : médiane", st["median"], 4.5)
+same("stats : mode", st["modes"], [4])
+same("stats : pas de mode", sci.stats_summary([1, 2, 3])["modes"], [])
+check("résistance 4k7", sci.parse_ohms("4k7"), 4700)
+check("résistance 2,2 MΩ", sci.parse_ohms("2,2 MΩ"), 2_200_000)
+check("résistance 1R5", sci.parse_ohms("1R5"), 1.5)
+same("couleurs 4,7 kΩ", sci.resistor_bands(4700, 2)[0], ["jaune", "violet", "rouge"])
+same("couleurs 4,7 kΩ 5 anneaux", sci.resistor_bands(4700, 3)[0], ["jaune", "violet", "noir", "marron"])
+same("couleurs 0,47 Ω", sci.resistor_bands(0.47, 2)[0], ["jaune", "violet", "argent"])
+check("loi d'Ohm : I = 12 / 220", sci.ohm_law(12, 0, 220)[1], 0.054545, 1e-6)
+check("chute libre 20 m : √(40 / 9,80665)", sci.free_fall(20)[0], 2.0196, 1e-4)
+check("demi-vie : 2 demi-vies", sci.remaining(100, 30, 60), 25)
+# Paris (48,86 N ; 2,35 E), 21 juin 2026 : lever 5 h 47, coucher 21 h 58 heure d'été (UTC + 2), valeurs des éphémérides publiées (à vérifier sur imcce.fr à la mise à jour).
+_, rise, sset, _ = sci.sun_times(datetime.date(2026, 6, 21), 48.86, 2.35)
+check("lever du soleil Paris (min UTC)", rise.hour * 60 + rise.minute, 3 * 60 + 47, 2)
+check("coucher du soleil Paris (min UTC)", sset.hour * 60 + sset.minute, 19 * 60 + 58, 2)
+same("jour polaire au Svalbard", sci.sun_times(datetime.date(2026, 6, 21), 78.2, 15.6)[3], "day")
+# Pleine lune du 24 novembre 2026 (vers 15 h UTC) : la phase moyenne la place à quelques heures près.
+_, lit, phase = sci.moon_phase(datetime.datetime(2026, 11, 24, 15, tzinfo=datetime.timezone.utc))
+same("pleine lune", phase, "Pleine lune")
+check("pleine lune éclairée", lit, 1, 0.01)
+# 8 h 30 → 12 h (3 h 30) + 13 h 30 → 17 h 45 (4 h 15) = 7 h 45 ; 22 h → 6 h passe minuit : 8 h.
+same("pointage", quot.parse_timesheet("Lundi 8h30-12h 13h30-17h45\nNuit 22h-6h\n2026-06-21 8h-12h"),
+     [("Lundi", 465), ("Nuit", 480), ("2026-06-21", 240)])
+# 60 kWh de 20 à 80 % = 36 kWh dans la batterie, 40 kWh au réseau à 90 %, 40 / 7,4 = 5,405 h, 40 × 0,25 = 10 €.
+g, h, c = quot.charge(60, 20, 80, 7.4, 90, 0.25)
+check("recharge : énergie", g, 40)
+check("recharge : durée", h, 5.405, 0.001)
+check("recharge : coût", c, 10)
+
 # --------------------------------------------------------------------------- barèmes périmés
 if fr.stale_note(datetime.date(fr.BAREMES_ANNEE, 12, 31)):
     failures.append("avertissement de barème affiché pendant l'année du barème")
