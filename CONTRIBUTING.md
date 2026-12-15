@@ -22,6 +22,15 @@ git clone https://github.com/RAMEENZ/OpenToolbox.git && cd OpenToolbox
 python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock   # Windows : .venv\Scripts\pip
 .venv/bin/pip install --no-deps --no-build-isolation -e .
 .venv/bin/python -m opentoolbox
+.venv/bin/pip install --require-hashes -r requirements-dev.lock   # ruff, mypy, pip-audit aux versions de la CI
+```
+
+Ajouter ou monter une dépendance : modifiez `pyproject.toml`, puis recalculez les verrous avec
+[uv](https://docs.astral.sh/uv/) (les versions déjà verrouillées sont gardées) :
+
+```bash
+uv pip compile pyproject.toml --extra build --extra heic --universal --generate-hashes --python-version 3.12 -o requirements.lock
+uv pip compile requirements-dev.in -c requirements.lock --universal --generate-hashes --python-version 3.12 -o requirements-dev.lock
 ```
 
 Avec un autre Python (3.13 et plus), `pip install -e ".[heic]"` installe les dernières versions des dépendances :
@@ -56,7 +65,7 @@ python tests/regress_test.py    # chaque bug corrigé reste corrigé
 python tests/calculs_test.py    # calculs français et du quotidien
 ```
 
-D'autres tests (`mcp_test`, `edge_test`, `pages_test`, `app_test`, `text_fuzz_test`, `redact_test`, `updater_test`) sont décrits dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Sans écran (Linux, serveur), ajoutez `QT_QPA_PLATFORM=offscreen`. La CI lance tous ces tests (sauf `office_links_test`, lancé à la construction d'une version) sur Windows, macOS et Linux à chaque envoi et à chaque pull request, avec `ruff check opentoolbox packaging tests` (règles dans `pyproject.toml`).
+D'autres tests (`mcp_test`, `edge_test`, `pages_test`, `app_test`, `text_fuzz_test`, `redact_test`, `updater_test`) sont décrits dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Sans écran (Linux, serveur), ajoutez `QT_QPA_PLATFORM=offscreen`. La CI lance tous ces tests (sauf `office_links_test`, lancé à la construction d'une version) sur Windows, macOS et Linux à chaque envoi et à chaque pull request, avec `ruff check opentoolbox packaging tests` (règles dans `pyproject.toml`), `mypy` et `pip-audit` (failles connues des dépendances).
 
 ## Règles du projet
 
@@ -76,7 +85,7 @@ Thanks for helping. OpenToolbox is a young project maintained by one person, so 
 - **Open an issue** for bugs and tool ideas. Include your OS, the OpenToolbox version, steps to reproduce and, if you can, a sample file with no personal data.
 - **Translate**: the README, or the UI into a new language (one `opentoolbox/i18n/<code>.json` file; see the `help wanted` issues).
 - **Add a tool**: a tool is one class registered with `@register` in `opentoolbox/tools/<category>/` (`BatchTool`, `TransformTool`, `GeneratorTool` or a custom `Tool`). The first three show up in the MCP server automatically. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French).
-- **Run from source**: Python 3.12 with the CI versions: `python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps --no-build-isolation -e .`, then `.venv/bin/python -m opentoolbox` (other Python versions: `pip install -e ".[heic]"`, latest dependency versions).
+- **Run from source**: Python 3.12 with the CI versions: `python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps --no-build-isolation -e .`, then `.venv/bin/python -m opentoolbox`; dev tools: `.venv/bin/pip install --require-hashes -r requirements-dev.lock` (other Python versions: `pip install -e ".[heic]"`, latest dependency versions).
 - **Displayed text**: wrap every new or changed UI string in `tr("…")` (or `N_("…")` for a module-level constant, translated where it is shown), run `python packaging/i18n_catalog.py --update`, then fill in its translation in `opentoolbox/i18n/en.json` (CI runs `--check`).
 - **Security issues**: no public issue, see [SECURITY.md](SECURITY.md).
 - **Before a pull request**: run `python tests/run_all.py` (or at least `smoke_test.py` and the tests that touch your change), regenerate the tool list with `python packaging/tool_list.py`, and keep `ruff check opentoolbox packaging tests` clean (rules in `pyproject.toml`). CI runs everything on Windows, macOS and Linux.

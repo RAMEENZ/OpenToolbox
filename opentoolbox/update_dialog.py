@@ -140,9 +140,9 @@ class UpdateDialog(QDialog):
         assert self.stage is not None
         updater.launch_installer(self.stage, relaunch=True)
         if main is not None:
-            main.update_launched = True
+            main.update_launched = True  # type: ignore[attr-defined]  # MainWindow (import circulaire)
             self.accept()
-            main.quit_app()
+            main.quit_app()  # type: ignore[attr-defined]
 
     def open_page(self):
         url = self.release.page if self.release else f"https://github.com/{updater.REPO}/releases"

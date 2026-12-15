@@ -65,20 +65,19 @@ def pcm_chunks(job, path: Path, rate: int = 16000, seconds: float = 5.0):
         proc = subprocess.Popen(ffmpeg_safe([exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
                                              "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"]), stdout=subprocess.PIPE, stderr=err,
                                 stdin=subprocess.DEVNULL, **_popen_kwargs())
-        job._proc = proc  # l'annulation arrête FFmpeg
         size = int(rate * seconds) * 4
-        try:
-            while True:
-                job.check()
-                data = proc.stdout.read(size)
-                if not data:
-                    break
-                yield np.frombuffer(data[: len(data) // 4 * 4], dtype=np.float32)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-            code = proc.wait()
-            job._proc = None
+        with job.track(proc):  # l'annulation arrête FFmpeg
+            try:
+                while True:
+                    job.check()
+                    data = proc.stdout.read(size)
+                    if not data:
+                        break
+                    yield np.frombuffer(data[: len(data) // 4 * 4], dtype=np.float32)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                code = proc.wait()
         job.check()
         if code != 0:
             err.seek(0)

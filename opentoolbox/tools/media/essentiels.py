@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
@@ -10,10 +11,11 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, 
 
 from ...core import (
     FFMPEG_HINT, BatchTool, Cancelled, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, _popen_kwargs, error, ffmpeg_safe,
-    require_exe,
+    current_job, require_exe,
     fmt_time, header, make_output_dir, panel, out_path, parse_time, safe_name, unique_path,
 )
 from .. import register
+from ...core.model import _discard, _publish, _stage
 from ...i18n import tr
 
 CAT = "Vidéo et audio"
@@ -35,14 +37,29 @@ def ffmpeg() -> str:
     return require_exe("ffmpeg", FFMPEG_HINT)
 
 
+PROBE_TIMEOUT = 120  # secondes : fichier piégé, lecteur réseau ou fichier en cours d'écriture
+
+
 def probe(path: Path) -> dict:
     exe = require_exe("ffprobe", FFMPEG_HINT)
-    p = subprocess.run(ffmpeg_safe([exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams",
-                                    str(path)]),
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
-    if p.returncode != 0:
-        raise ToolError(tr("fichier multimédia illisible : {strip}", strip=p.stderr.strip()[-300:]))
-    return json.loads(p.stdout or "{}")
+    job = current_job()
+    with subprocess.Popen(ffmpeg_safe([exe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams",
+                                       str(path)]),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
+                          encoding="utf-8", errors="replace", **_popen_kwargs()) as proc, \
+            (job.track(proc) if job else nullcontext()):
+        try:
+            out, err = proc.communicate(timeout=PROBE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise ToolError(tr("ffprobe ne répond pas (plus de {n} min) : fichier illisible ou inaccessible.",
+                               n=PROBE_TIMEOUT // 60)) from None
+    if job:
+        job.check()  # annulé pendant l'analyse : ffprobe a été arrêté
+    if proc.returncode != 0:
+        raise ToolError(tr("fichier multimédia illisible : {strip}", strip=err.strip()[-300:]))
+    return json.loads(out or "{}")
 
 
 def streams(info: dict, kind: str) -> list[dict]:
@@ -82,10 +99,10 @@ def video_codec_args(container: str, quality: str = "medium") -> list[str]:
     crf264 = {"high": 18, "medium": 23, "low": 28}[quality]
     if container == "webm":
         crf = {"high": 30, "medium": 35, "low": 42}[quality]
-        return ["-c:v", "libvpx-vp9", "-crf", crf, "-b:v", "0", "-row-mt", "1", "-c:a", "libopus", "-b:a", "128k"]
+        return ["-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0", "-row-mt", "1", "-c:a", "libopus", "-b:a", "128k"]
     if container == "avi":
-        return ["-c:v", "mpeg4", "-q:v", {"high": 2, "medium": 5, "low": 9}[quality], "-c:a", "libmp3lame", "-b:a", "192k"]
-    args = ["-c:v", "libx264", "-preset", "medium", "-crf", crf264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k"]
+        return ["-c:v", "mpeg4", "-q:v", {"high": "2", "medium": "5", "low": "9"}[quality], "-c:a", "libmp3lame", "-b:a", "192k"]
+    args = ["-c:v", "libx264", "-preset", "medium", "-crf", str(crf264), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k"]
     if container in ("mp4", "mov"):
         args += ["-movflags", "+faststart"]
     return args
@@ -742,6 +759,40 @@ class DownloadVideo(Tool):
         return DownloadPage(self)
 
 
+def ytdlp_options(o: dict, dest: Path, ff: str | None) -> dict:
+    """Réglages de yt-dlp pour les options de la page (sans les crochets de progression)."""
+    h = o["height"]
+    opts: dict = {
+        "outtmpl": str(dest / "%(title).150B [%(id)s].%(ext)s"),
+        "noplaylist": not o["playlist"],
+        "windowsfilenames": True,
+        "noprogress": True,
+    }
+    if ff:
+        opts["ffmpeg_location"] = str(Path(ff).parent)
+    if o["mode"] == "video":
+        if ff:
+            opts["format"] = f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/b"
+            opts["merge_output_format"] = "mp4"
+        else:
+            opts["format"] = f"b[height<={h}]/b"
+        if o["subs"]:
+            opts.update(writesubtitles=True, subtitleslangs=["fr", "en"], subtitlesformat="srt/best")
+    elif o["mode"] == "mp3":
+        if not ff:
+            raise ToolError(tr(FFMPEG_HINT))
+        opts["format"] = "ba/b"
+        opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}]
+    else:
+        opts["format"] = "ba[ext=m4a]/ba/b"
+    return opts
+
+
+def is_partial_download(p: Path) -> bool:
+    """Fichier temporaire de yt-dlp (téléchargement interrompu ou fragment) : jamais publié."""
+    return ".part" in p.name or p.suffix == ".ytdl" or ".temp." in p.name
+
+
 class _YtLogger:
     def __init__(self, job: Job):
         self.job = job
@@ -839,59 +890,43 @@ class DownloadPage(QWidget):
                     if fp:
                         final.append(fp)
 
-            h = o["height"]
-            ydl_opts = {
-                "outtmpl": str(out / "%(title).150B [%(id)s].%(ext)s"),
-                "progress_hooks": [hook],
-                "postprocessor_hooks": [post_hook],
-                "noplaylist": not o["playlist"],
-                "logger": _YtLogger(job),
-                "windowsfilenames": True,
-                "noprogress": True,
-            }
-            if ff:
-                ydl_opts["ffmpeg_location"] = str(Path(ff).parent)
-            if o["mode"] == "video":
-                if ff:
-                    ydl_opts["format"] = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}]+ba/"
-                                          f"b[height<={h}]/bv*+ba/b")
-                    ydl_opts["merge_output_format"] = "mp4"
-                else:
-                    job.log(tr("⚠ FFmpeg absent : qualité limitée aux fichiers déjà assemblés par le site."))
-                    ydl_opts["format"] = f"b[height<={h}]/b"
-                if o["subs"]:
-                    ydl_opts.update(writesubtitles=True, subtitleslangs=["fr", "en"], subtitlesformat="srt/best")
-            elif o["mode"] == "mp3":
-                if not ff:
-                    raise ToolError(tr(FFMPEG_HINT))
-                ydl_opts["format"] = "ba/b"
-                ydl_opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
-                                               "preferredquality": "192"}]
-            else:
-                ydl_opts["format"] = "ba[ext=m4a]/ba/b"
+            if o["mode"] == "video" and not ff:
+                job.log(tr("⚠ FFmpeg absent : qualité limitée aux fichiers déjà assemblés par le site."))
+            # dossier de travail, comme les traitements par lots : rien d'incomplet n'arrive dans les résultats
+            stage = _stage(out)
+            assert stage is not None
+            ydl_opts = {**ytdlp_options(o, stage, ff), "progress_hooks": [hook], "postprocessor_hooks": [post_hook],
+                        "logger": _YtLogger(job)}
             failures = 0
-            for i, url in enumerate(urls):
-                job.check()
-                job.segment(i, len(urls))
-                job.log(f"⇣ {url}")
-                try:
-                    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                        ydl.download([url])
-                except yt_dlp.utils.DownloadCancelled:
-                    raise Cancelled()
-                except Exception as e:  # noqa: BLE001
-                    if job.cancelled:
+            try:
+                for i, url in enumerate(urls):
+                    job.check()
+                    job.segment(i, len(urls))
+                    job.log(f"⇣ {url}")
+                    try:
+                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                            ydl.download([url])
+                    except yt_dlp.utils.DownloadCancelled:
                         raise Cancelled()
-                    failures += 1
-                    job.log(f"✖ {url} : {str(e)[-400:]}")
+                    except Exception as e:  # noqa: BLE001
+                        if job.cancelled:
+                            raise Cancelled()
+                        failures += 1
+                        job.log(f"✖ {url} : {str(e)[-400:]}")
+            except BaseException:
+                _discard(stage, job)
+                raise
             if failures:
                 job.log(tr("{failures} lien(s) en échec.", failures=failures))
+            for p in stage.rglob("*"):  # restes d'un lien en échec
+                if p.is_file() and is_partial_download(p):
+                    p.unlink(missing_ok=True)
             res, seen = [], set()
             for f in final + done:  # fichiers finaux d'abord, puis ceux sans post-traitement
                 p = Path(f)
                 if f and p.exists() and p not in seen:
                     seen.add(p)
                     res.append(p)
-            return res
+            return _publish(stage, out, res)
 
         self.panel.start(work, out)

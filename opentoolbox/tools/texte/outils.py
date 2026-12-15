@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from ...core import Opt, Tool, ToolError, error, header, panel
+from ...core import REGEX_SLOW, REGEX_TIMEOUT, Opt, Tool, ToolError, error, header, panel
 from .. import register
 from .essentiels import GeneratorTool, TransformTool
 from ...i18n import N_, num, tr
@@ -612,15 +612,19 @@ class FindReplace(TransformTool):
         pat = o["find"] if o["regex"] else re.escape(o["find"])
         if o["word"]:
             pat = rf"\b(?:{pat})\b"
+        import regex
+
         try:
-            rx = re.compile(pat, 0 if o["case"] else re.I)
-        except re.error as e:
+            rx = regex.compile(pat, 0 if o["case"] else regex.I)
+        except regex.error as e:
             raise ToolError(tr("expression invalide : {e}", e=e))
         repl = o["repl"].replace("\\n", "\n").replace("\\t", "\t")
         try:
-            res, n = rx.subn(repl if o["regex"] else repl.replace("\\", "\\\\"), text)
-        except (re.error, IndexError) as e:
+            res, n = rx.subn(repl if o["regex"] else repl.replace("\\", "\\\\"), text, timeout=REGEX_TIMEOUT)
+        except (regex.error, IndexError) as e:
             raise ToolError(tr("remplacement invalide : {e}", e=e))
+        except TimeoutError:
+            raise ToolError(tr(REGEX_SLOW)) from None
         return res
 
 

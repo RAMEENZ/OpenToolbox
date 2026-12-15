@@ -1,7 +1,9 @@
 """Fenêtre principale : barre latérale, accueil en cartes, favoris, récents, préférences."""
 from __future__ import annotations
 
+import os
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt, QTimer, Signal
@@ -1095,6 +1097,7 @@ class MainWindow(QMainWindow):
             # et on ferme réellement quand toutes les tâches se sont arrêtées.
             if not getattr(self, "_closing", False):
                 self._closing = True
+                self._close_deadline = time.monotonic() + 30
                 self.settings.setValue("geometry", self.saveGeometry())
                 for j in running:
                     j.cancel()
@@ -1102,6 +1105,12 @@ class MainWindow(QMainWindow):
                 self._close_timer = QTimer(self, interval=200)
                 self._close_timer.timeout.connect(self.close)
                 self._close_timer.start()
+            elif time.monotonic() > self._close_deadline:
+                # une tâche ignore l'annulation depuis 30 s (calcul sans point d'arrêt) : sans arrêt forcé, le
+                # processus resterait vivant, fenêtre masquée
+                self.settings.sync()
+                prefs().s.sync()
+                os._exit(0)
             e.ignore()
             return
         if not getattr(self, "_closing", False):

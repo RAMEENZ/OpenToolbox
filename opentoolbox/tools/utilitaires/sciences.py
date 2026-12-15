@@ -9,18 +9,15 @@ import datetime as dt
 import math
 import re
 import statistics
+from typing import Any
 
 from ...core import Opt, ToolError
 from .. import register
 from ..texte.essentiels import GeneratorTool, TransformTool
-from .essentiels import fmt_num
+from .essentiels import fmt_num, n
 from ...i18n import N_, tr
 
 CAT = "Utilitaires"
-
-
-def n(x: float, dec: int = 2) -> str:
-    return fmt_num(round(x, dec))
 
 
 def parse_numbers(text: str) -> list[float]:
@@ -162,7 +159,7 @@ class Arithmetic(GeneratorTool):
 
 
 def stats_summary(vals: list[float]) -> dict:
-    s = {"count": len(vals), "sum": math.fsum(vals), "min": min(vals), "max": max(vals),
+    s: dict[str, Any] = {"count": len(vals), "sum": math.fsum(vals), "min": min(vals), "max": max(vals),
          "mean": statistics.fmean(vals), "median": statistics.median(vals)}
     s["range"] = s["max"] - s["min"]
     s["pstdev"] = statistics.pstdev(vals)
@@ -279,8 +276,8 @@ class Resistor(GeneratorTool):
                 if not math.isclose(real, v):
                     lines.append(tr("  (valeur arrondie : {v})", v=ohms_text(real)))
             return "\n".join([ohms_text(v), ""] + lines)
-        digits = [o["b1"], o["b2"]] + ([o["b3"]] if o["mode"] == "colors5" else [])
-        sig = int("".join(str(COLORS.index(c)) for c in digits))
+        picked = [o["b1"], o["b2"]] + ([o["b3"]] if o["mode"] == "colors5" else [])
+        sig = int("".join(str(COLORS.index(c)) for c in picked))
         v = sig * MULT[o["mult"]]
         tol = TOLERANCE[o["tol"]]
         return "\n".join([

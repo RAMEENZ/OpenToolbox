@@ -1,0 +1,11 @@
+# Mises à jour proposées en pull request. Les dépendances Python sont surveillées par pip-audit en CI
+# (requirements.lock est calculé par uv : voir CONTRIBUTING.md pour le recalculer).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

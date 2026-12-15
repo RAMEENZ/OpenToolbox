@@ -13,6 +13,8 @@ from fractions import Fraction
 from ...core import Opt, ToolError
 from .. import register
 from ..texte.essentiels import GeneratorTool, TransformTool
+from .essentiels import n
+from ...i18n import N_, tr
 
 CAT = "Utilitaires"
 
@@ -81,6 +83,8 @@ def euros(x: float, dec: int = 0) -> str:
 
 
 def num(x: float, dec: int = 2) -> str:
+    """Toujours à la française : pour les outils propres à la France (french_only), dont le texte n'est pas traduit.
+    Ailleurs, sciences.n suit la langue de l'interface."""
     s = f"{x:,.{dec}f}".replace(",", " ").replace(".", ",")
     if dec and "," in s:
         s = s.rstrip("0").rstrip(",")
@@ -416,8 +420,8 @@ class RentReview(GeneratorTool):
 # --------------------------------------------------------------------------- santé
 
 
-BMI_CLASSES = [(16.5, "dénutrition"), (18.5, "maigreur"), (25, "corpulence normale"), (30, "surpoids"),
-               (35, "obésité modérée"), (40, "obésité sévère"), (math.inf, "obésité morbide")]
+BMI_CLASSES = [(16.5, N_("dénutrition")), (18.5, N_("maigreur")), (25, N_("corpulence normale")), (30, N_("surpoids")),
+               (35, N_("obésité modérée")), (40, N_("obésité sévère")), (math.inf, N_("obésité morbide"))]
 ACTIVITY = [(1.2, "Sédentaire (peu ou pas de sport)"), (1.375, "Légère (1 à 3 séances par semaine)"),
             (1.55, "Modérée (3 à 5 séances par semaine)"), (1.725, "Intense (6 à 7 séances par semaine)"),
             (1.9, "Très intense (travail physique + sport)")]
@@ -445,16 +449,18 @@ class BodyCalc(GeneratorTool):
         bmr = 10 * o["weight"] + 6.25 * o["height"] - 5 * o["age"] + (5 if o["sex"] == "m" else -161)
         tdee = bmr * o["activity"]
         return "\n".join([
-            f"IMC : {num(bmi, 1)}  ({label})",
-            f"Poids de référence pour {o['height']} cm : {num(18.5 * h * h, 1)} à {num(24.9 * h * h, 1)} kg",
+            tr("IMC : {bmi}  ({label})", bmi=n(bmi, 1), label=tr(label)),
+            tr("Poids de référence pour {cm} cm : {lo} à {hi} kg", cm=o["height"], lo=n(18.5 * h * h, 1),
+               hi=n(24.9 * h * h, 1)),
             "",
-            f"Métabolisme de base : {num(bmr, 0)} kcal / jour  (formule de Mifflin-St Jeor)",
-            f"Besoins journaliers : {num(tdee, 0)} kcal",
-            f"  pour perdre ≈ 0,5 kg / semaine : {num(max(tdee - 500, 1200 if o['sex'] == 'f' else 1500), 0)} kcal",
-            f"  pour prendre ≈ 0,25 kg / semaine : {num(tdee + 250, 0)} kcal",
+            tr("Métabolisme de base : {v} kcal / jour  (formule de Mifflin-St Jeor)", v=n(bmr, 0)),
+            tr("Besoins journaliers : {v} kcal", v=n(tdee, 0)),
+            tr("  pour perdre ≈ {kg} kg / semaine : {v} kcal", kg=n(0.5, 1),
+               v=n(max(tdee - 500, 1200 if o["sex"] == "f" else 1500), 0)),
+            tr("  pour prendre ≈ {kg} kg / semaine : {v} kcal", kg=n(0.25, 2), v=n(tdee + 250, 0)),
             "",
-            "Repères généraux pour un adulte, sans valeur de diagnostic. L'IMC ne distingue pas muscle et graisse ;",
-            "il ne s'applique pas tel quel aux enfants, aux femmes enceintes ni aux sportifs. Parlez-en à un médecin.",
+            tr("Repères généraux pour un adulte, sans valeur de diagnostic. L'IMC ne distingue pas muscle et graisse ;"),
+            tr("il ne s'applique pas tel quel aux enfants, aux femmes enceintes ni aux sportifs. Parlez-en à un médecin."),
         ])
 
 
@@ -485,7 +491,7 @@ def fmt_qty(q: Fraction) -> str:
         return str(int(round(x / 5) * 5))  # grammes, millilitres : arrondi à 5
     if x >= 10:
         return str(round(x))
-    return num(round(x, 1), 1)
+    return n(x, 1)  # suit la langue de l'interface (outil traduit)
 
 
 @register

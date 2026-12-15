@@ -5,6 +5,7 @@ import csv
 import io
 import re
 import statistics
+from typing import Any
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -16,6 +17,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, NameObject
 
 from ...core import (
+    REGEX_SLOW, REGEX_TIMEOUT,
     BatchTool, Opt, Tool, ToolError, csv_safe, error, header, info, make_output_dir, mono_font, out_path, panel, reveal,
     safe_name, unique_path,
 )
@@ -54,15 +56,23 @@ def luhn_ok(digits: str) -> bool:
     return s % 10 == 0
 
 
-PRESETS = {
-    "emails": (N_("adresses e-mail"), re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), None),
-    "phones": (N_("téléphones"), re.compile(r"(?<!\d)(?:\+33\s?\(?0?\)?\s?|0033\s?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"), None),
-    "iban": ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b"), None),
+PRESETS = {  # motifs compilés par redaction_patterns (module regex : délai maximal)
+    "emails": (N_("adresses e-mail"), r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", None),
+    "phones": (N_("téléphones"), r"(?<!\d)(?:\+33\s?\(?0?\)?\s?|0033\s?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)", None),
+    "iban": ("IBAN", r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b", None),
     "nir": (N_("n° de sécurité sociale"),
-            re.compile(r"\b[12][ ]?\d{2}[ ]?(?:0[1-9]|1[0-2]|[2-9]\d)[ ]?(?:\d{2}|2[AB])[ ]?\d{3}[ ]?\d{3}(?:[ ]?\d{2})?\b"),
+            r"\b[12][ ]?\d{2}[ ]?(?:0[1-9]|1[0-2]|[2-9]\d)[ ]?(?:\d{2}|2[AB])[ ]?\d{3}[ ]?\d{3}(?:[ ]?\d{2})?\b",
             None),
-    "cards": (N_("cartes bancaires"), re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)"), luhn_ok),
+    "cards": (N_("cartes bancaires"), r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)", luhn_ok),
 }
+
+
+def find_all(rx, text: str):
+    """Correspondances de rx (module regex) dans text, en temps borné : une expression de l'utilisateur ne bloque pas."""
+    try:
+        return list(rx.finditer(text, timeout=REGEX_TIMEOUT))
+    except TimeoutError:
+        raise ToolError(tr(REGEX_SLOW)) from None
 
 
 def merge_line_rects(rects: list[tuple]) -> list[tuple]:
@@ -79,19 +89,22 @@ def merge_line_rects(rects: list[tuple]) -> list[tuple]:
     return [tuple(x) for x in out]
 
 
-def redaction_patterns(o: dict) -> list[tuple[str, re.Pattern, object]]:
+def redaction_patterns(o: dict) -> list[tuple[str, Any, object]]:
+    """[(type, motif du module regex, vérification)] : chercher avec find_all, qui borne la durée."""
+    import regex
+
     pats = []
     terms = [t.strip() for t in re.split(r"[,;\n]", o.get("terms", "")) if t.strip()]
     for t in terms:
         # espaces souples : « Jean Dupont » trouve aussi « Jean  Dupont » ou un retour à la ligne
-        pats.append((f"« {t} »", re.compile(r"\s+".join(map(re.escape, t.split())), re.I), None))
+        pats.append((f"« {t} »", regex.compile(r"\s+".join(map(regex.escape, t.split())), regex.I), None))
     for key, (label, rx, check) in PRESETS.items():
         if o.get(key):
-            pats.append((tr(label), rx, check))
+            pats.append((tr(label), regex.compile(rx), check))
     if o.get("regex"):
         try:
-            pats.append((tr("expression"), re.compile(o["regex"]), None))
-        except re.error as e:
+            pats.append((tr("expression"), regex.compile(o["regex"]), None))
+        except regex.error as e:
             raise ToolError(tr("expression régulière invalide : {e}", e=e))
     return pats
 
@@ -130,7 +143,7 @@ def annotation_hits(page, pats, unreadable: list | None = None) -> list[tuple[st
             continue
         for t in texts:
             for label, rx, check in pats:
-                for m in rx.finditer(t):
+                for m in find_all(rx, t):
                     if not check or check(m.group(0)):
                         found.append((label, rect))
     return found
@@ -186,7 +199,7 @@ class PdfRedact(BatchTool):
             chars_total += n
             rects = []
             for label, rx, check in pats:
-                for m in rx.finditer(text):
+                for m in find_all(rx, text):
                     if check and not check(m.group(0)):
                         continue
                     hits.setdefault(i, []).append(label)

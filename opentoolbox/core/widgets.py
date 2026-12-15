@@ -150,9 +150,13 @@ class OptionsForm(QWidget):
 
                 app = QCoreApplication.instance()
                 if app is not None:  # fermeture dans la demi-seconde : réglage enregistré quand même
-                    app.aboutToQuit.connect(lambda: self._save_timer.isActive() and self._save())
+                    app.aboutToQuit.connect(self._flush)
             self._save_timer.start()
         self.changed.emit()
+
+    def _flush(self):
+        if self._save_timer.isActive():
+            self._save()
 
     def _save(self):
         from ..theme import prefs
@@ -205,9 +209,6 @@ def clipboard_is_secret(md) -> bool:
         if "CanIncludeInClipboardHistory" in f and bytes(md.data(f))[:4] == b"\0\0\0\0":
             return True
     return False
-
-    def create_widget(self) -> QWidget:
-        raise NotImplementedError
 
 
 def badge(tool: Tool, size: int = 44) -> QLabel:
@@ -363,6 +364,8 @@ def output_label() -> str:
 
 # --------------------------------------------------------------------------- liste de fichiers
 
+MAX_DIR_FILES = 5000  # un dossier déposé (C:\, le dossier personnel) n'est pas parcouru en entier
+
 IMAGE_THUMB_EXT = {"png", "jpg", "jpeg", "jfif", "webp", "bmp", "gif", "tif", "tiff", "ico", "avif", "heic", "svg"}
 
 
@@ -434,7 +437,9 @@ class FileList(QWidget):
                 total += p.stat().st_size if p.is_file() else 0
             except OSError:
                 pass
-        self.count_label.setText("" if n == 0 else tr("{n} élément{v} · {human_size_total}", n=n, v='s' if n > 1 else '', human_size_total=human_size(total)))
+        text = "" if n == 0 else tr("{n} élément{v} · {human_size_total}", n=n, v='s' if n > 1 else '', human_size_total=human_size(total))
+        notice, self._notice = getattr(self, "_notice", ""), ""
+        self.count_label.setText(" — ".join(x for x in (text, notice) if x))
         self.changed.emit()
 
     def _filter(self) -> str:
@@ -483,15 +488,23 @@ class FileList(QWidget):
         self._emit()
 
     def _add_paths(self, paths: Iterable[str | Path]):
+        import itertools
+
         existing = set(self.paths())
         rejected = 0
+        notices = []
         for raw in paths:
             p = Path(raw)
             cands: list[Path]
             if p.is_dir() and self.accept_dirs:
                 cands = [p]
             elif p.is_dir():
-                cands = sorted(x for x in p.rglob("*") if x.is_file() and self.accepts(x))
+                found = (x for x in p.rglob("*") if x.is_file() and self.accepts(x))
+                cands = sorted(itertools.islice(found, MAX_DIR_FILES + 1))
+                if len(cands) > MAX_DIR_FILES:
+                    cands = cands[:MAX_DIR_FILES]
+                    notices.append(tr("« {name} » : seuls les {n} premiers fichiers trouvés sont ajoutés", name=p.name or str(p),
+                                      n=MAX_DIR_FILES))
             elif p.is_file() and self.accepts(p):
                 cands = [p]
             else:
@@ -520,7 +533,8 @@ class FileList(QWidget):
                     pass
                 self.list.addItem(it)
         if rejected:
-            self.count_label.setText(tr("{rejected} fichier(s) ignoré(s) : format non pris en charge", rejected=rejected))
+            notices.append(tr("{rejected} fichier(s) ignoré(s) : format non pris en charge", rejected=rejected))
+        self._notice = " ; ".join(notices)
 
     def _remove_selected(self):
         for it in self.list.selectedItems():

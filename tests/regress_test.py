@@ -220,6 +220,126 @@ check("nombres à la française", fmt_num(1234567.5) == "1 234 567,5" and fmt_nu
 check("stats nombre infini", refused(lambda: T["stats"].transform("1e309", {})))
 check("stats dépassement", refused(lambda: T["stats"].transform("1e308 1e308", {})))
 
+# --- revue de code (décembre 2026) ---------------------------------------------------------------------------
+import subprocess  # noqa: E402
+import tarfile  # noqa: E402
+import zipfile  # noqa: E402
+
+from opentoolbox.core import Job  # noqa: E402
+
+JOB = Job(lambda j: None)
+WORK = Path(tempfile.mkdtemp(prefix="otb-regress-review-"))
+EVIL = "(a|aa)+$"  # retour arrière exponentiel : des heures avec re sur 40 lettres
+EVIL_TEXT = "a" * 40 + "b"
+
+# expressions de l'utilisateur : refusées en temps borné, jamais de blocage
+t0 = time.monotonic()
+FR = {"repl": "x", "regex": True, "case": False, "word": False}
+check("regex coûteuse refusée (rechercher-remplacer)", refused(lambda: T["find-replace"].transform(EVIL_TEXT, {**FR, "find": EVIL})))
+check("regex coûteuse : arrêt rapide", time.monotonic() - t0 < 10, f"{time.monotonic() - t0:.1f} s")
+check("regex : groupes", T["find-replace"].transform("ab cd", {**FR, "find": r"(\w+) (\w+)", "repl": r"\2 \1"}) == "cd ab")
+check("regex : texte littéral", T["find-replace"].transform("1+1", {**FR, "regex": False, "find": "+", "repl": "\\"}) == "1\\1")
+src = WORK / "lettres.txt"
+src.write_text(EVIL_TEXT, encoding="utf-8")
+RF = {"find": EVIL, "repl": "x", "regex": True, "case": True, "dry": True}
+check("regex coûteuse refusée (remplacer dans des fichiers)",
+      refused(lambda: T["replace-in-files"].process(JOB, src, RF, WORK)))
+check("remplacement : groupe absent refusé",
+      refused(lambda: T["replace-in-files"].process(JOB, src, {**RF, "find": "(a)", "repl": r"\3"}, WORK)))
+
+from opentoolbox.tools.pdf.contenu import find_all, redaction_patterns  # noqa: E402
+
+check("regex coûteuse refusée (caviardage)", refused(lambda: find_all(redaction_patterns({"regex": EVIL})[0][1], EVIL_TEXT)))
+check("caviardage : préréglage IBAN", len(find_all(redaction_patterns({"iban": True})[0][1], "FR76 3000 6000 0112 3456 7890 189")) == 1)
+
+# archives : extraction normale, chemins dangereux et bombe de décompression refusés
+import lzma  # noqa: E402
+
+from opentoolbox.tools.fichiers import essentiels as fe  # noqa: E402
+
+unzip = T["unzip"]
+z = WORK / "a.zip"
+with zipfile.ZipFile(z, "w") as zf:
+    zf.writestr("dossier/b.txt", "bonjour")
+res = unzip.process(JOB, z, {"pw": ""}, WORK / "out1")
+check("zip extrait", (res / "dossier" / "b.txt").read_text(encoding="utf-8") == "bonjour")
+xz = WORK / "notes.txt.xz"
+xz.write_bytes(lzma.compress(b"x" * 100_000))
+res = unzip.process(JOB, xz, {"pw": ""}, WORK / "out2")
+check("xz seul extrait", (res / "notes.txt").stat().st_size == 100_000)
+evil_tar = WORK / "evil.tar"
+with tarfile.open(evil_tar, "w") as tf:
+    info = tarfile.TarInfo("../dehors.txt")
+    info.size = 1
+    tf.addfile(info, __import__("io").BytesIO(b"x"))
+(WORK / "out3").mkdir()
+check("tar avec « .. » refusé", refused(lambda: unzip.process(JOB, evil_tar, {"pw": ""}, WORK / "out3")))
+check("tar avec « .. » : rien écrit dehors", not (WORK / "dehors.txt").exists())
+margin = fe.DISK_MARGIN
+fe.DISK_MARGIN = 1 << 62  # disque « plein » : toute extraction dépasse
+try:
+    (WORK / "out4").mkdir()
+    check("zip : disque plein refusé", refused(lambda: unzip.process(JOB, z, {"pw": ""}, WORK / "out4")))
+    check("xz : disque plein refusé", refused(lambda: unzip.process(JOB, xz, {"pw": ""}, WORK / "out4")))
+    check("xz : fichier partiel supprimé", not any(f.is_file() for f in (WORK / "out4").rglob("*")))
+finally:
+    fe.DISK_MARGIN = margin
+
+# IMC et recette : nombres et textes dans la langue de l'interface
+from opentoolbox.i18n import set_language  # noqa: E402
+
+BMI = {"weight": 70, "height": 175, "age": 35, "sex": "f", "activity": 1.375}
+set_language("en")
+try:
+    en = T["bmi"].generate(BMI)
+    check("IMC en anglais", en.startswith("BMI: 22.9  (normal weight)") and "1,458 kcal" in en, en[:60])
+    check("recette en anglais", T["recipe"].transform("1.3 l milk", {**{o.key: o.default for o in T["recipe"].options}})
+          .startswith(("1.9", "1.95", "2 ")), "")
+finally:
+    set_language("fr")
+check("IMC en français", T["bmi"].generate(BMI).startswith("IMC : 22,9  (corpulence normale)"))
+
+# dossier déposé : nombre de fichiers plafonné, avec un message
+from opentoolbox.core import widgets as w  # noqa: E402
+
+big = WORK / "gros"
+big.mkdir()
+for i in range(5):
+    (big / f"{i}.txt").write_text("x", encoding="utf-8")
+cap = w.MAX_DIR_FILES
+w.MAX_DIR_FILES = 3
+try:
+    fl = w.FileList(("txt",))
+    fl.add_paths([big])
+    check("dossier déposé plafonné", len(fl.paths()) == 3 and "3" in fl.count_label.text(), fl.count_label.text())
+finally:
+    w.MAX_DIR_FILES = cap
+
+# annulation : un processus suivi par job.track est arrêté
+job = Job(lambda j: None)
+proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+with job.track(proc):
+    job.cancel()
+    try:
+        proc.wait(timeout=10)
+        check("Job.track : processus arrêté", True)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        check("Job.track : processus arrêté", False)
+check("Job.track : nettoyé", job._proc is None)
+
+# téléchargeur vidéo : réglages de yt-dlp et fichiers temporaires jamais publiés
+from opentoolbox.tools.media.essentiels import is_partial_download, ytdlp_options  # noqa: E402
+
+YT = {"mode": "video", "height": 720, "subs": True, "playlist": False}
+opts = ytdlp_options(YT, WORK, "/x/ffmpeg")
+check("yt-dlp : vidéo fusionnée en MP4", opts["merge_output_format"] == "mp4" and "height<=720" in opts["format"]
+      and opts["outtmpl"].startswith(str(WORK)) and opts["noplaylist"] and opts["writesubtitles"])
+check("yt-dlp : sans FFmpeg, fichier déjà assemblé", ytdlp_options(YT, WORK, None)["format"] == "b[height<=720]/b")
+check("yt-dlp : MP3 sans FFmpeg refusé", refused(lambda: ytdlp_options({**YT, "mode": "mp3"}, WORK, None)))
+check("yt-dlp : fichiers partiels reconnus", all(is_partial_download(Path(n)) for n in
+      ("v.mp4.part", "v.mp4.ytdl", "v.f137.mp4.part-Frag3", "v.temp.mp4")) and not is_partial_download(Path("v.mp4")))
+
 for f in failures:
     print(f"✖ {f}")
 print("non-régression : " + ("OK" if not failures else f"{len(failures)} ERREUR(S)"))

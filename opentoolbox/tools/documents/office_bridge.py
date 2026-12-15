@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from functools import lru_cache
 from pathlib import Path
 
-from ...core import IS_WINDOWS, ToolError, _popen_kwargs
+from ...core import ToolError, _popen_kwargs
 from ...i18n import tr
 
 TIMEOUT = 300  # secondes par fichier
@@ -79,7 +80,8 @@ exit 0
 @lru_cache(maxsize=1)
 def office_apps() -> frozenset[str]:
     """Applications Microsoft Office pilotables sur cet ordinateur (vide hors Windows)."""
-    if not IS_WINDOWS or os.environ.get("OPENTOOLBOX_NO_MSOFFICE"):
+    # sys.platform plutôt que IS_WINDOWS : mypy vérifie alors aussi ce module depuis Linux (CI)
+    if sys.platform != "win32" or os.environ.get("OPENTOOLBOX_NO_MSOFFICE"):
         return frozenset()
     import winreg
 

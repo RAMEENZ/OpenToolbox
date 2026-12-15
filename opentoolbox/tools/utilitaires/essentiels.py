@@ -91,6 +91,11 @@ def fmt_num(x: float) -> str:
     return num(ent + ("." + dec[:8] if dec else ""))
 
 
+def n(x: float, dec: int = 2) -> str:
+    """x arrondi à dec décimales, sans zéros inutiles, dans le format de la langue de l'interface."""
+    return fmt_num(round(x, dec))
+
+
 @register
 class UnitConverter(Tool):
     id = "units"

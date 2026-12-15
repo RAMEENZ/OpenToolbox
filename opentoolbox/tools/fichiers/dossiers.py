@@ -9,7 +9,10 @@ import re
 import shutil
 from pathlib import Path
 
-from ...core import BatchTool, Opt, ToolError, csv_safe, from_timestamp, human_size, out_path, safe_name, unique_path
+from ...core import (
+    REGEX_SLOW, REGEX_TIMEOUT, BatchTool, Opt, ToolError, csv_safe, from_timestamp, human_size, out_path, safe_name,
+    unique_path,
+)
 from .. import register
 from ...i18n import N_, tr
 
@@ -337,6 +340,7 @@ def identify(p: Path) -> tuple[str, str]:
             if "AndroidManifest.xml" in names:
                 return N_("Application Android"), "apk"
             return N_("Archive ZIP"), "zip"
+        assert name is not None and ext is not None  # seuls RIFF, ZIP et ftyp n'ont pas de nom : traités ci-dessus
         return name, ext
     try:
         head.decode("utf-8")
@@ -406,8 +410,8 @@ def taken_at(p: Path) -> tuple[dt.datetime, str]:
     m = re.search(r"(20\d{2}|19\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[-_ T.]?(\d{2})?[-_.:]?(\d{2})?[-_.:]?(\d{2})?", p.stem)
     if m:
         try:
-            parts = [int(x) if x else 0 for x in m.groups()]
-            return dt.datetime(*parts[:3], parts[3], parts[4], parts[5]), "nom"
+            y, mo, d, h, mi, s = (int(x) if x else 0 for x in m.groups())
+            return dt.datetime(y, mo, d, h, mi, s), "nom"
         except ValueError:
             pass
     return from_timestamp(p.stat().st_mtime), "fichier"
@@ -562,17 +566,26 @@ class ReplaceInFiles(BatchTool):
         if not o["find"]:
             return tr("Saisissez le texte à rechercher.")
         if o["regex"]:
+            import regex
+
             try:
-                re.compile(o["find"])
-            except re.error as e:
+                regex.compile(o["find"])
+            except regex.error as e:
                 return tr("Expression invalide : {e}", e=e)
         return None
 
     def process(self, job, path, o, out):
         text, enc = read_text_any(path)
-        pat = re.compile(o["find"] if o["regex"] else re.escape(o["find"]), 0 if o["case"] else re.I)
+        import regex
+
+        pat = regex.compile(o["find"] if o["regex"] else regex.escape(o["find"]), 0 if o["case"] else regex.I)
         repl = o["repl"] if o["regex"] else o["repl"].replace("\\", "\\\\")
-        new, n = pat.subn(repl, text)
+        try:
+            new, n = pat.subn(repl, text, timeout=REGEX_TIMEOUT)
+        except TimeoutError:
+            raise ToolError(tr(REGEX_SLOW)) from None
+        except (regex.error, IndexError) as e:  # référence à un groupe absent (\3)
+            raise ToolError(tr("remplacement invalide : {e}", e=e))
         job.log(tr("{name} : {n} occurrence(s)", name=path.name, n=n))
         if o["dry"] or not n:
             return []

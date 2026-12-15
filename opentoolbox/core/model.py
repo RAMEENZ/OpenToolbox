@@ -47,6 +47,7 @@ class Tool:
     description: str = ""
     keywords: str = ""
     sensitive: bool = False  # résultat confidentiel (mot de passe) : copié sans entrer dans les historiques
+    _translated: bool = False  # textes déjà traduits (tools.load_all)
 
 
 # --------------------------------------------------------------------------- outil « lot de fichiers »

@@ -228,8 +228,8 @@ class MakeEpub(BatchTool):
                             f'media-type="{mimetypes.guess_type(cover.name)[0] or "image/jpeg"}" properties="cover-image"/>')
             manifest.append('<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>')
             spine.append('<itemref idref="cover" linear="yes"/>')
-        for i, (f, mt) in enumerate((v, mimetypes.guess_type(v)[0] or "image/png") for v in images.values()):
-            manifest.append(f'<item id="img{i + 1}" href="{f}" media-type="{mt}"/>')
+        for i, (href, mt) in enumerate((v, mimetypes.guess_type(v)[0] or "image/png") for v in images.values()):
+            manifest.append(f'<item id="img{i + 1}" href="{href}" media-type="{mt}"/>')
         for i, (fname, _, _) in enumerate(docs, 1):
             manifest.append(f'<item id="c{i}" href="{fname}" media-type="application/xhtml+xml"/>')
             spine.append(f'<itemref idref="c{i}"/>')

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QSplitter, QTextBrowser, QTextEdit, QVBoxLayout, QWidget,
 )
 
-from ...core import BatchTool, Opt, OptionsForm, Tool, ToolError, error, header, mono_font
+from ...core import REGEX_SLOW, REGEX_TIMEOUT, BatchTool, Opt, OptionsForm, Tool, ToolError, error, header, mono_font
 from .. import register
 from ...i18n import N_, tr
 
@@ -93,9 +93,11 @@ class RegexPage(QWidget):
             return
         flags = (re.I if self.fi.isChecked() else 0) | (re.M if self.fm.isChecked() else 0) | \
                 (re.S if self.fs.isChecked() else 0) | (re.X if self.fx.isChecked() else 0)
+        import regex
+
         try:
-            rx = re.compile(pat, flags)
-        except re.error as e:
+            rx = regex.compile(pat, flags)
+        except regex.error as e:
             self.status.setText(tr("⚠ Expression invalide : {e}", e=e))
             self.status.setStyleSheet("color:#d33")
             return
@@ -104,7 +106,13 @@ class RegexPage(QWidget):
         import bisect
         import itertools
 
-        matches = list(itertools.islice(rx.finditer(text), 2000))
+        try:
+            matches = list(itertools.islice(rx.finditer(text, timeout=REGEX_TIMEOUT), 2000))
+        except TimeoutError:
+            self.result.clear()
+            self.status.setText("⚠ " + tr(REGEX_SLOW))
+            self.status.setStyleSheet("color:#d33")
+            return
         sels = []
         fmt = QTextCharFormat()
         fmt.setBackground(QColor(255, 200, 0, 140))
@@ -132,9 +140,11 @@ class RegexPage(QWidget):
                 lines.append(tr("     groupe {g}{v} : «{group_g}»", g=g, v=' (' + names[g] + ')' if g in names else '', group_g=m.group(g)))
         if self.repl.text():
             try:
-                lines += ["", tr("— Résultat du remplacement —"), rx.sub(self.repl.text(), text)]
-            except (re.error, IndexError) as e:
+                lines += ["", tr("— Résultat du remplacement —"), rx.sub(self.repl.text(), text, timeout=REGEX_TIMEOUT)]
+            except (regex.error, IndexError) as e:
                 lines += ["", tr("⚠ Remplacement invalide : {e}", e=e)]
+            except TimeoutError:
+                lines += ["", "⚠ " + tr(REGEX_SLOW)]
         self.result.setPlainText("\n".join(lines))
         self.status.setText(tr("{len_matches} correspondance(s)", len_matches=len(matches)))
 

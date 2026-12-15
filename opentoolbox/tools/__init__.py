@@ -146,7 +146,7 @@ def load_all() -> list[Tool]:
         ai_models.localize()
         components.localize()
     for t in REGISTRY:  # sans effet en français ; une seule fois par outil
-        if not getattr(t, "_translated", False):
+        if not t._translated:
             translate_tool(t)
             t._translated = True
     return REGISTRY

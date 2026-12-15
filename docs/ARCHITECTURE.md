@@ -75,7 +75,10 @@ Un traitement interrompu ne laisse donc jamais de fichier à moitié écrit. Une
 ni fichier abîmé) est journalisée comme un échec du fichier, mais aussi conservée dans `job.unexpected` : les
 tests échouent dessus, au lieu de la compter comme un refus normal. Les programmes externes passent par
 `Job.exec_cmd`, qui gère l'annulation, la progression et `ffmpeg_safe` (FFmpeg ne lit que des fichiers locaux, pas
-les adresses que contiendrait une playlist piégée).
+les adresses que contiendrait une playlist piégée). Un programme lu en flux (`Popen`) s'enregistre avec
+`with job.track(proc):` pour être arrêté par l'annulation. Une expression régulière saisie par l'utilisateur passe par
+le module `regex` avec `timeout=REGEX_TIMEOUT` (et `TimeoutError` → `ToolError(tr(REGEX_SLOW))`) : `re` peut revenir
+en arrière pendant des heures sans pouvoir être interrompu.
 
 ## Composants externes
 
@@ -135,7 +138,7 @@ vérification de mise à jour.
 
 | Déclencheur | Tâches |
 |---|---|
-| chaque envoi sur `main`, chaque pull request | `tests` : ruff, test de fumée, mise à jour, calculs, caviardage, liste des outils, mypy (bloquant, sous Linux) |
+| chaque envoi sur `main`, chaque pull request | `tests` : ruff, test de fumée, mise à jour, calculs, caviardage, liste des outils, mypy et pip-audit (bloquants, sous Linux) |
 | tag `v*` (ou manuel) | `build` sur Windows, macOS et Linux : PyInstaller, composants intégrés, autotest, démarrage réel, test des liens LibreOffice, archives ; puis `release` : signature, attestation de provenance, publication |
 
 Les actions sont épinglées par empreinte de commit. Tests locaux :

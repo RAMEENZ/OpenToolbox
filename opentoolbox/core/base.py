@@ -265,6 +265,12 @@ def find_exe(name: str) -> str | None:
 
 _CURRENT = threading.local()
 
+# Expressions saisies par l'utilisateur : module « regex » (syntaxe de re) avec timeout=REGEX_TIMEOUT à chaque
+# recherche, car re peut revenir en arrière pendant des heures, (a|aa)+$ par exemple, sans pouvoir être interrompu.
+REGEX_TIMEOUT = 2.0  # secondes
+REGEX_SLOW = N_("expression trop coûteuse (plus de 2 s) : simplifiez-la, en évitant par exemple les répétitions "
+                "imbriquées comme (a|aa)+.")
+
 
 def current_job() -> "Job | None":
     return getattr(_CURRENT, "job", None)

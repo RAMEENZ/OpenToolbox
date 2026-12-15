@@ -8,6 +8,7 @@ from __future__ import annotations
 import html
 import re
 import tempfile
+from typing import Any
 from pathlib import Path
 
 from ...core import ToolError
@@ -183,7 +184,7 @@ def _page_blocks(page) -> list[tuple[int, str]]:
     n = tp.count_chars()
     text = tp.get_text_range(0, n) if n else ""
     lines: list[dict] = []
-    cur = {"chars": [], "top": None, "bottom": None, "sizes": [], "right": None}
+    cur: dict[str, Any] = {"chars": [], "top": None, "bottom": None, "sizes": [], "right": None}
     for i in range(min(n, len(text))):
         ch = text[i]
         if ch in "\r\n":

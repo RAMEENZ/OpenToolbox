@@ -25,6 +25,7 @@ from PySide6.QtCore import QFile
 from ...core import (
     existing_dir,
     from_timestamp,
+    REGEX_SLOW, REGEX_TIMEOUT,
     IS_WINDOWS, BatchTool, FileList, Job, Opt, OptionsForm, RunPanel, Tool, ToolError, error, find_exe, header,
     final_dir, human_size, out_path, reveal, safe_name, unique_path,
 )
@@ -146,10 +147,14 @@ class RenamePage(QWidget):
             stem, ext = p.stem, p.suffix
             if o["find"]:
                 if o["regex"]:
+                    import regex
+
                     try:
-                        stem = re.sub(o["find"], o["replace"], stem)
-                    except re.error as e:
+                        stem = regex.sub(o["find"], o["replace"], stem, timeout=REGEX_TIMEOUT)
+                    except (regex.error, IndexError) as e:
                         raise ToolError(tr("Expression invalide : {e}", e=e))
+                    except TimeoutError:
+                        raise ToolError(tr(REGEX_SLOW)) from None
                 else:
                     stem = stem.replace(o["find"], o["replace"])
             try:
@@ -464,27 +469,15 @@ def glob_escape(name: str) -> str:
     return glob.escape(name)
 
 
-def safe_untar(path: Path, dest: Path) -> None:
-    """Extraction tar sûre pour les Python sans « filter= » : refuse les chemins qui sortent du dossier."""
-    import tarfile
+DISK_MARGIN = 256 << 20  # octets laissés libres après une extraction
 
-    root = dest.resolve()
-    try:
-        with tarfile.open(path) as tf:
-            members = tf.getmembers()
-            for m in members:
-                target = (root / m.name).resolve()
-                if m.name.startswith(("/", "\\")) or (target != root and root not in target.parents):
-                    raise ToolError(tr("archive dangereuse : « {name} » sortirait du dossier de destination.", name=m.name))
-                if m.issym() or m.islnk():
-                    link = (target.parent / m.linkname).resolve() if m.issym() else (root / m.linkname).resolve()
-                    if link != root and root not in link.parents:
-                        raise ToolError(tr("archive dangereuse : le lien « {name} » pointe hors du dossier.", name=m.name))
-                if m.isdev():
-                    raise ToolError(tr("archive dangereuse : fichier spécial « {name} ».", name=m.name))
-            tf.extractall(dest, members=members)  # noqa: S202 (chemins vérifiés ci-dessus)
-    except tarfile.TarError as e:
-        raise ToolError(tr("archive illisible ({e}).", e=e))
+
+def check_room(size: int, dest: Path) -> None:
+    """Refuse une extraction qui remplirait le disque (bombe de décompression : quelques Mo → des centaines de Go)."""
+    free = shutil.disk_usage(dest if dest.exists() else dest.parent).free
+    if size + DISK_MARGIN > free:
+        raise ToolError(tr("extraction refusée : {size} une fois décompressé, pour {free} libres sur le disque.",
+                           size=human_size(size), free=human_size(free)))
 
 
 def move_to_trash(paths: list[Path]) -> tuple[int, list[str]]:
@@ -599,9 +592,17 @@ class ExtractArchives(BatchTool):
             if not tarfile.is_tarfile(path):  # fichier compressé seul (notes.txt.xz), pas une archive tar
                 dest.mkdir(parents=True)
                 target = dest / path.stem
+                room = shutil.disk_usage(dest).free - DISK_MARGIN
                 try:
                     with single[ext](path, "rb") as src, open(target, "wb") as dst:
-                        shutil.copyfileobj(src, dst)
+                        while chunk := src.read(1 << 20):  # taille finale inconnue d'avance : comptée en copiant
+                            room -= len(chunk)
+                            if room < 0:
+                                dst.close()
+                                target.unlink()
+                                raise ToolError(tr("extraction arrêtée : le fichier décompressé remplirait le disque."))
+                            dst.write(chunk)
+                            job.check()
                 except (OSError, EOFError, lzma.LZMAError) as e:
                     raise ToolError(tr("fichier compressé illisible ({e}).", e=e))
                 return dest
@@ -612,20 +613,22 @@ class ExtractArchives(BatchTool):
         try:
             if tarfile.is_tarfile(path):  # compression détectée par le contenu, quelle que soit l'extension
                 with tarfile.open(path) as t:
+                    check_room(sum(m.size for m in t.getmembers()), out)
                     t.extractall(dest, filter="data")
-            else:
-                shutil.unpack_archive(str(path), str(dest), filter="data")
-        except TypeError:  # Python sans filtre d'extraction : vérification manuelle des chemins
-            safe_untar(path, dest)
-        except (shutil.ReadError, ValueError) as e:
+            else:  # ni zip ni tar lisible (zip tronqué, extension trompeuse) : shutil n'en lirait pas davantage
+                raise ToolError(tr("archive illisible ou format non pris en charge."))
+        except tarfile.TarError as e:
+            raise ToolError(tr("archive illisible ({e}).", e=e))
+        except ValueError as e:
             raise ToolError(tr("format d'archive non reconnu ou dangereux ({e}).", e=e))
         return dest
 
     @staticmethod
     def _zip(path: Path, dest: Path, pw: str) -> Path:
         with zipfile.ZipFile(path) as z:
+            check_room(sum(i.file_size for i in z.infolist()), dest.parent)  # tailles vérifiées à la lecture
             try:
-                z.extractall(dest, pwd=pw.encode() if pw else None)  # noqa: S202 (filter="data")
+                z.extractall(dest, pwd=pw.encode() if pw else None)  # noqa: S202 (zipfile retire « .. » et chemins absolus)
             except RuntimeError as e:
                 raise ToolError(tr("archive protégée : mot de passe manquant ou incorrect.") if "password" in str(e).lower()
                                 else str(e))

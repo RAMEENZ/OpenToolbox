@@ -27,6 +27,8 @@ from .base import (  # noqa: F401
     bundle_root,
     child_env,
     csv_safe,
+    REGEX_SLOW,
+    REGEX_TIMEOUT,
     current_job,
     data_dir,
     downloads_dir,

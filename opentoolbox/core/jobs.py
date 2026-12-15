@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+from contextlib import contextmanager
 import traceback
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from PySide6.QtCore import QThread, Signal
 
@@ -60,6 +61,17 @@ class Job(QThread):
                 proc.kill()
             except OSError:
                 pass
+
+    @contextmanager
+    def track(self, proc: subprocess.Popen) -> Iterator[subprocess.Popen]:
+        """Processus lancé par l'outil lui-même (lecture en flux…) : cancel() l'arrête aussi."""
+        self._proc = proc
+        if self.cancelled:  # annulé pendant le lancement
+            proc.kill()
+        try:
+            yield proc
+        finally:
+            self._proc = None
 
     def exec_cmd(self, args: list[str], on_line: Callable[[str], None] | None = None,
                  cwd: str | None = None, env: dict | None = None, stdin_text: str | None = None) -> str:

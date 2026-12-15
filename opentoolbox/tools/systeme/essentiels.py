@@ -545,7 +545,7 @@ def battery_info() -> list[str]:
     for bat in sorted(base.glob("BAT*")) if base.exists() else []:
         def rd(name):
             try:
-                return (bat / name).read_text().strip()  # noqa: B023 (appelée dans la même itération)
+                return (bat / name).read_text(encoding="utf-8", errors="replace").strip()  # noqa: B023 (appelée dans la même itération)
             except OSError:
                 return ""
 

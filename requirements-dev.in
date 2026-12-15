@@ -1,0 +1,4 @@
+# Outils de développement et de CI (verrou : requirements-dev.lock, versions alignées sur requirements.lock)
+ruff==0.17.7
+mypy==1.20.0
+pip-audit

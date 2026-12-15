@@ -29,7 +29,7 @@ def _minutes(h: str, m: str | None) -> int:
 def parse_timesheet(text: str) -> list[tuple[str, int]]:
     """Une ligne par jour : « Lundi 8h30-12h 13h30-17h45 » → [(« Lundi », 465)…] en minutes. Une plage qui finit
     avant de commencer passe minuit (22h-6h = 8 h). Les lignes sans plage horaire sont ignorées."""
-    days = []
+    days: list[tuple[str, int]] = []
     for line in text.splitlines():
         ranges = list(RANGE.finditer(line))
         if not ranges:
