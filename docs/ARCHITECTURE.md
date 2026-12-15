@@ -142,7 +142,7 @@ vérification de mise à jour.
 | tag `v*` (ou manuel) | `build` sur Windows, macOS et Linux : PyInstaller, composants intégrés, autotest, démarrage réel, test des liens LibreOffice, archives ; puis `release` : signature, attestation de provenance, publication |
 
 Une exécution en échec déclenche `.github/workflows/retry.yml` : les jobs arrêtés par GitHub lui-même (aucune
-machine macOS libre, panne réseau pendant un téléchargement) sont relancés, au plus deux fois, et la publication
+machine macOS libre, panne réseau pendant un téléchargement) sont relancés 15 minutes plus tard, au plus six fois, et la publication
 repart avec eux ; un vrai échec n'est jamais relancé (`packaging/ci_retry.sh`).
 
 Les actions sont épinglées par empreinte de commit. Tests locaux :
