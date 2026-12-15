@@ -216,6 +216,10 @@ from opentoolbox.tools.utilitaires.essentiels import fmt_num  # noqa: E402
 
 check("nombres à la française", fmt_num(1234567.5) == "1 234 567,5" and fmt_num(1 / 3) == "0,33333333", fmt_num(1234567.5))
 
+# statistiques : un nombre infini (« 1e309 ») ou une somme qui déborde est refusé, pas une exception
+check("stats nombre infini", refused(lambda: T["stats"].transform("1e309", {})))
+check("stats dépassement", refused(lambda: T["stats"].transform("1e308 1e308", {})))
+
 for f in failures:
     print(f"✖ {f}")
 print("non-régression : " + ("OK" if not failures else f"{len(failures)} ERREUR(S)"))

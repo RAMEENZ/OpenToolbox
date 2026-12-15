@@ -3233,6 +3233,7 @@
  "nombre invalide : {strip}": "invalid number: {strip}",
  "nombre trop grand (maximum 10¹³) : {v}": "number too large (maximum 10¹³): {v}",
  "nombre trop grand.": "number too large.",
+ "nombres trop grands pour être calculés.": "numbers too large to calculate.",
  "non": "no",
  "non communiqué par ce disque": "not reported by this disk",
  "notes bloc-notes mémo brouillon pense-bête texte sauvegarde": "notes notepad memo draft reminder text save",

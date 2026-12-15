@@ -30,9 +30,12 @@ def parse_numbers(text: str) -> list[float]:
         if not tok:
             continue
         try:
-            out.append(float(tok.replace(",", ".")))
+            v = float(tok.replace(",", "."))
         except ValueError:
             raise ToolError(tr("ce n'est pas un nombre : {s}", s=tok)) from None
+        if not math.isfinite(v):  # « 1e309 », « inf », « nan »
+            raise ToolError(tr("ce n'est pas un nombre : {s}", s=tok))
+        out.append(v)
     return out
 
 
@@ -185,7 +188,10 @@ class Statistics(TransformTool):
         vals = parse_numbers(text)
         if not vals:
             return ""
-        s = stats_summary(vals)
+        try:
+            s = stats_summary(vals)
+        except OverflowError:
+            raise ToolError(tr("nombres trop grands pour être calculés.")) from None
         rows = [
             (N_("Nombre de valeurs"), str(s["count"])), (N_("Somme"), n(s["sum"], 6)),
             (N_("Minimum"), n(s["min"], 6)), (N_("Maximum"), n(s["max"], 6)), (N_("Étendue"), n(s["range"], 6)),
