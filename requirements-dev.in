@@ -2,3 +2,5 @@
 ruff==0.17.7
 mypy==1.20.0
 pip-audit
+pytest
+pytest-xdist

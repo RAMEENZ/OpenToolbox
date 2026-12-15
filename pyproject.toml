@@ -66,6 +66,12 @@ ignore = ["S603", "S607", "B904", "B905", "S101"]
 "tests/*" = ["S311", "B023"]
 "packaging/*" = ["S"]
 
+[tool.pytest.ini_options]
+# test_*.py seulement : les scripts *_test.py se lancent seuls (python tests/smoke_test.py) et créent leur propre
+# application Qt ; pytest les reprend par test_scripts.py (un processus chacun) et test_tools.py (un cas par outil)
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
 [tool.mypy]
 # progressif : les modules les plus sensibles d'abord (mise à jour, serveur MCP, cœur, traduction), bloquant en CI
 files = ["opentoolbox/updater.py", "opentoolbox/mcp_server.py", "opentoolbox/core", "opentoolbox/checksums.py",

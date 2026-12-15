@@ -71,10 +71,13 @@ def soffice_convert(job, path: Path, target: str, out: Path, infilter: str | Non
             safe.write_text(clean, encoding="utf-8")
             res = soffice_convert(job, safe, target, Path(tmp), infilter, _cleaned=True)
             return Path(shutil.copy2(res, out_path(out, path, res.suffix)))
-    from .office_bridge import can_convert, ms_office_convert
+    from .office_bridge import ms_office_convert, office_can, remote_resources
 
     ext = target.split(":")[0]
-    if can_convert(path, ext):
+    if office_can(path, ext) and remote_resources(path):
+        job.log(tr("{name} : le document charge des ressources extérieures (modèle, image liée…) : conversion avec "
+                   "LibreOffice, qui ne les charge pas.", name=path.name))
+    elif office_can(path, ext):
         try:
             return ms_office_convert(job, path, ext, out_path(out, path, "." + ext))
         except ToolError as e:

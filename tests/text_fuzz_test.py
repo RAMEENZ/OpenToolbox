@@ -22,7 +22,7 @@ from opentoolbox.core import headless_qt_env  # noqa: E402
 headless_qt_env()
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-app = QApplication([])
+app = QApplication.instance() or QApplication([])  # déjà créée si importé avec smoke_test (pytest)
 
 from opentoolbox.core import ToolError  # noqa: E402
 from opentoolbox.mcp_server import opt_default  # noqa: E402
@@ -69,40 +69,50 @@ def variants(t):
                 yield f"{x.key}={v[:12]!r}", {**base, x.key: v}
 
 
+def tested(t) -> bool:
+    return isinstance(t, (TransformTool, GeneratorTool))
+
+
+def check_tool(t, counts: dict, slow: list[str]) -> list[str]:
+    """Corpus d'entrées × chaque variante d'options pour un outil (main et tests/test_tools.py) ; renvoie une trace
+    par bug distinct (même exception, même ligne)."""
+    errors: list[str] = []
+    seen: set[str] = set()
+    for label, o in variants(t):
+        inputs = CORPUS if isinstance(t, TransformTool) else [None]
+        for s in inputs:
+            t0 = time.monotonic()
+            try:
+                t.transform(s, o) if s is not None else t.generate(o)
+                counts["ok"] += 1
+            except ToolError:
+                counts["refus"] += 1
+            except Exception as e:  # noqa: BLE001
+                key = f"{type(e).__name__}:{traceback.extract_tb(e.__traceback__)[-1].lineno}"
+                if key not in seen:  # une seule trace par bug (même exception, même ligne)
+                    seen.add(key)
+                    errors.append(f"{t.id} [{label}] entrée {s[:40] if s else s!r}\n"
+                                  f"{traceback.format_exc()[-1200:]}")
+                    print(f"✖ {errors[-1]}", flush=True)
+            dt = time.monotonic() - t0
+            if dt > SLOW:
+                slow.append(f"{t.id} [{label}] entrée {(s or '')[:30]!r} : {dt:.0f} s")
+                print(f"⏱ {slow[-1]}", flush=True)
+    return errors
+
+
 def main() -> int:
     only = set(sys.argv[1:])
     errors: list[str] = []
     slow: list[str] = []
-    n = refus = 0
+    counts = {"ok": 0, "refus": 0}
     for t in load_all():
-        if only and t.id not in only:
+        if (only and t.id not in only) or not tested(t):
             continue
-        if not isinstance(t, (TransformTool, GeneratorTool)):
-            continue
-        seen: set[str] = set()
-        for label, o in variants(t):
-            inputs = CORPUS if isinstance(t, TransformTool) else [None]
-            for s in inputs:
-                t0 = time.monotonic()
-                try:
-                    t.transform(s, o) if s is not None else t.generate(o)
-                    n += 1
-                except ToolError:
-                    refus += 1
-                except Exception as e:  # noqa: BLE001
-                    key = f"{type(e).__name__}:{traceback.extract_tb(e.__traceback__)[-1].lineno}"
-                    if key not in seen:  # une seule trace par bug (même exception, même ligne)
-                        seen.add(key)
-                        errors.append(f"{t.id} [{label}] entrée {s[:40] if s else s!r}\n"
-                                      f"{traceback.format_exc()[-1200:]}")
-                        print(f"✖ {errors[-1]}", flush=True)
-                dt = time.monotonic() - t0
-                if dt > SLOW:
-                    slow.append(f"{t.id} [{label}] entrée {(s or '')[:30]!r} : {dt:.0f} s")
-                    print(f"⏱ {slow[-1]}", flush=True)
+        errors += check_tool(t, counts, slow)
     if slow:
         print("\nLENTS :\n" + "\n".join(slow))
-    print(f"\n{n} réussis, {refus} refus, {len(errors)} ERREUR(S) distinctes")
+    print(f"\n{counts['ok']} réussis, {counts['refus']} refus, {len(errors)} ERREUR(S) distinctes")
     return 1 if errors else 0
 
 

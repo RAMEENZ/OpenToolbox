@@ -3562,6 +3562,7 @@
  "{name} : déjà sous {mb:g} Mo, copie telle quelle.": "{name}: already under {mb:g} MB, copied as is.",
  "{name} : feuille non détectée, photo gardée entière.": "{name}: sheet not detected, whole photo kept.",
  "{name} : grande image, cela peut prendre plusieurs minutes.": "{name}: large image, this may take several minutes.",
+ "{name} : le document charge des ressources extérieures (modèle, image liée…) : conversion avec LibreOffice, qui ne les charge pas.": "{name}: the document loads external resources (template, linked image…): converted with LibreOffice, which does not load them.",
  "{name} : le début ({start}) dépasse la durée du fichier : sonnerie prise depuis le début.": "{name}: the start ({start}) exceeds the file's duration: ringtone taken from the beginning.",
  "{name} : métadonnées retirées des {len_frames} images.": "{name}: metadata removed from {len_frames} frames.",
  "{name} : note ajoutée sur {added} page(s).": "{name}: note added on {added} page(s).",

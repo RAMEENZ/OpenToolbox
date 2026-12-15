@@ -78,14 +78,10 @@ def run_file(t: BatchTool, o: dict, inputs: list[Path], work: Path) -> None:
             raise AssertionError("exception inattendue dans le lot :\n" + job.unexpected[0])
 
 
-def main() -> int:
-    only = set(sys.argv[1:])
-    base = Path(tempfile.mkdtemp(prefix="otb-edge-"))
-    (base / "entrees").mkdir()
-    fixtures = st.make_fixtures(base / "entrees")
+def check_tool(t, fixtures: list[Path], base: Path, counts: dict, slow: list[str]) -> list[str]:
+    """Textes hostiles et fichiers piégés pour un outil (main et tests/test_tools.py) ; renvoie les exceptions
+    inattendues."""
     errors: list[str] = []
-    slow: list[str] = []
-    counts = {"ok": 0, "refus": 0, "ignoré": 0}
 
     def attempt(label: str, fn) -> None:
         t0 = time.monotonic()
@@ -103,35 +99,47 @@ def main() -> int:
         if dt > SLOW:
             slow.append(f"{label} : {dt:.0f} s")
 
+    o = {x.key: opt_default(x) for x in getattr(t, "options", [])}
+    if isinstance(t, TransformTool):
+        for name, text in TEXTS.items():
+            attempt(f"{t.id} [texte {name}]", lambda text=text: t.transform(text, o))
+    elif isinstance(t, BatchTool):
+        if t.validate(o):
+            counts["ignoré"] += 1
+            return errors
+        exts = [e.lower() for e in t.extensions] or [""]
+        # quelques extensions représentatives : la première, et celles des fichiers d'essai
+        wanted = list(dict.fromkeys([exts[0]] + [e for e in exts if any(p.suffix[1:] == e for p in fixtures)]))[:4]
+        for ext in wanted:
+            work = Path(tempfile.mkdtemp(dir=base, prefix=f"{t.id}-"))
+            src = work / "entree"
+            src.mkdir()
+            for name, f in hostile_files(src, fixtures, ext).items():
+                n = max(t.min_files, 1)
+                if n > 1:  # outils à plusieurs fichiers : le fichier hostile accompagné de fichiers sains
+                    good = next((p for p in fixtures if p.suffix[1:].lower() == ext), None)
+                    if good is None:
+                        continue
+                    inputs = [f] + [shutil.copy(good, src / f"sain{i}{good.suffix}") and src / f"sain{i}{good.suffix}"
+                                    for i in range(n - 1)]
+                else:
+                    inputs = [f]
+                attempt(f"{t.id} [.{ext or '*'} {name}]", lambda inputs=inputs, work=work: run_file(t, o, inputs, work))
+    return errors
+
+
+def main() -> int:
+    only = set(sys.argv[1:])
+    base = Path(tempfile.mkdtemp(prefix="otb-edge-"))
+    (base / "entrees").mkdir()
+    fixtures = st.make_fixtures(base / "entrees")
+    errors: list[str] = []
+    slow: list[str] = []
+    counts = {"ok": 0, "refus": 0, "ignoré": 0}
     for t in load_all():
         if only and t.id not in only:
             continue
-        o = {x.key: opt_default(x) for x in getattr(t, "options", [])}
-        if isinstance(t, TransformTool):
-            for name, text in TEXTS.items():
-                attempt(f"{t.id} [texte {name}]", lambda text=text: t.transform(text, o))
-        elif isinstance(t, BatchTool):
-            if t.validate(o):
-                counts["ignoré"] += 1
-                continue
-            exts = [e.lower() for e in t.extensions] or [""]
-            # quelques extensions représentatives : la première, et celles des fichiers d'essai
-            wanted = list(dict.fromkeys([exts[0]] + [e for e in exts if any(p.suffix[1:] == e for p in fixtures)]))[:4]
-            for ext in wanted:
-                work = Path(tempfile.mkdtemp(dir=base, prefix=f"{t.id}-"))
-                src = work / "entree"
-                src.mkdir()
-                for name, f in hostile_files(src, fixtures, ext).items():
-                    n = max(t.min_files, 1)
-                    if n > 1:  # outils à plusieurs fichiers : le fichier hostile accompagné de fichiers sains
-                        good = next((p for p in fixtures if p.suffix[1:].lower() == ext), None)
-                        if good is None:
-                            continue
-                        inputs = [f] + [shutil.copy(good, src / f"sain{i}{good.suffix}") and src / f"sain{i}{good.suffix}"
-                                        for i in range(n - 1)]
-                    else:
-                        inputs = [f]
-                    attempt(f"{t.id} [.{ext or '*'} {name}]", lambda inputs=inputs, work=work: run_file(t, o, inputs, work))
+        errors += check_tool(t, fixtures, base, counts, slow)
         print(f"· {t.id}", flush=True)
     shutil.rmtree(base, ignore_errors=True)
     if slow:

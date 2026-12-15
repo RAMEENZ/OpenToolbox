@@ -59,6 +59,8 @@ Avant d'ouvrir une pull request :
 
 ```bash
 python tests/run_all.py         # tous les tests, résumé à la fin (ou : run_all.py mcp regress)
+pytest -n auto                  # les mêmes avec pytest, en parallèle ; un cas par outil pour les longs tests
+pytest -k "pdf-compress"        # un seul outil dans les tests d'options, de fichiers hostiles et de fuzz
 python tests/smoke_test.py      # chaque outil avec ses réglages par défaut (ou : smoke_test.py pdf-merge)
 python tests/options_test.py    # chaque valeur de chaque option
 python tests/regress_test.py    # chaque bug corrigé reste corrigé
@@ -88,7 +90,7 @@ Thanks for helping. OpenToolbox is a young project maintained by one person, so 
 - **Run from source**: Python 3.12 with the CI versions: `python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps --no-build-isolation -e .`, then `.venv/bin/python -m opentoolbox`; dev tools: `.venv/bin/pip install --require-hashes -r requirements-dev.lock` (other Python versions: `pip install -e ".[heic]"`, latest dependency versions).
 - **Displayed text**: wrap every new or changed UI string in `tr("…")` (or `N_("…")` for a module-level constant, translated where it is shown), run `python packaging/i18n_catalog.py --update`, then fill in its translation in `opentoolbox/i18n/en.json` (CI runs `--check`).
 - **Security issues**: no public issue, see [SECURITY.md](SECURITY.md).
-- **Before a pull request**: run `python tests/run_all.py` (or at least `smoke_test.py` and the tests that touch your change), regenerate the tool list with `python packaging/tool_list.py`, and keep `ruff check opentoolbox packaging tests` clean (rules in `pyproject.toml`). CI runs everything on Windows, macOS and Linux.
+- **Before a pull request**: run `python tests/run_all.py` or `pytest -n auto` (or at least `smoke_test.py` and the tests that touch your change), regenerate the tool list with `python packaging/tool_list.py`, and keep `ruff check opentoolbox packaging tests` clean (rules in `pyproject.toml`). CI runs everything on Windows, macOS and Linux.
 - For a big change (a new language, a new module), open an issue first so we can agree on the approach.
 - Everything stays local: no network access the user did not ask for, no telemetry, and original files are never modified or overwritten.
 - By contributing, you agree to license your work under the project's MIT license.

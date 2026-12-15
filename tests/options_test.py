@@ -90,30 +90,40 @@ def run_one(t, o, fixtures, base: Path) -> None:
             raise AssertionError("exception inattendue dans le lot :\n" + job.unexpected[0])
 
 
+def tested(t) -> bool:
+    return isinstance(t, (BatchTool, GeneratorTool, TransformTool))
+
+
+def check_tool(t, fixtures, base: Path, counts: dict, refusals: list[str]) -> list[str]:
+    """Toutes les variantes d'options d'un outil (main et tests/test_tools.py) ; renvoie les exceptions inattendues."""
+    errors = []
+    for label, o in variants(t, base_options(t)):
+        try:
+            run_one(t, o, fixtures, base)
+            counts["ok"] += 1
+        except LookupError:
+            counts["ignoré"] += 1
+        except ToolError as e:
+            counts["refus"] += 1
+            refusals.append(f"{t.id} [{label}] : {str(e).splitlines()[0][:160]}")
+        except Exception:  # noqa: BLE001
+            errors.append(f"{t.id} [{label}]\n{traceback.format_exc()[-1500:]}")
+            print(f"✖ {errors[-1]}", flush=True)
+    return errors
+
+
 def main() -> int:
     only = set(sys.argv[1:])
     base = Path(tempfile.mkdtemp(prefix="otb-options-"))
     (base / "entrees").mkdir()
     fixtures = make_fixtures(base / "entrees")
-    errors, refusals, counts = [], [], {"ok": 0, "refus": 0, "ignoré": 0}
+    errors: list[str] = []
+    refusals: list[str] = []
+    counts = {"ok": 0, "refus": 0, "ignoré": 0}
     for t in load_all():
-        if only and t.id not in only:
+        if (only and t.id not in only) or not tested(t):
             continue
-        if not isinstance(t, (BatchTool, GeneratorTool, TransformTool)):
-            continue
-        o0 = base_options(t)
-        for label, o in variants(t, o0):
-            try:
-                run_one(t, o, fixtures, base)
-                counts["ok"] += 1
-            except LookupError:
-                counts["ignoré"] += 1
-            except ToolError as e:
-                counts["refus"] += 1
-                refusals.append(f"{t.id} [{label}] : {str(e).splitlines()[0][:160]}")
-            except Exception:  # noqa: BLE001
-                errors.append(f"{t.id} [{label}]\n{traceback.format_exc()[-1500:]}")
-                print(f"✖ {errors[-1]}", flush=True)
+        errors += check_tool(t, fixtures, base, counts, refusals)
         print(f"· {t.id}", flush=True)
     shutil.rmtree(base, ignore_errors=True)
     print("\nREFUS EXPLICITES (à relire) :")

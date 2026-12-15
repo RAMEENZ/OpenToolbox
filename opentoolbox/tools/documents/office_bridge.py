@@ -2,15 +2,18 @@
 
 Rendu le plus fidèle pour les fichiers Office ; LibreOffice reste le moteur de secours (et le seul sous Linux).
 Sécurité : macros désactivées de force, fichiers ouverts en lecture seule, mot de passe factice (un document
-protégé échoue au lieu d'ouvrir une fenêtre bloquante), délai maximal avec arrêt de l'instance lancée.
+protégé échoue au lieu d'ouvrir une fenêtre bloquante), délai maximal avec arrêt de l'instance lancée, et jamais
+de document qui charge des ressources extérieures (remote_resources : il passe par LibreOffice).
 """
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from functools import lru_cache
 from pathlib import Path
 
@@ -99,9 +102,66 @@ def office_apps() -> frozenset[str]:
     return frozenset(found)
 
 
-def can_convert(path: Path, target: str) -> bool:
+def office_can(path: Path, target: str) -> bool:
+    """Office installé sait convertir ce format (sans regarder le contenu du fichier)."""
     app = APP_FOR.get(path.suffix.lower().lstrip("."))
     return bool(app and app in office_apps() and (app, target) in FORMATS)
+
+
+def can_convert(path: Path, target: str) -> bool:
+    return office_can(path, target) and not remote_resources(path)
+
+
+# Vérifié avec Word 2016+ (macros désactivées, lecture seule) : un modèle distant (docx, rtf) et une image liée (docx)
+# sont téléchargés à l'ouverture, par WebDAV : un chemin \\serveur\partage livrerait l'empreinte NTLM de la session.
+# Un champ INCLUDEPICTURE bloque Word jusqu'au délai maximal. LibreOffice ne charge rien (tests/office_links_test.py).
+FIELDS = re.compile(rb"\\\*\\template|includepicture|includetext|attachedtemplate|ddeauto", re.I)
+REMOTE = re.compile(rb"(?:https?|ftp|file)://|\\\\\w", re.I)  # adresse ou chemin réseau \\serveur
+LEGACY = {"doc", "dot", "xls", "ppt", "pps", "wpd"}  # binaires : pas d'analyse fine, toute adresse compte
+MAX_SCAN = 64 << 20  # au-delà : non analysé, donc confié à LibreOffice
+
+
+XLINK = "{http://www.w3.org/1999/xlink}href"
+TEXT_A = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}a"  # lien hypertexte OpenDocument : jamais chargé
+
+
+def remote_resources(path: Path) -> bool:
+    """Word, Excel ou PowerPoint chargeraient-ils quelque chose hors du fichier (modèle, image ou objet liés, champ) ?"""
+    import xml.etree.ElementTree as ET
+
+    try:
+        if zipfile.is_zipfile(path):  # OOXML et OpenDocument
+            with zipfile.ZipFile(path) as z:
+                budget = MAX_SCAN  # pour toute l'archive : des milliers de parties très compressées figeraient l'analyse
+                for info in z.infolist():
+                    if not info.filename.endswith((".rels", ".xml")):
+                        continue
+                    budget -= info.file_size
+                    if budget < 0:
+                        return True
+                    data = z.read(info)
+                    # vrai analyseur XML : guillemets simples, UTF-16, &#69; ne passent pas (une expression les ratait)
+                    root = ET.fromstring(data)  # noqa: S314 (expat borne les expansions d'entités)
+                    for el in root.iter():
+                        if el.get("TargetMode") == "External" and not el.get("Type", "").endswith("/hyperlink"):
+                            return True  # OOXML : cible hors du fichier
+                        href = el.get(XLINK)
+                        if href and el.tag != TEXT_A and REMOTE.match(href.strip().encode()):
+                            return True  # OpenDocument : image ou objet liés
+                    if FIELDS.search(data) or FIELDS.search(data.replace(b"\x00", b"")):
+                        return True
+            return False
+        if path.stat().st_size > MAX_SCAN:
+            return True
+        data = path.read_bytes()
+        if data.startswith(b"PK\x03\x04"):  # zip abîmé : Word le « répare » et lirait ses liens, que l'on n'a pas vus
+            return True
+        flat = data.replace(b"\x00", b"")  # textes UTF-16 des formats binaires
+        if FIELDS.search(data) or FIELDS.search(flat):
+            return True
+        return path.suffix.lower().lstrip(".") in LEGACY and bool(REMOTE.search(data) or REMOTE.search(flat))
+    except Exception:  # noqa: BLE001 — illisible (zip, XML, compression) : LibreOffice, qui refusera proprement
+        return True
 
 
 def _kill(pids: str) -> None:
