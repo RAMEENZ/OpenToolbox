@@ -15,7 +15,7 @@ opentoolbox/
 │   ├── jobs.py         Job : thread de travail, progression, annulation, lancement de programmes
 │   ├── model.py        sans widgets : Opt, Tool, BatchTool, run_batch, publication des fichiers produits
 │   └── widgets.py      Qt : formulaire d'options, liste de fichiers, panneau d'exécution, BatchPage
-├── tools/              les 250 outils, un sous-paquet par catégorie
+├── tools/              les 251 outils, un sous-paquet par catégorie
 │   ├── __init__.py     @register, load_all() (ordre d'affichage), catégories, icônes
 │   ├── pdf/ images/ media/ documents/ texte/ fichiers/ systeme/ utilitaires/
 │   ├── ai.py           moteur d'IA commun (ONNX, Whisper, traduction) et outils d'IA

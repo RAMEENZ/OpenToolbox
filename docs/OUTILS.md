@@ -2,7 +2,7 @@
 
 <!-- Fichier généré par packaging/tool_list.py depuis le code : ne pas modifier à la main. -->
 
-OpenToolbox compte **250 outils**. La colonne MCP indique ceux qu'une IA peut appeler par le serveur MCP (outils sans page interactive ; « Aide › Connecter à une IA »).
+OpenToolbox compte **251 outils**. La colonne MCP indique ceux qu'une IA peut appeler par le serveur MCP (outils sans page interactive ; « Aide › Connecter à une IA »).
 
 ## 📄 PDF (40)
 
@@ -257,7 +257,7 @@ OpenToolbox compte **250 outils**. La colonne MCP indique ceux qu'une IA peut ap
 | Santé des disques (SMART) | `disk-health` | Indique si vos disques durs et SSD sont en bon état : alertes SMART, usure, température, heures de fonctionnement et erreurs, pour anticiper une panne. |  |
 | Mots de passe Wi-Fi enregistrés | `wifi-passwords` | Retrouve le mot de passe des réseaux Wi-Fi déjà enregistrés sur cet ordinateur, et le partage par QR code à scanner avec un téléphone. |  |
 
-## 🧰 Utilitaires (32)
+## 🧰 Utilitaires (33)
 
 | Outil | Identifiant | Description | MCP |
 |---|---|---|---|
@@ -293,4 +293,5 @@ OpenToolbox compte **250 outils**. La colonne MCP indique ceux qu'une IA peut ap
 | Lever et coucher du soleil, phase de la Lune | `sun-moon` | Heures de lever et de coucher du soleil, aube et crépuscule, durée du jour, et phase de la Lune pour un lieu et une date. Heures données à l'heure de cet ordinateur. | ✓ |
 | Compter ses heures (pointage) | `timesheet` | Additionne les heures travaillées à partir des horaires de pointage (une ligne par jour, plusieurs plages possibles) et les compare à la durée prévue : heures supplémentaires ou manquantes. | ✓ |
 | Voiture électrique : recharge et coût | `ev-cost` | Temps et coût d'une recharge selon la batterie et la borne, et comparaison du coût au kilomètre avec une voiture essence ou diesel. | ✓ |
+| Événement de calendrier (.ics) | `ics-event` | Crée un fichier d'événement .ics à ouvrir ou à envoyer pour l'ajouter à Google Agenda, Outlook ou Apple Calendrier. | ✓ |
 
