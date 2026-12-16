@@ -6,6 +6,21 @@ l'historique Git.
 
 ## Non publié
 
+**Trouver un outil**
+- **Recherche rapide (Ctrl+K ou Ctrl+P)**, depuis n'importe où : une fenêtre au centre, flèches pour choisir,
+  Entrée pour ouvrir. Elle propose aussi les commandes des menus (Préférences, Composants…).
+- La recherche classe les résultats par pertinence et tolère les fautes de frappe (« conpresser ») et les
+  synonymes (« enlever le fond » trouve « Retirer l'arrière-plan »). Entrée ouvre le meilleur résultat.
+- Accueil : une sélection **« Pour commencer »** de dix outils, jusqu'à ce que vous ayez vos propres favoris et
+  outils récents. Pendant une recherche, une seule liste de résultats, classée.
+- Ctrl+F filtre la liste de la barre latérale, comme avant.
+
+**Tout en local, vérifié**
+- Les 4 outils qui ont besoin d'Internet sont marqués 🌐 (accueil, barre latérale, page de l'outil) : les 247
+  autres fonctionnent sans connexion.
+- Chaque version est testée réseau coupé avant publication (`tests/offline_test.py`) : tous ces outils, avec
+  les composants et modèles livrés, sans une seule tentative de connexion.
+
 ## 1.11.0
 
 **Fiabilité**

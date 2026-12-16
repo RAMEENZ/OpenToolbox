@@ -16,9 +16,11 @@ from PySide6.QtWidgets import (
 
 from . import core
 from .core import (
-    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, existing_dir, existing_file, fold, output_root, reveal,
+    APP_NAME, APP_VERSION, BatchPage, BatchTool, Tool, badge, existing_dir, existing_file, output_root, reveal,
     set_output_root,
 )
+from .palette import STARTER, CommandPalette
+from .search import matches, rank, score
 from .theme import CATEGORY_COLORS, apply_theme, prefs, tint
 from .tools import CATEGORIES, icon_for, load_all
 from .i18n import LANGUAGES, N_, init_language, language, saved_language, tr
@@ -204,12 +206,6 @@ class ComponentsDialog(QDialog):
         super().reject()
 
 
-def matches(tool: Tool, query: str) -> bool:
-    """Tous les mots de la recherche figurent dans l'outil, sans tenir compte des accents ni de la casse."""
-    hay = fold(f"{tool.name} {tool.description} {tool.keywords} {tool.category} {tr(tool.category)}")
-    return all(w in hay for w in fold(query).split())
-
-
 def compatible_tools(tools: list[Tool], paths: list[Path]) -> list[Tool]:
     import itertools
 
@@ -243,14 +239,14 @@ class Card(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(94)
         self.setMinimumWidth(240)
-        self.setToolTip(tool.description)
+        self.setToolTip(tool.description + (f"\n🌐 {tr('Internet requis')} : {tr(tool.online)}" if tool.online else ""))
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 10)
         lay.setSpacing(12)
         lay.addWidget(badge(tool, 42), 0, Qt.AlignmentFlag.AlignVCenter)
         col = QVBoxLayout()
         col.setSpacing(2)
-        title = QLabel(tool.name)
+        title = QLabel(tool.name + ("  🌐" if tool.online else ""))
         title.setObjectName("CardTitle")
         desc = QLabel()
         desc.setObjectName("CardDesc")
@@ -282,20 +278,26 @@ class CardGrid(QWidget):
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setSpacing(10)
-        self.cards = []
+        self.cards: list[Card] = []
         for t in tools:
             c = Card(t)
             c.clicked.connect(lambda t=t: open_tool(t))
             self.cards.append(c)
+        self._order = list(self.cards)  # ordre d'origine, pour départager les égalités
         self._cols = 0
         self.relayout(force=True)
 
     def visible_cards(self):
         return [c for c in self.cards if not c.property("filtered")]
 
-    def filter(self, query: str) -> int:
+    def filter(self, query: str, ranked: bool = False) -> int:
+        """Masque les cartes qui ne correspondent pas ; ranked : les autres sont classées par pertinence."""
+        scores = {id(c): score(c.tool, query) if query else 1.0 for c in self.cards}
         for c in self.cards:
-            c.setProperty("filtered", bool(query) and not matches(c.tool, query))
+            c.setProperty("filtered", scores[id(c)] == 0)
+        if ranked:
+            order = {id(c): i for i, c in enumerate(self._order)}
+            self.cards.sort(key=lambda c: (-scores[id(c)], order[id(c)]))
         self.relayout(force=True)
         return len(self.visible_cards())
 
@@ -338,6 +340,9 @@ def section_title(text: str) -> QLabel:
 # --------------------------------------------------------------------------- accueil
 
 
+STARTER_UNTIL = 5  # « Pour commencer » disparaît quand l'utilisateur a utilisé ou mis en favori 5 outils
+
+
 class HomePage(QWidget):
     def __init__(self, tools: list[Tool], open_tool):
         super().__init__()
@@ -364,7 +369,7 @@ class HomePage(QWidget):
         self.lay.addWidget(sub)
         self.search = QLineEdit()
         self.search.setObjectName("HeroSearch")
-        self.search.setPlaceholderText(tr("🔍  Rechercher un outil : compresser, pdf, mp3, renommer…"))
+        self.search.setPlaceholderText(tr("🔍  Rechercher un outil : compresser, pdf, mp3, renommer…   (Ctrl+K)"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.filter)
         self.search.returnPressed.connect(self.open_first)
@@ -383,7 +388,22 @@ class HomePage(QWidget):
         self.rec_lay = QVBoxLayout(self.rec_box)
         self.rec_lay.setContentsMargins(0, 0, 0, 0)
         self.lay.addWidget(self.rec_box)
+        self.start_box = QWidget()  # « Pour commencer » : tant que l'utilisateur n'a pas ses habitudes
+        self.start_lay = QVBoxLayout(self.start_box)
+        self.start_lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.addWidget(self.start_box)
 
+        # pendant une recherche : une seule grille, classée par pertinence
+        self.results_title = section_title(tr("Résultats"))
+        self.results = CardGrid(tools, open_tool)
+        self.lay.addWidget(self.results_title)
+        self.lay.addWidget(self.results)
+        self.results_title.hide()
+        self.results.hide()
+
+        self.all_title = section_title(tr("📚  Tous les outils ({n}), par catégorie", n=len(tools)))
+        self.all_title.setStyleSheet("font-size: 15pt; padding-top: 22px;")
+        self.lay.addWidget(self.all_title)
         self.sections: list[tuple[QLabel, CardGrid]] = []
         for cat, icon in CATEGORIES:
             items = [t for t in tools if t.category == cat]
@@ -418,12 +438,16 @@ class HomePage(QWidget):
         favs = set(prefs().favorites())
         recents = [r for r in prefs().recents() if r not in favs][:6]
         self._has_recents = self._quick(self.rec_lay, tr("🕘  Récemment utilisés"), recents)
+        used = set(favs) | set(prefs().recents())
+        starters = [i for i in STARTER if i not in used] if len(used) < STARTER_UNTIL else []
+        self._has_starters = self._quick(self.start_lay, tr("🚀  Pour commencer"), starters)
         self._show_quick()
 
     def _show_quick(self):
-        q = self.search.text().strip()  # pendant une recherche, seules les sections filtrées s'affichent
+        q = self.search.text().strip()  # pendant une recherche, seuls les résultats s'affichent
         self.fav_box.setVisible(self._has_favs and not q)
         self.rec_box.setVisible(self._has_recents and not q)
+        self.start_box.setVisible(self._has_starters and not q)
 
     def refresh_deps(self):
         clear_layout(self.deps)
@@ -441,21 +465,20 @@ class HomePage(QWidget):
 
     def filter(self, text: str):
         q = text.strip()
-        total = 0
+        total = self.results.filter(q, ranked=True) if q else 0
+        self.results_title.setVisible(bool(q) and total > 0)
+        self.results.setVisible(bool(q) and total > 0)
+        self.all_title.setVisible(not q)
         for h, g in self.sections:
-            n = g.filter(q)
-            h.setVisible(n > 0)
-            g.setVisible(n > 0)
-            total += n
-        self.empty.setVisible(total == 0)
+            h.setVisible(not q)
+            g.setVisible(not q)
+        self.empty.setVisible(bool(q) and total == 0)
         self._show_quick()  # sans reconstruire les grilles à chaque touche
 
     def open_first(self):
-        for _, g in self.sections:
-            vis = g.visible_cards()
-            if vis and g.isVisible():
-                self.open_tool(vis[0].tool)
-                return
+        found = rank(self.tools, self.search.text())
+        if found:
+            self.open_tool(found[0])
 
 
 # --------------------------------------------------------------------------- dialogues
@@ -677,7 +700,7 @@ class MainWindow(QMainWindow):
         sl.addWidget(self.home_btn)
         self.search = QLineEdit()
         self.search.setObjectName("Search")
-        self.search.setPlaceholderText(tr("🔍  Rechercher  (Ctrl+K)"))
+        self.search.setPlaceholderText(tr("🔍  Filtrer la liste  (Ctrl+F)"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.filter)
         self.search.returnPressed.connect(self.open_first_match)
@@ -705,7 +728,8 @@ class MainWindow(QMainWindow):
         self.build_tree()
         self.build_menu()
         self.build_tray()
-        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_search)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self.show_palette)
+        QShortcut(QKeySequence("Ctrl+P"), self, activated=self.show_palette)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self.focus_search)
         QShortcut(QKeySequence("Alt+Home"), self, activated=self.go_home)
         QShortcut(QKeySequence("Ctrl+D"), self, activated=self.toggle_current_favorite)
@@ -744,9 +768,9 @@ class MainWindow(QMainWindow):
             f.setBold(True)
             top.setFont(0, f)
             for t in tools:
-                it = QTreeWidgetItem([f"{icon_for(t)}  {t.name}"])
+                it = QTreeWidgetItem([f"{icon_for(t)}  {t.name}" + ("  🌐" if t.online else "")])
                 it.setData(0, ROLE, t.id)
-                it.setToolTip(0, t.description)
+                it.setToolTip(0, t.description + (f"\n🌐 {tr('Internet requis')} : {tr(t.online)}" if t.online else ""))
                 top.addChild(it)
                 if name == "Favoris":
                     self.items.setdefault(t.id, it)
@@ -782,14 +806,12 @@ class MainWindow(QMainWindow):
                 top.setExpanded(True)
 
     def open_first_match(self):
-        for i in range(self.tree.topLevelItemCount()):
-            top = self.tree.topLevelItem(i)
-            if top.isHidden():
-                continue
-            for k in range(top.childCount()):
-                if not top.child(k).isHidden():
-                    self.tree.setCurrentItem(top.child(k))
-                    return
+        found = rank(self.tools, self.search.text())
+        if found:
+            self.open_tool(found[0])
+
+    def show_palette(self):
+        run_dialog(CommandPalette(self, self.tools, self.open_tool))
 
     def focus_search(self):
         if self.stack.currentWidget() is self.home:
@@ -1012,8 +1034,9 @@ class MainWindow(QMainWindow):
 
     def show_shortcuts(self):
         QMessageBox.information(self, tr("Raccourcis clavier"), "\n".join([
-            tr("Ctrl+K / Ctrl+F   Rechercher un outil"),
-            tr("Entrée                 Ouvrir le premier résultat"),
+            tr("Ctrl+K / Ctrl+P   Recherche rapide (outils et commandes)"),
+            tr("Ctrl+F                 Filtrer la liste des outils"),
+            tr("Entrée                 Ouvrir le meilleur résultat"),
             tr("Alt+Début            Accueil"),
             tr("Ctrl+O                 Ajouter des fichiers (outil ouvert)"),
             tr("Ctrl+Entrée         Lancer le traitement"),

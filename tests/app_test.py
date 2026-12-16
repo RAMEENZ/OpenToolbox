@@ -77,6 +77,48 @@ def run(label, fn):
         hook(*sys.exc_info())
 
 
+def check_palette(w) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from opentoolbox.palette import ROLE, CommandPalette
+
+    opened: list[str] = []
+
+    def palette():
+        p = CommandPalette(w, w.tools, lambda t: opened.append(t.id))
+        p.show()
+        return p
+
+    def rows(p):
+        return [d for d in (p.list.item(i).data(ROLE) for i in range(p.list.count())) if d]
+
+    p = palette()
+    if not any(kind == "tool" for kind, _ in rows(p)):
+        errors.append("palette : rien n'est proposé quand la recherche est vide")
+    for q, want in (("conpresser pdf", "pdf-compress"), ("enlever le fond", "remove-bg"), ("fusionner pdf", "pdf-merge")):
+        p.deleteLater()
+        p = palette()
+        QTest.keyClicks(p.edit, q)
+        QTest.keyClick(p.edit, Qt.Key.Key_Return)
+        QTest.qWait(20)  # l'outil s'ouvre juste après la fermeture de la palette
+        if opened[-1:] != [want]:
+            errors.append(f"palette : « {q} » + Entrée ouvre {opened[-1:]} au lieu de {want}")
+    p.deleteLater()
+    p = palette()
+    QTest.keyClicks(p.edit, "pdf")
+    first = p.list.currentRow()
+    QTest.keyClick(p.edit, Qt.Key.Key_Down)
+    if p.list.currentRow() != first + 1:
+        errors.append("palette : la flèche bas ne descend pas dans la liste")
+    p.edit.setText("préférences")
+    if not any(kind == "action" for kind, _ in rows(p)):
+        errors.append("palette : la commande « Préférences » n'est pas proposée")
+    p.edit.setText("zzzzzzzz")
+    p.reject()
+    p.deleteLater()
+
+
 def main() -> int:
     if not QSettings().fileName().startswith(SETTINGS.replace("\\", "/")) and SETTINGS not in QSettings().fileName():
         print(f"préférences non isolées ({QSettings().fileName()}) : test annulé")
@@ -126,6 +168,9 @@ def main() -> int:
     if isinstance(page, BatchPage) and d / "a.pdf" not in page.files.paths():
         errors.append("dépôt sur « Fusionner des PDF » : le fichier n'a pas été ajouté")
     run("dépôt d'un fichier incompatible sur un outil PDF", lambda: w._dropped([d / "c.inconnu"]))
+
+    # palette de commandes (Ctrl+K) : saisie, flèches, Entrée ; non modale ici (exec bloquerait le test)
+    run("palette", lambda: check_palette(w))
 
     # dialogues (construits puis fermés, sans action)
     for name, make in (("préférences", lambda: appmod.PrefsDialog(w)), ("composants", lambda: appmod.ComponentsDialog(w))):

@@ -48,6 +48,9 @@ class Tool:
     keywords: str = ""
     icon: str = ""  # emoji de l'outil (sinon tools.ICONS, puis l'icône de la catégorie)
     sensitive: bool = False  # résultat confidentiel (mot de passe) : copié sans entrer dans les historiques
+    # pourquoi l'outil a besoin d'Internet (texte affiché, à entourer de N_) ; vide : fonctionne hors ligne,
+    # ce que vérifie tests/offline_test.py avec le réseau coupé
+    online: str = ""
     _translated: bool = False  # textes déjà traduits (tools.load_all)
 
 

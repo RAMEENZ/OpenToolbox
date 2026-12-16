@@ -24,7 +24,7 @@ from ...core import (
     header, human_size, mono_font,
 )
 from .. import register
-from ...i18n import tr
+from ...i18n import N_, tr
 
 CAT = "Système"
 
@@ -459,6 +459,7 @@ def net_speed(job: Job) -> dict:
 @register
 class NetworkSpeed(Tool):
     id = "net-speed"
+    online = N_("mesure le débit de la connexion Internet")
     name = "Test de vitesse Internet"
     category = CAT
     description = "Mesure la latence, le débit descendant et montant (serveurs speed.cloudflare.com)."

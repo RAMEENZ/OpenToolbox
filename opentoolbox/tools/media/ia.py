@@ -17,7 +17,7 @@ from ...core import (
 )
 from .. import register
 from .essentiels import MEDIA_EXT, VIDEO_EXT, audio_args, duration, ffmpeg, probe, run_ff, streams
-from ...i18n import tr
+from ...i18n import N_, tr
 
 CAT = "Vidéo et audio"
 
@@ -133,6 +133,7 @@ def encode_audio(job, data: np.ndarray, dest: Path, fmt: str) -> Path:
 @register
 class SeparateVoice(BatchTool):
     id = "audio-separate"
+    online = N_("télécharge son modèle d'IA (non redistribuable) au premier usage")
     name = "Séparer la voix et la musique (IA)"
     category = CAT
     description = ("Isole la voix d'une chanson ou d'un enregistrement (karaoké, remix, interview dans un lieu "

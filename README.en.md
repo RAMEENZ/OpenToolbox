@@ -156,8 +156,20 @@ versions published on GitHub is read; nothing is sent or installed without your 
 
 ## 🧩 Everything is included
 
-One download: nothing else to install, and **everything works offline** from the first launch, except tools that
-need the Internet by nature: speed test, video download, web page → PDF, network tools and optional models.
+One download: nothing else to install, and **247 of the 251 tools work without the Internet** from the first
+launch. The 4 tools that need the Internet are marked 🌐 in the app: video download, speed test, network tools
+(ping, DNS, ports, websites) and voice / music separation (its model is downloaded on first use, see below).
+
+**Checked before every release, with the network cut off.** `tests/offline_test.py` runs the built app on Linux in
+an empty network namespace (`unshare -rn`: neither the app nor FFmpeg, LibreOffice or Tesseract has any network),
+and also blocks every connection opened from Python, recording which tool tried. With the bundled components and
+models, every tool is run on sample files, every interactive page is built and filled in, and the main window
+opens every tool. A single connection attempt, or a single failing tool, blocks the release. To check it
+yourself: `python tests/offline_test.py --app <OpenToolbox folder>`, or simply turn off your Wi-Fi.
+
+What this test does not cover: pages that use hardware (webcam, microphone, speakers, screen) are built but not
+operated, and buttons on interactive pages are not clicked. The optional "larger model" or "other language"
+settings download their model the first time you pick them.
 
 | Component | Used for | In the downloaded version |
 |---|---|---|
@@ -188,7 +200,10 @@ need the Internet by nature: speed test, video download, web page → PDF, netwo
 
 ## 🎯 Ease of use
 
-- **Card-based home screen** with instant search (Ctrl+K), **favourites** (★ or Ctrl+D) and **recent tools**.
+- **Quick search (Ctrl+K)** from anywhere: tools and commands, ranked results, typos and synonyms tolerated
+  ("conpress", "remove the background"). Arrow keys to choose, Enter to open.
+- **Card-based home screen** with a **"Getting started"** selection of 10 tools on first launch, then your
+  **favourites** (★ or Ctrl+D) and **recent tools**.
 - **Drop files anywhere** in the window: the app suggests the compatible tools. Also works with "Open with…".
 - **Settings remembered** for each tool (except passwords), **clickable results**, a notification when long jobs
   finish.

@@ -112,6 +112,15 @@ QPushButton[flat="true"]:hover, QToolButton[flat="true"]:hover {{ background: {t
 #HeroTitle {{ font-size: 24pt; font-weight: 800; }}
 #HeroSub {{ color: {t['muted']}; font-size: 11pt; }}
 #Chip {{ background: {t['surface']}; border: 1px solid {t['border']}; border-radius: 11px; padding: 3px 10px; font-size: 9pt; }}
+#OnlineChip {{ background: {tint(t['accent'], 0.12)}; border: 1px solid {tint(t['accent'], 0.4)}; border-radius: 11px; padding: 3px 10px; font-size: 9pt; }}
+
+/* --- palette de commandes (Ctrl+K) --- */
+#Palette {{ background: {t['surface']}; border: 1px solid {t['accent']}; border-radius: 14px; }}
+#PaletteSearch {{ padding: 10px 14px; border-radius: 10px; font-size: 12pt; }}
+#PaletteList {{ background: transparent; border: none; font-size: 10.5pt; }}
+#PaletteList::item {{ padding: 6px 8px; border-radius: 8px; }}
+#PaletteList::item:selected {{ background: {t['accent_soft']}; color: {t['text']}; }}
+#Palette #Hint {{ color: {t['muted']}; font-size: 9pt; }}
 
 /* --- pages d'outil --- */
 #PageTitle {{ font-size: 18pt; font-weight: 700; }}

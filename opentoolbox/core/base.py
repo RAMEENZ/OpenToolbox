@@ -181,6 +181,9 @@ def resources_dir() -> Path:
     Contents/Resources de l'application macOS."""
     if IS_MAC and getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent.parent / "Resources"
+    # depuis les sources seulement : composants d'une version compilée (tests/offline_test.py --app)
+    if not getattr(sys, "frozen", False) and (d := os.environ.get("OPENTOOLBOX_RESOURCES")):
+        return Path(d)
     return app_dir()
 
 

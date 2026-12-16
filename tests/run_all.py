@@ -4,6 +4,8 @@
     python tests/run_all.py mcp regress  (ceux dont le nom contient l'un des mots)
 
 office_links_test demande un argument (soffice ou version compilée) : lancé à part, à la construction d'une version.
+offline_test aussi (--app dist/OpenToolbox --strict) : depuis les sources, un composant absent s'installerait
+pendant le test, ce que le réseau coupé interdit.
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SKIP = {"office_links_test.py"}
+SKIP = {"office_links_test.py", "offline_test.py"}
 
 
 def main() -> int:

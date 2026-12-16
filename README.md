@@ -154,9 +154,22 @@ votre accord. Piloté par une IA (MCP), il ne vérifie jamais rien.
 
 ## 🧩 Tout est inclus
 
-Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors ligne** dès le premier lancement,
-à l'exception des outils qui ont besoin d'Internet par nature : test de débit, téléchargement de vidéo, page web
-→ PDF, outils réseau et modèles facultatifs.
+Un seul téléchargement : rien d'autre à installer, et **247 des 251 outils fonctionnent sans Internet** dès le
+premier lancement. Les 4 outils qui ont besoin d'Internet sont marqués 🌐 dans l'application : téléchargement de
+vidéo, test de débit, outils réseau (ping, DNS, ports, sites web) et séparation voix / musique (son modèle se
+télécharge à la première utilisation, voir plus bas).
+
+**Vérifié avant chaque version, réseau coupé.** `tests/offline_test.py` lance la version compilée sous Linux dans
+un espace réseau vide (`unshare -rn` : ni l'application, ni FFmpeg, LibreOffice ou Tesseract n'ont de réseau), et
+bloque en plus toute connexion ouverte depuis Python en notant l'outil qui l'a tentée. Avec les composants et
+modèles livrés, chaque outil est lancé sur des fichiers d'essai, chaque page interactive est construite puis
+remplie, et la fenêtre principale ouvre chaque outil. Une seule tentative de connexion, ou un seul outil en échec,
+bloque la publication. Pour le vérifier vous-même : `python tests/offline_test.py --app <dossier d'OpenToolbox>`,
+ou plus simplement, coupez le Wi-Fi.
+
+Ce que ce test ne couvre pas : les pages qui utilisent du matériel (webcam, micro, haut-parleurs, écran) sont
+construites sans être actionnées, et les boutons des pages interactives ne sont pas cliqués. Les réglages
+facultatifs « modèle plus gros » ou « autre langue » téléchargent leur modèle la première fois qu'on les choisit.
 
 | Composant | Sert à | Dans la version téléchargée |
 |---|---|---|
@@ -187,7 +200,10 @@ Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors 
 
 ## 🎯 Ergonomie
 
-- **Accueil en cartes** avec recherche instantanée (Ctrl+K), **favoris** (★ ou Ctrl+D) et **outils récents**.
+- **Recherche rapide (Ctrl+K)** depuis n'importe où : outils et commandes, résultats classés, fautes de frappe
+  et synonymes tolérés (« conpresser », « enlever le fond »). Flèches pour choisir, Entrée pour ouvrir.
+- **Accueil en cartes** avec une sélection **« Pour commencer »** de dix outils au premier lancement, puis vos
+  **favoris** (★ ou Ctrl+D) et **outils récents**.
 - **Déposez des fichiers n'importe où** dans la fenêtre : l'application propose les outils compatibles.
   Fonctionne aussi avec « Ouvrir avec… ».
 - **Réglages mémorisés** pour chaque outil (sauf les mots de passe), **résultats cliquables**, notification à la

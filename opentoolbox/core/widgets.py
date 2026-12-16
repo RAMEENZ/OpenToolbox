@@ -273,6 +273,11 @@ def header(tool: Tool) -> QWidget:
     desc.setWordWrap(True)
     col.addWidget(title)
     col.addWidget(desc)
+    if tool.online:  # les autres outils fonctionnent sans Internet (tests/offline_test.py)
+        chip = QLabel(f"🌐  {tr('Internet requis')} : {tr(tool.online)}")
+        chip.setObjectName("OnlineChip")
+        col.addSpacing(4)
+        col.addWidget(chip, 0, Qt.AlignmentFlag.AlignLeft)
     lay.addLayout(col, 1)
     lay.addWidget(StarButton(tool), 0, Qt.AlignmentFlag.AlignTop)
     return w

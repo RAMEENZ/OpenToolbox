@@ -47,6 +47,8 @@ Un outil est une classe enregistrée par `@register` dans `opentoolbox/tools/<ca
 
 Les trois premières sont exposées automatiquement au serveur MCP, et leurs options servent à la fois de formulaire, de schéma JSON pour MCP et de cas de test (`tests/options_test.py`). L'organisation du code et les règles de dépendance sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+Un outil fonctionne hors ligne par défaut. S'il a besoin d'Internet, dites pourquoi dans `online = N_("…")` : il est alors marqué 🌐 dans l'interface et compté à part dans le README. Sinon, `tests/offline_test.py` (lancé réseau coupé à chaque version) échoue à la moindre tentative de connexion.
+
 Avant d'ouvrir une pull request :
 
 1. si l'outil fait des calculs, mettez-les dans des fonctions pures et testez-les avec des valeurs calculées à la main (`tests/calculs_test.py`) ;

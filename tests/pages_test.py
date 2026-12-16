@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QTextEdit,
 )
 
-app = QApplication([])
+app = QApplication.instance() or QApplication([])  # déjà créée si importé par offline_test
 headless_qt_fonts()
 
 from opentoolbox.core import BatchTool, Tool  # noqa: E402
@@ -96,11 +96,19 @@ def fuzz(page) -> int:
 
 
 def main() -> int:
-    only = set(sys.argv[1:])
+    pages, checks = run(set(sys.argv[1:]))
+    print(f"\n{pages} pages, {checks} changements de valeur, {len(errors)} ERREUR(S)")
+    return 1 if errors else 0
+
+
+def run(only: set[str] = frozenset(), skip: set[str] = frozenset(), on_tool=None) -> tuple[int, int]:  # type: ignore[assignment]
+    """Construit et remplit chaque page ; les erreurs vont dans errors. Renvoie (pages, changements de valeur)."""
     pages = checks = 0
     for t in load_all():
-        if only and t.id not in only:
+        if (only and t.id not in only) or t.id in skip:
             continue
+        if on_tool:
+            on_tool(t.id)
         if not isinstance(t, Tool) or isinstance(t, (BatchTool, TransformTool, GeneratorTool)):
             continue
         current[0] = t.id
@@ -118,8 +126,7 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             hook(*sys.exc_info())
         print(f"· {t.id}", flush=True)
-    print(f"\n{pages} pages, {checks} changements de valeur, {len(errors)} ERREUR(S)")
-    return 1 if errors else 0
+    return pages, checks
 
 
 if __name__ == "__main__":
