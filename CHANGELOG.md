@@ -21,6 +21,17 @@ l'historique Git.
 - Chaque version est testée réseau coupé avant publication (`tests/offline_test.py`) : tous ces outils, avec
   les composants et modèles livrés, sans une seule tentative de connexion.
 
+**Vérifier avant d'installer**
+- Les empreintes SHA-256 des archives sont affichées sur la page de chaque version, avec les commandes pour les
+  vérifier.
+- README : nouvelle section « Vérifier le téléchargement » (empreinte, provenance GitHub, signature du projet
+  avec OpenSSL et la clé publique).
+
+**Connexion à une IA (MCP)**
+- **« Voir ce que l'assistant reçoit »** (Aide › Connecter à une IA) : la liste exacte des outils appelables et de
+  leurs paramètres, les instructions envoyées et les limites appliquées (dossiers, réseau, fichiers d'origine),
+  avec vos réglages du moment. En ligne de commande : `OpenToolbox --mcp-preview`.
+
 ## 1.11.0
 
 **Fiabilité**

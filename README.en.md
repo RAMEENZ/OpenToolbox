@@ -136,6 +136,34 @@ Microsoft Office for Mac is not used: conversions go through LibreOffice, which 
 
 Built on Ubuntu 22.04: works on most recent 64-bit (x86_64) distributions.
 
+### Verify the download (recommended)
+OpenToolbox opens your PDFs and personal files: before the first launch, check that the archive is the one
+published by the project. SHA-256 checksums are shown on the [release page](https://github.com/RAMEENZ/OpenToolbox/releases/latest)
+and in `SHA256SUMS.txt`.
+
+1. **Checksum** (detects a file damaged or altered during download): compare the result with the published
+   checksum.
+   - Windows (PowerShell): `Get-FileHash .\OpenToolbox-windows.zip`
+   - macOS: `shasum -a 256 OpenToolbox-macos-arm64.zip`
+   - Linux: download `SHA256SUMS.txt` next to the archive, then `sha256sum -c SHA256SUMS.txt --ignore-missing`
+2. **Provenance** (proves the archive was built by GitHub Actions from this repository, even if the release page
+   had been altered): `gh attestation verify OpenToolbox-linux-x86_64.tar.gz -R RAMEENZ/OpenToolbox`
+3. **Project signature** (the check the app performs before every update; OpenSSL 3): save the public key
+   below as `opentoolbox.pem`, download the archive's `.sig2` file, then (macOS: `shasum -a 256` instead of
+   `sha256sum`):
+   ```sh
+   F=OpenToolbox-linux-x86_64.tar.gz; V=1.12.0   # archive name and version number
+   printf '%s\n%s\n%s\n' "$F" "$V" "$(sha256sum "$F" | cut -d' ' -f1)" > message
+   base64 -d "$F.sig2" > signature
+   openssl pkeyutl -verify -pubin -inkey opentoolbox.pem -rawin -in message -sigfile signature
+   ```
+   "Signature Verified Successfully": the archive comes from the project. Public key (Ed25519):
+   ```
+   -----BEGIN PUBLIC KEY-----
+   MCowBQYDK2VwAyEAxKevDfW9Egi3r9Ot9f0zIFimlz5JJeoGnynYJ5pRs8Y=
+   -----END PUBLIC KEY-----
+   ```
+
 ### Updates
 No need to come back to GitHub: **Help › Updates…** downloads the new version, checks its **signature** and its
 SHA-256 hash, then installs it in a few seconds on restart (or on exit, if you prefer to wait). Settings,
@@ -246,6 +274,12 @@ The MCP server works in French (the source language), whatever the interface lan
 **Details**: 202 tools exposed (file processing, text, generators; not the interactive pages).
 Compact mode (`--mcp --compact`) exposes only 3 tools (`find_tools`, `get_tool_schema`, `run_tool`), for clients
 that load the whole list into their context.
+
+**Know exactly what the assistant can call**: in **Help › Connect to an AI**, the **"See what the assistant
+receives"** button shows the server's exact responses (instructions, list of tools and their parameters), computed
+with your settings, and the limits OpenToolbox enforces that the assistant cannot change (folders, blocked network,
+original files). From the command line: `OpenToolbox --mcp-preview` (JSON; `--compact` for compact mode; a file
+name to save it, required on Windows where the app has no console). A test checks that this preview is identical to what the real server responds.
 
 ## 🛠️ For developers
 

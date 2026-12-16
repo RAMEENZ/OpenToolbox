@@ -119,6 +119,23 @@ def check_palette(w) -> None:
     p.deleteLater()
 
 
+def check_mcp_preview(w) -> None:
+    from opentoolbox.mcp_dialog import McpDialog, PreviewDialog, preview_text
+    from opentoolbox.mcp_server import preview
+
+    for compact in (False, True):
+        data = preview(compact)
+        text = preview_text(data)
+        names = [t["name"] for t in data["tools/list"]["tools"]]
+        if not names or any(f"• {n} —" not in text for n in names):
+            errors.append("aperçu MCP : un outil exposé manque dans la version lisible")
+        PreviewDialog(w, data).deleteLater()
+    d = McpDialog(w)
+    d.save()
+    d.reject()
+    d.deleteLater()
+
+
 def main() -> int:
     if not QSettings().fileName().startswith(SETTINGS.replace("\\", "/")) and SETTINGS not in QSettings().fileName():
         print(f"préférences non isolées ({QSettings().fileName()}) : test annulé")
@@ -175,6 +192,7 @@ def main() -> int:
     # dialogues (construits puis fermés, sans action)
     for name, make in (("préférences", lambda: appmod.PrefsDialog(w)), ("composants", lambda: appmod.ComponentsDialog(w))):
         run(f"dialogue {name}", lambda make=make: make().reject())
+    run("aperçu MCP (ce que l'assistant reçoit)", lambda: check_mcp_preview(w))
     run("raccourcis", lambda: None)
     run("fermeture", w.close)
     print(f"\nfenêtre principale : {len(w.tools)} outils parcourus, {len(errors)} ERREUR(S)")

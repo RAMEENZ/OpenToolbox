@@ -9,11 +9,11 @@ from pathlib import Path
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit,
-    QPushButton, QRadioButton, QVBoxLayout,
+    QPushButton, QRadioButton, QTabWidget, QVBoxLayout,
 )
 
 from .core import IS_WINDOWS, mono_font
-from .mcp_server import launch_command
+from .mcp_server import launch_command, preview
 from .theme import prefs
 from .tools import CATEGORIES
 from .i18n import N_, tr
@@ -170,6 +170,9 @@ class McpDialog(QDialog):
         note.setWordWrap(True)
         lay.addWidget(note)
         bb = QDialogButtonBox()
+        see = bb.addButton(tr("👁  Voir ce que l'assistant reçoit…"), QDialogButtonBox.ButtonRole.ActionRole)
+        see.setToolTip(tr("Les outils exacts que l'assistant pourra appeler, avec les réglages ci-dessus"))
+        see.clicked.connect(self.show_preview)
         bb.addButton(tr("Fermer"), QDialogButtonBox.ButtonRole.RejectRole)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -181,7 +184,19 @@ class McpDialog(QDialog):
         self.snippet.setPlainText(text)
         self.how.setText(how)
 
+    def show_preview(self):
+        self.save()  # l'aperçu suit les cases telles qu'elles sont cochées maintenant
+        dlg = PreviewDialog(self, preview(self.compact.isChecked()))
+        try:
+            dlg.exec()
+        finally:
+            dlg.deleteLater()
+
     def done(self, r):
+        self.save()
+        super().done(r)
+
+    def save(self):
         p = prefs()
         p.set("mcp/compact", self.compact.isChecked())
         p.set("mcp/client", self.client.currentData())
@@ -190,4 +205,70 @@ class McpDialog(QDialog):
         p.set("mcp/disabled_categories", json.dumps([n for n, cb in self.cats.items() if not cb.isChecked()]))
         roots = [ln.strip() for ln in self.roots.toPlainText().splitlines() if ln.strip()]
         p.set("mcp/allowed_roots", json.dumps([r for r in roots if Path(r).expanduser().is_absolute()]))
-        super().done(r)
+
+
+def preview_summary(p: dict) -> str:
+    lim = p["limits"]
+    folders = tr("aucune limite") if isinstance(lim["folders"], str) else tr("{n} dossiers", n=len(lim["folders"]))
+    return tr("{n} outils appelables · dossiers : {folders} · fichiers d'origine : {orig} · réseau : bloqué",
+              n=len(p["tools/list"]["tools"]), folders=folders,
+              orig=tr("modifiables") if lim["modify_originals"] else tr("protégés"))
+
+
+def preview_text(p: dict) -> str:
+    """Version lisible : instructions, limites, puis chaque outil avec ses paramètres (* : obligatoire)."""
+    lim = p["limits"]
+    lines = [tr("Commande lancée par l'assistant :"), "  " + _join(p["command"]), "",
+             tr("Instructions envoyées à l'assistant :"), "  " + p["initialize"].get("instructions", "").replace("\n", "\n  "),
+             "", tr("Limites appliquées par OpenToolbox (l'assistant ne peut pas les changer) :")]
+    if isinstance(lim["folders"], str):
+        lines.append("  " + tr("Dossiers : aucune limite, tous les fichiers de l'ordinateur"))
+    else:
+        lines += ["  " + tr("Dossiers accessibles :")] + [f"    {f}" for f in lim["folders"]]
+    lines.append("  " + tr("Réseau : bloqué, aucune connexion ni téléchargement"))
+    lines.append("  " + (tr("Fichiers d'origine : modifiables par certaines options") if lim["modify_originals"]
+                         else tr("Fichiers d'origine : jamais modifiés")))
+    if lim["disabled_categories"]:
+        lines.append("  " + tr("Catégories retirées : {c}", c=", ".join(tr(c) for c in lim["disabled_categories"])))
+    tools = p["tools/list"]["tools"]
+    lines += ["", tr("Outils que l'assistant peut appeler ({n}) :", n=len(tools)), ""]
+    for t in tools:
+        schema = t.get("inputSchema", {})
+        req = set(schema.get("required", []))
+        params = ", ".join(k + ("*" if k in req else "") for k in schema.get("properties", {}))
+        lines += [f"• {t['name']} — {t.get('title', '')}", f"    {t.get('description', '')}",
+                  "    " + tr("paramètres : {p}", p=params or "—"), ""]
+    return "\n".join(lines)
+
+
+class PreviewDialog(QDialog):
+    """« Voir ce que l'assistant reçoit » : la liste exacte des outils, lisible ou en JSON brut."""
+
+    def __init__(self, parent, data: dict):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Ce que l'assistant reçoit"))
+        self.resize(860, 640)
+        lay = QVBoxLayout(self)
+        head = QLabel("<b>" + preview_summary(data) + "</b>")
+        head.setWordWrap(True)
+        lay.addWidget(head)
+        note = QLabel(tr("Réponses exactes du serveur MCP d'OpenToolbox à « initialize » et « tools/list », "
+                         "calculées avec vos réglages actuels. Même chose en ligne de commande : "
+                         "OpenToolbox --mcp-preview"))
+        note.setWordWrap(True)
+        note.setObjectName("Muted")
+        lay.addWidget(note)
+        tabs = QTabWidget()
+        self.raw = json.dumps(data, ensure_ascii=False, indent=2)
+        for title, text in ((tr("Lisible"), preview_text(data)), (tr("JSON brut"), self.raw)):
+            ed = QPlainTextEdit(text)
+            ed.setReadOnly(True)
+            ed.setFont(mono_font())
+            tabs.addTab(ed, title)
+        lay.addWidget(tabs, 1)
+        bb = QDialogButtonBox()
+        cp = bb.addButton(tr("Copier le JSON"), QDialogButtonBox.ButtonRole.ActionRole)
+        cp.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.raw))
+        bb.addButton(tr("Fermer"), QDialogButtonBox.ButtonRole.RejectRole)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)

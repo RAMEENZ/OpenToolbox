@@ -1349,6 +1349,10 @@ def selftest() -> int:
 
 
 def main() -> int:
+    if "--mcp-preview" in sys.argv[1:]:  # ce que l'assistant reçoit, en JSON (sans lancer le serveur)
+        from .mcp_server import preview_main
+
+        return preview_main(sys.argv[sys.argv.index("--mcp-preview") + 1:])
     if "--mcp" in sys.argv[1:]:  # serveur MCP pour les assistants IA (stdio, sans fenêtre)
         from .mcp_server import serve
 

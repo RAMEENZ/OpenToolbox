@@ -133,6 +133,34 @@ Microsoft Office pour Mac n'est pas piloté : les conversions passent par LibreO
 
 Construit sur Ubuntu 22.04 : fonctionne sur la plupart des distributions récentes en 64 bits (x86_64).
 
+### Vérifier le téléchargement (recommandé)
+OpenToolbox ouvre vos PDF et fichiers personnels : avant le premier lancement, vérifiez que l'archive est bien
+celle publiée par le projet. Les empreintes SHA-256 sont affichées sur la [page de la version](https://github.com/RAMEENZ/OpenToolbox/releases/latest)
+et dans `SHA256SUMS.txt`.
+
+1. **Empreinte** (détecte un fichier abîmé ou modifié pendant le téléchargement) : comparez le résultat avec
+   l'empreinte publiée.
+   - Windows (PowerShell) : `Get-FileHash .\OpenToolbox-windows.zip`
+   - macOS : `shasum -a 256 OpenToolbox-macos-arm64.zip`
+   - Linux : téléchargez `SHA256SUMS.txt` à côté de l'archive, puis `sha256sum -c SHA256SUMS.txt --ignore-missing`
+2. **Provenance** (prouve que l'archive a été construite par GitHub Actions depuis ce dépôt, même si la page de
+   la version avait été modifiée) : `gh attestation verify OpenToolbox-linux-x86_64.tar.gz -R RAMEENZ/OpenToolbox`
+3. **Signature du projet** (la vérification que fait l'application avant chaque mise à jour ; OpenSSL 3) :
+   enregistrez la clé publique ci-dessous dans `opentoolbox.pem`, téléchargez le fichier `.sig2` de l'archive,
+   puis (macOS : `shasum -a 256` au lieu de `sha256sum`) :
+   ```sh
+   F=OpenToolbox-linux-x86_64.tar.gz; V=1.12.0   # nom de l'archive et numéro de la version
+   printf '%s\n%s\n%s\n' "$F" "$V" "$(sha256sum "$F" | cut -d' ' -f1)" > message
+   base64 -d "$F.sig2" > signature
+   openssl pkeyutl -verify -pubin -inkey opentoolbox.pem -rawin -in message -sigfile signature
+   ```
+   « Signature Verified Successfully » : l'archive vient du projet. Clé publique (Ed25519) :
+   ```
+   -----BEGIN PUBLIC KEY-----
+   MCowBQYDK2VwAyEAxKevDfW9Egi3r9Ot9f0zIFimlz5JJeoGnynYJ5pRs8Y=
+   -----END PUBLIC KEY-----
+   ```
+
 ### Mises à jour
 Plus besoin de retourner sur GitHub : **Aide › Mises à jour…** télécharge la nouvelle version, vérifie sa
 **signature** et son empreinte SHA-256, puis la met en place en quelques secondes au redémarrage (ou à la
@@ -245,6 +273,13 @@ serveur joignable depuis Internet, ce qu'OpenToolbox refuse volontairement d'ouv
 **Détails** : 202 outils exposés (traitement de fichiers, texte, générateurs ; pas les pages interactives).
 Le mode compact (`--mcp --compact`) n'expose que 3 outils (`find_tools`, `get_tool_schema`, `run_tool`), pour les
 clients qui chargent toute la liste dans leur contexte.
+
+**Savoir exactement ce que l'assistant peut appeler** : dans **Aide › Connecter à une IA**, le bouton
+**« Voir ce que l'assistant reçoit »** affiche les réponses exactes du serveur (instructions, liste des outils et
+de leurs paramètres), calculées avec vos réglages, et les limites qu'OpenToolbox applique sans que l'assistant
+puisse les changer (dossiers, réseau bloqué, fichiers d'origine). En ligne de commande : `OpenToolbox --mcp-preview`
+(JSON ; `--compact` pour le mode compact ; un nom de fichier pour l'enregistrer, nécessaire sous Windows où l'application n'a pas de console). Un test vérifie que cet aperçu
+est identique à ce que répond le vrai serveur.
 
 ## 🛠️ Pour les développeurs
 
