@@ -6,6 +6,8 @@ l'historique Git.
 
 ## Non publié
 
+## 1.12.0
+
 **Trouver un outil**
 - **Recherche rapide (Ctrl+K ou Ctrl+P)**, depuis n'importe où : une fenêtre au centre, flèches pour choisir,
   Entrée pour ouvrir. Elle propose aussi les commandes des menus (Préférences, Composants…).
