@@ -1,9 +1,12 @@
-"""Calculs du quotidien : total des heures de pointage, recharge et coût d'une voiture électrique.
+"""Calculs du quotidien : total des heures de pointage, recharge et coût d'une voiture électrique,
+événement de calendrier (.ics).
 
 Les calculs sont des fonctions pures, testées dans tests/calculs_test.py."""
 from __future__ import annotations
 
+import datetime as dt
 import re
+import uuid
 
 from ...core import Opt, ToolError
 from .. import register
@@ -139,3 +142,93 @@ class EvCost(GeneratorTool):
             tr("Énergie seulement (sans entretien, assurance ni achat). Sur borne rapide, la charge ralentit "
                "au-delà de 80 % : comptez plus long."),
         ])
+
+
+# --------------------------------------------------------------------------- événement de calendrier (.ics)
+
+_ICS_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%d/%m/%Y %H:%M", "%Y-%m-%d", "%d/%m/%Y")
+
+
+def parse_when(s: str) -> dt.datetime:
+    """« 2026-06-21 14:30 », « 21/06/2026 14h30 » ou une date seule (minuit)."""
+    s = re.sub(r"(\d)h(\d{2})?$", lambda m: f"{m[1]}:{m[2] or '00'}", s.strip())
+    for f in _ICS_FORMATS:
+        try:
+            return dt.datetime.strptime(s, f)
+        except ValueError:
+            pass
+    raise ToolError(tr("date attendue au format AAAA-MM-JJ HH:MM ou JJ/MM/AAAA HH:MM, par exemple 2026-06-21 14:30."))
+
+
+def _ics_text(s: str) -> str:
+    return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\n").replace("\n", "\\n")
+
+
+def _ics_fold(line: str) -> list[str]:
+    """Lignes de 75 octets au plus (RFC 5545), sans couper un caractère UTF-8 ; la suite commence par une espace."""
+    out: list[str] = []
+    cur = ""
+    for ch in line:
+        if len((cur + ch).encode()) > (74 if out else 75):
+            out.append(cur)
+            cur = ""
+        cur += ch
+    out.append(cur)
+    return [out[0], *(" " + x for x in out[1:])]
+
+
+def ics_event(title: str, start: dt.datetime, end: dt.datetime, all_day: bool, location: str, description: str,
+              alarm_min: int, uid: str, stamp: dt.datetime) -> str:
+    """Fichier iCalendar d'un événement. Heures « flottantes » (sans fuseau) : l'agenda les lit à l'heure locale.
+    Journée entière : la fin est le lendemain du dernier jour (règle de l'iCalendar)."""
+    if all_day:
+        d0, d1 = start.date(), end.date() + dt.timedelta(days=1)
+        ok = d1 > d0
+        when = [f"DTSTART;VALUE=DATE:{d0:%Y%m%d}", f"DTEND;VALUE=DATE:{d1:%Y%m%d}"]
+    else:
+        ok = end > start
+        when = [f"DTSTART:{start:%Y%m%dT%H%M%S}", f"DTEND:{end:%Y%m%dT%H%M%S}"]
+    if not ok:
+        raise ToolError(tr("la fin doit être après le début."))
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OpenToolbox//FR", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
+             f"UID:{uid}", f"DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}", *when, f"SUMMARY:{_ics_text(title)}"]
+    if location:
+        lines.append(f"LOCATION:{_ics_text(location)}")
+    if description:
+        lines.append(f"DESCRIPTION:{_ics_text(description)}")
+    if alarm_min:
+        lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_text(title)}",
+                  f"TRIGGER:-PT{alarm_min}M", "END:VALARM"]
+    lines += ["END:VEVENT", "END:VCALENDAR"]
+    return "\r\n".join(x for line in lines for x in _ics_fold(line)) + "\r\n"
+
+
+@register
+class CalendarEvent(GeneratorTool):
+    id = "ics-event"
+    name = "Événement de calendrier (.ics)"
+    category = CAT
+    description = ("Crée un fichier d'événement .ics à ouvrir ou à envoyer pour l'ajouter à Google Agenda, "
+                   "Outlook ou Apple Calendrier.")
+    keywords = "ics icalendar agenda calendrier rendez-vous rdv invitation réunion événement vevent outlook google"
+    options = [
+        Opt("title", "Titre", "str", "Rendez-vous"),
+        Opt("start", "Début", "str", "", placeholder="AAAA-MM-JJ HH:MM (vide : demain 9 h)"),
+        Opt("end", "Fin", "str", "", placeholder="AAAA-MM-JJ HH:MM (vide : une heure après)"),
+        Opt("all_day", "Toute la journée", "bool", False),
+        Opt("location", "Lieu", "str", ""),
+        Opt("description", "Description", "str", ""),
+        Opt("alarm", "Rappel", "choice", 0, [(0, "Aucun"), (15, "15 minutes avant"), (60, "1 heure avant"),
+                                              (1440, "1 jour avant")]),
+    ]
+
+    def generate(self, o):
+        tomorrow9 = dt.datetime.combine(dt.date.today() + dt.timedelta(days=1), dt.time(9))
+        start = parse_when(o["start"]) if o["start"].strip() else tomorrow9
+        end = parse_when(o["end"]) if o["end"].strip() else start + dt.timedelta(hours=1)
+        if o["all_day"] and not o["end"].strip():
+            end = start
+        text = ics_event(o["title"].strip() or tr("Événement"), start, end, o["all_day"], o["location"].strip(),
+                         o["description"].strip(), o["alarm"], f"{uuid.uuid4()}@opentoolbox",
+                         dt.datetime.now(dt.timezone.utc))
+        return text.replace("\r\n", "\n")  # la zone de texte ne garde pas les CRLF ; les agendas lisent aussi LF

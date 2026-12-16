@@ -226,6 +226,16 @@ check("recharge : énergie", g, 40)
 check("recharge : durée", h, 5.405, 0.001)
 check("recharge : coût", c, 10)
 
+# Événement .ics : texte échappé, journée entière (fin = lendemain), rappel, lignes de 75 octets au plus.
+_ics = quot.ics_event("Réunion; budget, 2027", datetime.datetime(2026, 6, 21), datetime.datetime(2026, 6, 22), True,
+                      "", "é" * 80, 15, "x@opentoolbox", datetime.datetime(2026, 1, 1))
+same("ics : titre échappé", "SUMMARY:Réunion\\; budget\\, 2027" in _ics, True)
+same("ics : journée entière", "DTSTART;VALUE=DATE:20260621\r\nDTEND;VALUE=DATE:20260623" in _ics, True)
+same("ics : rappel", "TRIGGER:-PT15M" in _ics, True)
+same("ics : lignes pliées", max(len(x.encode()) for x in _ics.split("\r\n")) <= 75, True)
+same("ics : dépliage", "".join(_ics.split("\r\n ")).count("é" * 80), 1)
+same("ics : date française", quot.parse_when("21/06/2026 14h30"), datetime.datetime(2026, 6, 21, 14, 30))
+
 # --------------------------------------------------------------------------- barèmes périmés
 if fr.stale_note(datetime.date(fr.BAREMES_ANNEE, 12, 31)):
     failures.append("avertissement de barème affiché pendant l'année du barème")
