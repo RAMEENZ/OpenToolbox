@@ -25,7 +25,8 @@ jobs:
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: |
-          (sudo apt-get update || true) && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
+          # libva : pages multimédia (micro, webcam, enregistrement d'écran) construites par offline_test
+          (sudo apt-get update || true) && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libva2 libva-drm2
           python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps --no-build-isolation -e .
           .venv/bin/pyinstaller --noconfirm opentoolbox.spec
           .venv/bin/python packaging/vendor.py dist/OpenToolbox

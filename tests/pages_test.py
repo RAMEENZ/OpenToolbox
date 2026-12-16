@@ -38,6 +38,7 @@ TEXTS = ["", " ", "-1", "0", "1e309", "NaN", "abc", "12,5", "9999999999999999999
          "<b>x</b>", "🎉 é ‮", "x" * 5000, "a\x00b", "/" + "x" * 300 + "/" + "y" * 300, "1/0", "((((((((((", "2026-02-30", "25:61"]
 
 errors: list[str] = []
+skipped: list[str] = []  # pages remplacées faute de bibliothèque système (offline_test --strict les refuse)
 current = [""]
 
 
@@ -123,6 +124,7 @@ def run(only: set[str] = frozenset(), skip: set[str] = frozenset(), on_tool=None
             pump()
         except ImportError as e:  # bibliothèque système absente (CI Linux sans libva) : page de remplacement
             print(f"(ignoré, bibliothèque absente : {e})", flush=True)
+            skipped.append(f"{t.id} : bibliothèque absente ({e})")
         except Exception:  # noqa: BLE001
             hook(*sys.exc_info())
         print(f"· {t.id}", flush=True)

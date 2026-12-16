@@ -187,6 +187,7 @@ def main() -> int:
 
     counts, failures, ignored = smoke_test.run(skip=set(ONLINE), on_tool=on_tool)
     pages_test.errors.clear()
+    pages_test.skipped.clear()
     pages, checks = pages_test.run(skip=set(ONLINE), on_tool=on_tool)
     window_errors: list[str] = []
     opened = window_pass(window_errors)
@@ -206,6 +207,8 @@ def main() -> int:
                 + pages_test.errors + window_errors)
     if STRICT and missing:
         problems += [f"{k} : {v} (--strict : la version compilée doit tout contenir)" for k, v in missing.items()]
+    if STRICT:
+        problems += [f"page non construite : {s} (--strict)" for s in pages_test.skipped]
     for p in problems:
         print(f"✖ {p[:1500]}")
     print(f"\n{len(problems)} ERREUR(S)")
