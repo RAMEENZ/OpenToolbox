@@ -69,7 +69,7 @@ def test_key():
 
     k = Ed25519PrivateKey.generate()
     updater.PUBLIC_KEY = base64.b64encode(k.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()
-    return lambda name, sha: base64.b64encode(k.sign(updater.signed_message(name, sha))).decode()
+    return lambda name, sha, version="99.0.0": base64.b64encode(k.sign(updater.signed_message(name, sha, version))).decode()
 
 
 def main() -> int:
@@ -109,7 +109,10 @@ def main() -> int:
     forged = other(updater.ASSET, good)
     sign = test_key()
     for label, sig in (("sans signature", ""), ("signature d'une autre clé", forged),
-                       ("signature d'un autre fichier", sign("autre.zip", good)), ("signature illisible", "@@@")):
+                       ("signature d'un autre fichier", sign("autre.zip", good)), ("signature illisible", "@@@"),
+                       # ancienne archive signée republiée sous un numéro plus récent
+                       ("signature d'une autre version", sign(updater.ASSET, good, "1.0.0")),
+                       ("ancien format sans version", sign(updater.ASSET, good, None))):
         try:
             updater.download_and_prepare(QuietJob(lambda j: None), release(good, sig))
             failures.append(f"{label} : mise à jour acceptée")

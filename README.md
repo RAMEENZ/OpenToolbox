@@ -182,7 +182,8 @@ Un seul téléchargement : rien d'autre à installer, et **tout fonctionne hors 
   lues sans suivre les liens qu'elles contiennent (playlists piégées) ; archives extraites sans pouvoir écrire
   hors du dossier choisi.
 - Piloté par une IA (MCP), OpenToolbox n'accède **jamais** au réseau : adresses web et partages réseau refusés.
-  Vous pouvez en plus limiter les dossiers auxquels l'IA a accès.
+  Par défaut, l'IA n'accède qu'à vos dossiers Documents, Bureau, Téléchargements, Images, Vidéos et Musique
+  (et au dossier des résultats) ; vous pouvez choisir d'autres dossiers, ou lever la limite.
 
 ## 🎯 Ergonomie
 

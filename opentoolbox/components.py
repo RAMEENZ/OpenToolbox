@@ -11,6 +11,7 @@ import shutil
 import stat
 import tarfile
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 import zipfile
@@ -145,11 +146,26 @@ def _make_exec(p: Path) -> None:
 
 
 def install_ffmpeg(job: Job, root: Path | None = None) -> None:
-    """Installe ffmpeg/ffprobe dans root/bin (+ root/lib sous Linux) ; root = dossier de données par défaut."""
+    """Installe ffmpeg/ffprobe dans root/bin (+ root/lib sous Linux) ; root = dossier de données par défaut.
+    Tout est d'abord écrit dans un dossier de travail, puis mis en place fichier par fichier (os.replace) : une
+    coupure en cours de route ne laisse jamais un ffmpeg tronqué que find_exe trouverait ensuite."""
+    root = root or data_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=".otb-ffmpeg-", dir=root))
+    try:
+        _install_ffmpeg_into(job, work / "bin", work / "lib")
+        for sub in ("bin", "lib"):
+            if (work / sub).is_dir():
+                (root / sub).mkdir(parents=True, exist_ok=True)
+                for f in (work / sub).iterdir():
+                    os.replace(f, root / sub / f.name)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _install_ffmpeg_into(job: Job, bin_: Path, lib: Path) -> None:
     import re
 
-    root = root or data_dir()
-    bin_, lib = root / "bin", root / "lib"
     bin_.mkdir(parents=True, exist_ok=True)
     if IS_MAC:  # deux binaires autonomes (déjà signés par leur auteur)
         with tempfile.TemporaryDirectory(prefix="otb-dl-") as tmp:
@@ -191,11 +207,11 @@ def install_ffmpeg(job: Job, root: Path | None = None) -> None:
                         _make_exec(bin_ / parts[-1])
                         found.add(parts[-1])
                     elif parts[-2] == "lib" and re.fullmatch(r"lib\w+\.so\.\d+", parts[-1]):
-                        real = m
-                        while real.issym():  # libavcodec.so.62 -> libavcodec.so.62.28.104
+                        real: tarfile.TarInfo | None = m
+                        while real is not None and real.issym():  # libavcodec.so.62 -> libavcodec.so.62.28.104
                             real = members.get("/".join(parts[:-1] + [real.linkname]))
-                            if real is None:
-                                raise ToolError(tr("archive FFmpeg inattendue (lien de bibliothèque introuvable)."))
+                        if real is None:
+                            raise ToolError(tr("archive FFmpeg inattendue (lien de bibliothèque introuvable)."))
                         with t.extractfile(real) as src, open(lib / parts[-1], "wb") as dst:  # type: ignore[union-attr]
                             shutil.copyfileobj(src, dst)
     if not wanted <= found:
@@ -233,12 +249,12 @@ def install_libreoffice(job: Job) -> None:
             mnt, new = Path(tmp) / "volume", Path(tmp) / "lo"
             mnt.mkdir()
             new.mkdir()
-            job.exec_cmd(["/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mnt,
-                          dmg])
+            job.exec_cmd(["/usr/bin/hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint",
+                          str(mnt), str(dmg)])
             try:  # ditto garde les liens symboliques et la signature de l'application
-                job.exec_cmd(["/usr/bin/ditto", mnt / "LibreOffice.app", new / "LibreOffice.app"])
+                job.exec_cmd(["/usr/bin/ditto", str(mnt / "LibreOffice.app"), str(new / "LibreOffice.app")])
             finally:
-                job.exec_cmd(["/usr/bin/hdiutil", "detach", mnt, "-force"])
+                job.exec_cmd(["/usr/bin/hdiutil", "detach", str(mnt), "-force"])
         elif IS_WINDOWS:
             v = LIBREOFFICE_VERSION
             msi = download(job, LIBREOFFICE_WIN, Path(tmp) / "LibreOffice.msi", f"LibreOffice {v}")
@@ -346,6 +362,9 @@ def get_component(key: str):
     return MODELS[key]
 
 
+_INSTALL_LOCK = threading.Lock()  # deux outils lancés coup sur coup n'installent pas le même composant ensemble
+
+
 def ensure(name: str, job: Job | None) -> str | None:
     """Chemin de l'exécutable ; s'il manque et qu'un composant léger le fournit, l'installe pendant la tâche."""
     exe = find_exe(name)
@@ -354,6 +373,14 @@ def ensure(name: str, job: Job | None) -> str | None:
     comp = COMPONENTS.get(EXE_TO_COMPONENT.get(name, ""))
     if comp is None or not comp.auto or OFFLINE:
         return None
+    with _INSTALL_LOCK:
+        exe = find_exe(name)  # installé par une autre tâche pendant l'attente
+        if exe:
+            return exe
+        return _auto_install(comp, name, job)
+
+
+def _auto_install(comp: "Component", name: str, job: Job) -> str | None:
     job.log(tr("Première utilisation : installation automatique de {name} ({size}), une seule fois.", name=comp.name, size=comp.size))
     comp.installer(job)
     job.fraction(0)

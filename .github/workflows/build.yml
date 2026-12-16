@@ -141,6 +141,9 @@ jobs:
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/redact_test.py
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+      - run: python tests/results_test.py
+        timeout-minutes: 20
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/regress_test.py
         timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
@@ -159,6 +162,10 @@ jobs:
       - run: python tests/edge_test.py
         timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+      - name: Notes de version écrites (CHANGELOG.md)
+        if: startsWith(github.ref, 'refs/tags/v')  # vérifié ici : une section manquante arrête tout avant la compilation
+        run: python packaging/release_notes.py "$GITHUB_REF_NAME"
+        shell: bash
       - name: Liste des outils et nombres du README à jour
         run: python packaging/tool_list.py --check
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
@@ -166,12 +173,43 @@ jobs:
         if: runner.os == 'Linux'  # les constantes propres à Windows sont annotées pour une vérification depuis Linux
         run: python -m mypy
 
+  coverage:
+    # couverture des tests (pour information, ne bloque rien) : résumé affiché sur la page de l'exécution
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with: { python-version: "3.12" }
+      - run: (sudo apt-get update || true) && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
+      - run: python -m pip install --require-hashes -r requirements.lock && python -m pip install --no-deps --no-build-isolation -e .
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: ffmpeg-cache
+        with:
+          path: ~/.local/share/OpenToolbox
+          key: ffmpeg-${{ runner.os }}-${{ hashFiles('opentoolbox/checksums.py', 'opentoolbox/components.py') }}
+      - if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          python -c "from opentoolbox.core import Job; from opentoolbox import components; components.install_ffmpeg(Job(lambda j: None))"
+      - run: python -m pip install --require-hashes -r requirements-dev.lock
+      - name: Tests mesurés (pytest --cov, sous-processus compris)
+        run: python -m pytest tests -n auto -q --cov --cov-report=
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+      - name: Résumé de la couverture
+        if: always()
+        run: |
+          python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report | tail -1
+
   release:
     # sur un tag v*, publie les trois archives (Windows, macOS, Linux) dans une « Release » GitHub
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, tests]
     runs-on: ubuntu-latest
     timeout-minutes: 90  # un job bloqué est arrêté (sinon 6 h)
+    # la clé de signature est un secret de cet environnement, limité aux tags v* : une autre branche ou un autre
+    # workflow ne peut pas la lire
+    environment: release
     permissions:
       contents: write
       id-token: write      # attestation de provenance
@@ -180,12 +218,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
         with: { path: artifacts, merge-multiple: true }
+      - name: Notes de version (section de CHANGELOG.md)
+        run: python3 packaging/release_notes.py "$GITHUB_REF_NAME" > release-notes.md
       - name: Signature (clé du projet) et SHA256SUMS
         env: { OTB_SIGNING_KEY: "${{ secrets.OTB_SIGNING_KEY }}" }
-        run: sh packaging/sign_release.sh artifacts
+        run: sh packaging/sign_release.sh artifacts "$GITHUB_REF_NAME"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with: { subject-path: "artifacts/*.zip, artifacts/*.tar.gz" }
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
         with:
           files: artifacts/*
-          generate_release_notes: true
+          body_path: release-notes.md

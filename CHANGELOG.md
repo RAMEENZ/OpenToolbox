@@ -1,0 +1,58 @@
+# Journal des modifications
+
+Chaque section `## X.Y.Z` sert telle quelle de notes de version sur GitHub (`packaging/release_notes.py`) :
+écrivez pour l'utilisateur, pas pour le développeur. Les versions antérieures à 1.10.0 ne sont décrites que dans
+l'historique Git.
+
+## Non publié
+
+**Fiabilité**
+- Journal des erreurs : une erreur inattendue est enregistrée (Aide › Journal des erreurs) au lieu de passer
+  inaperçue dans la version installée ; une fenêtre la signale une fois.
+- Déposer un très grand dossier (C:\, dossier personnel) ne fige plus la fenêtre : parcours limité à 50 000
+  éléments ou 3 secondes, avec un avertissement ; les miniatures d'images se chargent ensuite, peu à peu.
+- « Annuler » arrête aussi la séparation voix / musique et la préparation de podcast pendant leur analyse ;
+  morceaux de plus de 30 minutes refusés par la séparation (mémoire).
+- FFmpeg s'installe d'un bloc : une coupure pendant l'installation ne laisse plus d'exécutable tronqué, et deux
+  outils lancés ensemble ne l'installent plus deux fois.
+- Extraction 7z / RAR : refusée si le disque n'a pas la place pour le contenu décompressé.
+- « Effacer les réglages mémorisés » remet aussi à zéro les outils déjà ouverts.
+
+**Sécurité**
+- Mises à jour : la signature couvre désormais le numéro de version (une ancienne archive ne peut plus être
+  présentée comme une version plus récente).
+- Connexion à une IA (MCP) : sans dossier choisi, l'assistant n'accède plus qu'aux dossiers Documents, Bureau,
+  Téléchargements, Images, Vidéos, Musique et au dossier des résultats ; une case permet de lever la limite.
+- Les programmes externes ne sont plus cherchés dans le dossier courant ; LibreOffice fourni avec l'application
+  passe avant celui du système.
+
+**Divers**
+- Bouton « Version … disponible » traduit en anglais.
+
+## 1.10.6
+
+- Nouvel outil : événement de calendrier (.ics), à importer dans Google Agenda, Outlook ou Apple Calendrier
+  (date, heure ou journée entière, lieu, description, rappel).
+
+## 1.10.5
+
+- Word n'est plus utilisé pour convertir un document qui charge des ressources extérieures (images liées,
+  modèles distants) : LibreOffice, isolé du réseau, s'en charge.
+
+## 1.10.4
+
+- Recherches dans le texte bornées (plus de gel sur un motif pathologique), arrêts et archives plus robustes.
+
+## 1.10.3
+
+- 10 nouveaux outils (250 au total).
+- Statistiques : nombres infinis et dépassements refusés proprement.
+
+## 1.10.2
+
+- Interface qui ne gèle plus pendant certaines opérations ; dossiers accessibles par une IA (MCP) mieux vérifiés.
+- README en anglais.
+
+## 1.10.1
+
+- Interface en anglais : textes oubliés traduits, dates et nombres à l'anglaise.

@@ -215,7 +215,7 @@ class PdfSign(BatchTool):
 
         im = open_image(Path(o["image"])).convert("RGBA")
         if o["whiten"]:
-            px = im.getdata()
+            px = im.get_flattened_data()
             im.putdata([(r, g, b, 0) if r > 200 and g > 200 and b > 200 else (r, g, b, a) for r, g, b, a in px])
             box = im.getbbox()
             if box:

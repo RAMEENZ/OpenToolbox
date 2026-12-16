@@ -103,14 +103,16 @@ GitHub Release vX.Y.Z
 ├── OpenToolbox-windows-app.zip          application seule (sans bin/, libreoffice/, models/, tessdata/)
 ├── OpenToolbox-windows-composants.json  inventaire des composants (empreinte de chaque dossier)
 ├── … idem Linux (.tar.gz) ; macOS : archive complète seulement (application signée d'un bloc)
-├── <fichier>.sig                        signature Ed25519 de chaque fichier
+├── <fichier>.sig2                       signature Ed25519 de chaque fichier (nom, version, empreinte)
+├── <fichier>.sig                        ancien format (nom, empreinte), lu par les versions ≤ 1.10.6
 └── SHA256SUMS.txt
 ```
 
 `updater.latest_release()` lit la dernière release. Si l'inventaire signé des composants est identique à celui
 de l'installation (`components.json` dans le dossier des ressources), seule l'archive « application » est
 téléchargée et les composants existants y sont reliés par liens physiques (`_link_components`). La signature est
-vérifiée **avant** le téléchargement : message signé = `"<nom du fichier>\n<sha256>\n"`, clé publique dans
+vérifiée **avant** le téléchargement : message signé = `"<nom du fichier>\n<version>\n<sha256>\n"` (la version
+signée interdit de republier une ancienne archive sous un numéro plus récent), clé publique dans
 `updater.PUBLIC_KEY`. Le remplacement se fait au redémarrage par un script (PowerShell ou sh) qui remet
 l'ancienne version en place en cas d'échec.
 
@@ -129,7 +131,8 @@ ouvert. `exposed_tools()` expose les `BatchTool`, `TransformTool` et `GeneratorT
 catégories autorisées ; `--compact` n'expose que `find_tools`, `get_tool_schema` et `run_tool`.
 
 Garde-fous (`local_path`) : chemins locaux uniquement (pas d'URL, pas de partage réseau), résolus puis comparés
-aux dossiers autorisés s'il y en a ; fichiers d'origine jamais modifiés sans l'option correspondante ; aucune
+aux dossiers autorisés (choisis par l'utilisateur, sinon `default_roots()` : dossiers de documents et des
+résultats ; aucune limite seulement si la case est cochée) ; fichiers d'origine jamais modifiés sans l'option correspondante ; aucune
 vérification de mise à jour.
 
 ## Construction et CI
@@ -148,7 +151,8 @@ repart avec eux ; un vrai échec n'est jamais relancé (`packaging/ci_retry.sh`)
 Les actions sont épinglées par empreinte de commit. Tests locaux :
 
 ```bash
-python tests/smoke_test.py          # chaque outil avec ses réglages par défaut
+python tests/smoke_test.py          # chaque outil avec ses réglages par défaut ; seuls les refus listés sont admis
+python tests/results_test.py        # résultats ouverts et vérifiés : pages, dimensions, durée, contenu
 python tests/options_test.py        # chaque valeur de chaque option
 python tests/edge_test.py           # fichiers vides, aléatoires, tronqués, noms piégés ; textes hostiles
 python tests/text_fuzz_test.py      # outils de texte et générateurs : corpus d'entrées × chaque option (min et max)

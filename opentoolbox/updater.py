@@ -60,7 +60,7 @@ class Release:
     size: int
     sha256: str
     asset: str = ASSET       # fichier choisi (complet ou application seule)
-    signature: str = ""      # contenu de <asset>.sig
+    signature: str = ""      # contenu de <asset>.sig2 (nom, version et empreinte signés)
     light: bool = False      # mise à jour légère : composants déjà installés réutilisés
 
     @property
@@ -98,18 +98,24 @@ def _get(url: str, limit: int = 1 << 20) -> bytes:
     return data
 
 
-def signed_message(name: str, sha256: str) -> bytes:
-    """Ce que signe la clé du projet pour chaque fichier publié : son nom et son empreinte."""
-    return f"{name}\n{sha256.lower()}\n".encode()
+SIG = ".sig2"  # <fichier>.sig : ancien format (nom et empreinte, sans version), gardé pour les versions ≤ 1.10.6
 
 
-def signature_valid(name: str, sha256: str, signature: str) -> bool:
+def signed_message(name: str, sha256: str, version: str | None = None) -> bytes:
+    """Ce que signe la clé du projet pour chaque fichier publié : son nom, sa version et son empreinte. La version
+    signée empêche de republier une ancienne archive (signée elle aussi) sous un numéro plus récent."""
+    if version is None:  # ancien format (<fichier>.sig)
+        return f"{name}\n{sha256.lower()}\n".encode()
+    return f"{name}\n{version}\n{sha256.lower()}\n".encode()
+
+
+def signature_valid(name: str, sha256: str, signature: str, version: str) -> bool:
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     try:
         key = Ed25519PublicKey.from_public_bytes(base64.b64decode(PUBLIC_KEY))
-        key.verify(base64.b64decode(signature.strip(), validate=True), signed_message(name, sha256))
+        key.verify(base64.b64decode(signature.strip(), validate=True), signed_message(name, sha256, version))
         return True
     except (InvalidSignature, ValueError, TypeError):
         return False
@@ -150,14 +156,14 @@ def latest_release() -> Release:
                   page=str(data.get("html_url") or f"https://github.com/{REPO}/releases"), url=assets[ASSET][0],
                   size=assets[ASSET][1], sha256=assets[ASSET][2])
     newer = parse_version(version) > parse_version(APP_VERSION)
-    if newer and APP_ASSET in assets and MANIFEST_ASSET in assets and f"{MANIFEST_ASSET}.sig" in assets:
+    if newer and APP_ASSET in assets and MANIFEST_ASSET in assets and f"{MANIFEST_ASSET}{SIG}" in assets:
         # composants identiques à ceux installés ? (inventaire signé) → application seule
         mine = local_components()
         _url, _size, msha = assets[MANIFEST_ASSET]
         if mine is not None and msha:
             raw = _get(assets[MANIFEST_ASSET][0])
-            msig = _get(assets[f"{MANIFEST_ASSET}.sig"][0], 4096).decode("ascii", "replace")
-            if hashlib.sha256(raw).hexdigest() == msha and signature_valid(MANIFEST_ASSET, msha, msig):
+            msig = _get(assets[f"{MANIFEST_ASSET}{SIG}"][0], 4096).decode("ascii", "replace")
+            if hashlib.sha256(raw).hexdigest() == msha and signature_valid(MANIFEST_ASSET, msha, msig, version):
                 try:
                     theirs = json.loads(raw)["components"]
                 except (ValueError, KeyError, TypeError):
@@ -165,8 +171,8 @@ def latest_release() -> Release:
                 if theirs == mine:
                     rel.asset, rel.light = APP_ASSET, True
                     rel.url, rel.size, rel.sha256 = assets[APP_ASSET]
-    if newer and f"{rel.asset}.sig" in assets:
-        rel.signature = _get(assets[f"{rel.asset}.sig"][0], 4096).decode("ascii", "replace")
+    if newer and f"{rel.asset}{SIG}" in assets:
+        rel.signature = _get(assets[f"{rel.asset}{SIG}"][0], 4096).decode("ascii", "replace")
     return rel
 
 
@@ -243,7 +249,7 @@ def download_and_prepare(job: Job, rel: Release) -> Path:
     if not rel.sha256:  # GitHub publie l'empreinte de chaque fichier : sans elle, on ne télécharge rien
         raise ToolError(tr("aucune empreinte publiée pour cette version : mise à jour refusée par sécurité."))
     # vérifiée AVANT le téléchargement : l'empreinte vient de GitHub, la signature de la clé du projet
-    if not signature_valid(rel.asset, rel.sha256, rel.signature):
+    if not signature_valid(rel.asset, rel.sha256, rel.signature, rel.version):
         raise ToolError(tr("cette version n'est pas signée par le projet (ou sa signature est invalide) : mise à jour "
                         "refusée par sécurité. Téléchargez-la depuis la page GitHub si vous lui faites confiance."))
     try:

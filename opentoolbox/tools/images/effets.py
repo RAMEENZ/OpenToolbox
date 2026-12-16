@@ -270,7 +270,7 @@ class Filters(BatchTool):
             g = ImageOps.grayscale(rgb)
             inv = ImageOps.invert(g).filter(ImageFilter.GaussianBlur(max(2, max(im.size) / 300 * (1 + a * 4))))
             # « color dodge » : base / (1 - calque)
-            gd, idt = list(g.getdata()), list(inv.getdata())
+            gd, idt = list(g.get_flattened_data()), list(inv.get_flattened_data())
             res = Image.new("L", g.size)
             res.putdata([255 if q >= 255 else min(255, p * 255 // (255 - q)) for p, q in zip(gd, idt)])
             return res
@@ -443,7 +443,7 @@ class CompareImages(BatchTool):
             b = b.resize(a.size, LZ)
         diff = ImageChops.difference(a, b).convert("L")
         mask = diff.point(lambda v: 255 if v > 24 else 0)
-        changed = sum(1 for v in mask.getdata() if v) / (a.width * a.height) * 100
+        changed = sum(1 for v in mask.get_flattened_data() if v) / (a.width * a.height) * 100
         if o["mode"] == "diff":
             res = ImageOps.autocontrast(diff).convert("RGB")
         else:

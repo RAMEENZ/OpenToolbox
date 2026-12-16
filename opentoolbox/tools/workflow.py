@@ -168,7 +168,7 @@ class WorkflowPage(QWidget):
         self.steps.currentItemChanged.connect(self.show_options)
         sl.addWidget(self.steps, 1)
         mv = QHBoxLayout()
-        for label, fn in (("↑", lambda: self.move(-1)), ("↓", lambda: self.move(1)), (tr("Retirer"), self.remove_step)):
+        for label, fn in (("↑", lambda: self.move_step(-1)), ("↓", lambda: self.move_step(1)), (tr("Retirer"), self.remove_step)):
             b = QPushButton(label)
             b.clicked.connect(fn)
             mv.addWidget(b)
@@ -190,9 +190,10 @@ class WorkflowPage(QWidget):
         self.panel = RunPanel(tr("Lancer la chaîne"), show_log=True)
         self.panel.run_btn.clicked.connect(self.run)
         lay.addWidget(self.panel, 2)
-        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.run)
-        QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.steps, activated=self.remove_step,
-                  context=Qt.ShortcutContext.WidgetShortcut)
+        QShortcut(QKeySequence("Ctrl+Return"), self).activated.connect(self.run)
+        delete = QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.steps)
+        delete.setContext(Qt.ShortcutContext.WidgetShortcut)
+        delete.activated.connect(self.remove_step)
         self.refresh_chains()
 
     # étapes
@@ -219,7 +220,7 @@ class WorkflowPage(QWidget):
         if r >= 0:
             self.steps.takeItem(r)
 
-    def move(self, d: int):
+    def move_step(self, d: int):  # move() est déjà QWidget.move (position de la fenêtre)
         r = self.steps.currentRow()
         if r < 0 or not 0 <= r + d < self.steps.count():
             return
@@ -261,7 +262,7 @@ class WorkflowPage(QWidget):
     def refresh_chains(self, select: str | None = None):
         self.chain_combo.clear()
         self.chain_combo.addItem(tr("(nouvelle chaîne)"), None)
-        examples = {
+        examples: dict[str, list[tuple[str, dict]]] = {
             tr("Photos pour le web"): [("img-resize", {"mode": "long", "size": 1600}), ("img-metadata", {}),
                                    ("img-compress", {})],
             tr("Scans vers PDF léger"): [("images-to-pdf", {}), ("pdf-ocr", {}), ("pdf-compress", {})],

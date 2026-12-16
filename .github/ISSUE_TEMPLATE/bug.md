@@ -14,6 +14,8 @@ labels: bug
 
 **Ce qui se passe / what happens** (copiez le message d'erreur ou le journal) :
 
+**Journal des erreurs / error log** (Aide › Journal des erreurs ; Help › Error log), s'il existe :
+
 **Ce qui devrait se passer / what should happen** :
 
 Un fichier d'exemple aide beaucoup, **sans données personnelles**. Pour une faille de sécurité, voir

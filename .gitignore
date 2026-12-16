@@ -6,3 +6,7 @@ __pycache__/
 *.pyc
 .idea/
 .vscode/
+
+# couverture des tests
+.coverage
+.coverage.*

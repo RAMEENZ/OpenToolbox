@@ -64,11 +64,33 @@ def mcp_settings() -> dict:
 
         return {"allow_modify": False, "disabled": {c for c, _ in CATEGORIES}, "roots": [], "damaged": True}
     return {"allow_modify": p.get("mcp/allow_modify", False, bool), "disabled": set(disabled), "roots": roots,
-            "damaged": False}
+            "unrestricted": p.get("mcp/unrestricted", False, bool), "damaged": False}
 
 
-# Dossiers auxquels l'assistant est limité (Aide › Connecter à une IA) ; vide : aucune limite. Chargé par serve().
+def default_roots() -> list[str]:
+    """Dossiers accessibles quand l'utilisateur n'en a choisi aucun : ses dossiers de documents et celui des
+    résultats, jamais tout le disque (~/.ssh, profils de navigateur…) sans qu'il l'ait demandé."""
+    from PySide6.QtCore import QStandardPaths
+
+    from .core import output_root
+
+    L = QStandardPaths.StandardLocation
+    dirs = [QStandardPaths.writableLocation(k) for k in (L.DocumentsLocation, L.DesktopLocation, L.DownloadLocation,
+                                                          L.PicturesLocation, L.MoviesLocation, L.MusicLocation)]
+    home = str(Path.home())
+    # sans dossiers standards (certains Linux), writableLocation renvoie le dossier personnel : on l'écarte
+    return list(dict.fromkeys(d for d in dirs + [str(output_root())] if d and d != home))
+
+
+# Dossiers auxquels l'assistant est limité (Aide › Connecter à une IA ; sans choix : default_roots()) ; vide : aucune
+# limite (case « aucune limite » cochée). Chargé par serve().
 ALLOWED_ROOTS: list[Path] = []
+
+
+def effective_roots(st: dict) -> list[str]:
+    """Dossiers retenus : ceux de l'utilisateur, sinon les dossiers usuels ; aucun (pas de limite) seulement si
+    l'utilisateur a coché « aucune limite »."""
+    return [] if st.get("unrestricted") else (st["roots"] or default_roots())
 
 
 def set_allowed_roots(roots: list[str]) -> None:
@@ -562,37 +584,41 @@ class Server:
                 self.fail(rid, -32602, "Paramètres invalides : « params » doit être un objet.")
             return
         try:
-            if method == "initialize":
-                asked = params.get("protocolVersion")
-                self.protocol = asked if asked in PROTOCOLS else PROTOCOLS[0]
-                self.reply(rid, {
-                    "protocolVersion": self.protocol,
-                    "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": SERVER_NAME, "title": APP_NAME, "version": APP_VERSION},
-                    "instructions": INSTRUCTIONS,
-                })
-            elif method == "ping":
-                self.reply(rid, {})
-            elif method == "tools/list":
-                if self.compact:
-                    self.reply(rid, {"tools": COMPACT_TOOLS})
-                else:
-                    self.reply(rid, {"tools": [e.describe() for e in self.get_tools().values()]})
-            elif method == "tools/call":
-                if is_request:  # une notification n'attend pas de réponse : un appel d'outil n'en est pas une
-                    self.start_call(rid, params)
-            elif method == "notifications/cancelled":
-                req = params.get("requestId") if isinstance(params, dict) else None
-                job = self.jobs.get(req) if isinstance(req, (str, int)) else None
-                if job:
-                    job.cancel()
-            elif method.startswith("notifications/"):
-                pass
-            elif is_request:
-                self.fail(rid, -32601, f"Méthode inconnue : {method}")
+            self.dispatch(method, rid, params, is_request)
         except Exception as e:  # noqa: BLE001
             if is_request:
                 self.fail(rid, -32603, f"{type(e).__name__}: {e}")
+
+    def dispatch(self, method: str, rid: Any, params: dict, is_request: bool) -> None:
+        """Une requête ou notification déjà validée par handle()."""
+        if method == "initialize":
+            asked = params.get("protocolVersion")
+            self.protocol = asked if asked in PROTOCOLS else PROTOCOLS[0]
+            self.reply(rid, {
+                "protocolVersion": self.protocol,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": SERVER_NAME, "title": APP_NAME, "version": APP_VERSION},
+                "instructions": INSTRUCTIONS,
+            })
+        elif method == "ping":
+            self.reply(rid, {})
+        elif method == "tools/list":
+            if self.compact:
+                self.reply(rid, {"tools": COMPACT_TOOLS})
+            else:
+                self.reply(rid, {"tools": [e.describe() for e in self.get_tools().values()]})
+        elif method == "tools/call":
+            if is_request:  # une notification n'attend pas de réponse : un appel d'outil n'en est pas une
+                self.start_call(rid, params)
+        elif method == "notifications/cancelled":
+            req = params.get("requestId") if isinstance(params, dict) else None
+            job = self.jobs.get(req) if isinstance(req, (str, int)) else None
+            if job:
+                job.cancel()
+        elif method.startswith("notifications/"):
+            pass
+        elif is_request:
+            self.fail(rid, -32601, f"Méthode inconnue : {method}")
 
     def start_call(self, rid: Any, params: dict) -> None:
         name = params.get("name")
@@ -792,7 +818,7 @@ def serve() -> int:
     root = prefs().get("output_root", "")
     if root:
         set_output_root(Path(root))
-    set_allowed_roots(mcp_settings()["roots"])
+    set_allowed_roots(effective_roots(mcp_settings()))
     server = Server(fout, compact="--compact" in sys.argv[1:])
     for raw in iter(fin.readline, b""):
         line = raw.strip()

@@ -7,7 +7,7 @@ import threading
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 
 from .base import STAGE_PREFIX, Cancelled, ToolError, human_size, unique_path
@@ -46,6 +46,7 @@ class Tool:
     category: str = ""
     description: str = ""
     keywords: str = ""
+    icon: str = ""  # emoji de l'outil (sinon tools.ICONS, puis l'icône de la catégorie)
     sensitive: bool = False  # résultat confidentiel (mot de passe) : copié sans entrer dans les historiques
     _translated: bool = False  # textes déjà traduits (tools.load_all)
 
@@ -144,27 +145,11 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         for i, p in enumerate(paths):
             job.check()
             job.segment(i, len(paths))
-            t = target(p)
-            stage = None
-            try:
-                stage = _stage(t)  # dossier en lecture seule (mode « à côté ») : échec de ce fichier seulement
-                r = tool.process(job, p, opts, stage or t)
-                results += _publish(stage, t, _as_list(r))
-            except (Cancelled, KeyboardInterrupt):
-                discard(stage, t)
-                raise
-            except ToolError as e:
-                discard(stage, t)
+            done = _process_one(job, tool, p, opts, target(p), discard)
+            if done is None:
                 failures += 1
-                job.log(f"✖ {p.name} : {e}")
-            except Exception as e:  # noqa: BLE001
-                discard(stage, t)
-                failures += 1
-                if corrupt_input(e):
-                    job.log(tr("✖ {name} : fichier vide, incomplet ou abîmé ({e})", name=p.name, e=e))
-                else:
-                    job.unexpected.append(f"{p.name} : {traceback.format_exc()}")
-                    job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
+            else:
+                results += done
     for r in results:
         size = f" ({human_size(r.stat().st_size)})" if r.is_file() else ""
         job.log(f"→ {r}{size}")
@@ -173,6 +158,30 @@ def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Pat
         if not results:
             raise ToolError(tr("Aucun fichier traité ({failures} échec{v}) — voir les détails.", failures=failures, v='s' if failures > 1 else ''))
     return results
+
+
+def _process_one(job: Job, tool: BatchTool, p: Path, opts: dict, t: Path | None,
+                 discard: Callable[[Path | None, Path | None], None]) -> list[Path] | None:
+    """Un fichier d'un lot : ses résultats publiés, ou None s'il a échoué (l'erreur est dans le journal)."""
+    stage = None
+    try:
+        stage = _stage(t)  # dossier en lecture seule (mode « à côté ») : échec de ce fichier seulement
+        r = tool.process(job, p, opts, stage or t)
+        return _publish(stage, t, _as_list(r))
+    except (Cancelled, KeyboardInterrupt):
+        discard(stage, t)
+        raise
+    except ToolError as e:
+        discard(stage, t)
+        job.log(f"✖ {p.name} : {e}")
+    except Exception as e:  # noqa: BLE001
+        discard(stage, t)
+        if corrupt_input(e):
+            job.log(tr("✖ {name} : fichier vide, incomplet ou abîmé ({e})", name=p.name, e=e))
+        else:
+            job.unexpected.append(f"{p.name} : {traceback.format_exc()}")
+            job.log(f"✖ {p.name} : {type(e).__name__}: {e}")
+    return None
 
 
 _PUBLISH_LOCK = threading.Lock()

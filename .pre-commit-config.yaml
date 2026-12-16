@@ -1,0 +1,23 @@
+# Contrôles rapides avant chaque commit (les mêmes que la CI) : pip install pre-commit && pre-commit install
+# Les tests restent à lancer à part (python tests/run_all.py ou pytest -n auto).
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (style et erreurs)
+        entry: python -m ruff check opentoolbox packaging tests
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: traductions
+        name: catalogue de traduction complet
+        entry: python packaging/i18n_catalog.py --check
+        language: system
+        files: ^opentoolbox/
+        pass_filenames: false
+      - id: liste-outils
+        name: liste des outils et nombres du README à jour
+        entry: python packaging/tool_list.py --check
+        language: system
+        files: ^(opentoolbox/tools/|README|docs/)
+        pass_filenames: false
