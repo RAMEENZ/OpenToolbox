@@ -207,6 +207,7 @@ def ics_event(title: str, start: dt.datetime, end: dt.datetime, all_day: bool, l
 class CalendarEvent(GeneratorTool):
     id = "ics-event"
     name = "Événement de calendrier (.ics)"
+    icon = "🗓️"
     category = CAT
     description = ("Crée un fichier d'événement .ics à ouvrir ou à envoyer pour l'ajouter à Google Agenda, "
                    "Outlook ou Apple Calendrier.")

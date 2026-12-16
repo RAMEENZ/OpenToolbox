@@ -25,21 +25,38 @@ CAT = "Vidéo et audio"
 # --------------------------------------------------------------------------- séparer voix et musique (IA)
 
 # Paramètres officiels du modèle Kim Vocal 2 (table d'Ultimate Vocal Remover, indexée par empreinte du fichier)
-MDX = {"n_fft": 7680, "hop": 1024, "dim_f": 3072, "dim_t": 256, "compensate": 1.009}
+MDX = {"n_fft": 7680, "hop": 1024, "dim_f": 3072, "dim_t": 256}
+MDX_COMPENSATE = 1.009
 RATE = 44100
+MAX_SEPARATE = 30 * 60  # secondes : tout l'audio est décodé en mémoire (≈ 21 Mo par minute, plus le calcul)
+
+
+def run_tracked(job, cmd: list[str], stdout=subprocess.PIPE) -> tuple[int, bytes, str]:
+    """Lance FFmpeg comme Job.exec_cmd : « Annuler » l'arrête aussitôt. Renvoie (code, sortie, erreurs)."""
+    with tempfile.TemporaryFile() as err:
+        with subprocess.Popen(ffmpeg_safe(cmd), stdout=stdout, stderr=err, stdin=subprocess.DEVNULL,
+                              **_popen_kwargs()) as proc, job.track(proc):
+            out = proc.stdout.read() if proc.stdout else b""
+            code = proc.wait()
+        job.check()  # annulé : FFmpeg a été arrêté, on ne lit pas un résultat tronqué
+        err.seek(0)
+        msg = err.read().decode("utf-8", "replace")
+    return code, out, msg
 
 
 def decode_stereo(job, path: Path) -> np.ndarray:
     """Audio en float32 stéréo 44,1 kHz, forme (2, n)."""
     exe = require_exe("ffmpeg", FFMPEG_HINT)
-    with tempfile.TemporaryFile() as err:
-        p = subprocess.run(ffmpeg_safe([exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
-                                        "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"]), stdout=subprocess.PIPE, stderr=err,
-                           stdin=subprocess.DEVNULL, **_popen_kwargs())
-        if p.returncode != 0:
-            err.seek(0)
-            raise ToolError(tr("audio illisible : {strip}", strip=err.read().decode('utf-8', 'replace').strip()[-300:]))
-    a = np.frombuffer(p.stdout, dtype=np.float32)
+    length = duration(probe(path))
+    if length > MAX_SEPARATE:
+        raise ToolError(tr("morceau trop long ({n} min) : {m} min au plus. Découpez-le d'abord "
+                           "(outil « Couper une vidéo ou un audio »).",
+                           n=round(length / 60), m=MAX_SEPARATE // 60))
+    code, out, msg = run_tracked(job, [exe, "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
+                                       "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"])
+    if code != 0:
+        raise ToolError(tr("audio illisible : {strip}", strip=msg.strip()[-300:]))
+    a = np.frombuffer(out, dtype=np.float32)
     if a.size < RATE:
         raise ToolError(tr("audio trop court ou vide."))
     return a[: a.size // 2 * 2].reshape(-1, 2).T.copy()
@@ -97,7 +114,7 @@ def separate_vocals(job, mix: np.ndarray) -> np.ndarray:
         pred = np.stack([full[0] + 1j * full[1], full[2] + 1j * full[3]])
         wave = _istft(pred, n_fft, hop, win, chunk)
         parts.append(wave[:, trim:-trim])
-    vocals = np.concatenate(parts, 1)[:, :n] * MDX["compensate"]
+    vocals = np.concatenate(parts, 1)[:, :n] * MDX_COMPENSATE
     return vocals.astype(np.float32)
 
 
@@ -301,12 +318,12 @@ def loudness(job, path: Path, target: float, tp: float = -1.5, lra: float = 11) 
     """Première passe de loudnorm (mesure) : renvoie les valeurs à donner à la seconde passe."""
     exe = ffmpeg()
     job.check()
-    p = subprocess.run(ffmpeg_safe([exe, "-nostdin", "-hide_banner", "-i", str(path), "-vn", "-af",
-                                    f"loudnorm=I={target}:TP={tp}:LRA={lra}:print_format=json", "-f", "null", "-"]),
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", **_popen_kwargs())
-    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", p.stderr)
-    if p.returncode != 0 or not m:
-        raise ToolError(tr("mesure du volume impossible : ") + p.stderr.strip()[-300:])
+    code, _out, msg = run_tracked(job, [exe, "-nostdin", "-hide_banner", "-i", str(path), "-vn", "-af",
+                                        f"loudnorm=I={target}:TP={tp}:LRA={lra}:print_format=json", "-f", "null", "-"],
+                                  stdout=subprocess.DEVNULL)
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", msg)
+    if code != 0 or not m:
+        raise ToolError(tr("mesure du volume impossible : ") + msg.strip()[-300:])
     return json.loads(m.group(0))
 
 

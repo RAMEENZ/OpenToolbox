@@ -160,6 +160,12 @@ m.set_allowed_roots(["dossier/relatif"])
 check("MCP dossiers inutilisables", refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
 m.set_allowed_roots([])
 check("MCP sans limite", not refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
+# sans dossier choisi : dossiers usuels, jamais tout le disque ; aucune limite seulement sur demande explicite
+check("MCP limite par défaut", bool(m.effective_roots({"roots": [], "unrestricted": False})))
+check("MCP aucune limite demandée", m.effective_roots({"roots": ["C:/x"], "unrestricted": True}) == [])
+check("MCP dossiers choisis", m.effective_roots({"roots": ["C:/x"], "unrestricted": False}) == ["C:/x"])
+check("MCP ~/.ssh hors des dossiers par défaut",
+      not any(Path(r).resolve() == Path.home().resolve() for r in m.default_roots()))
 m.set_allowed_roots([str(Path.home())])
 check("MCP octet nul (avec dossiers autorisés)", refused(lambda: m.local_path(str(Path.home() / "a\x00b"), "f")))
 m.set_allowed_roots([])
@@ -390,6 +396,20 @@ for label, path in SUSPECTS.items():
     check(f"Office évité : {label}", remote_resources(path))
 for label, path in SAINS.items():
     check(f"Office gardé : {label}", not remote_resources(path))
+
+# 7z et RAR : taille décompressée lue dans « 7z l -slt » avant l'extraction (bombe de décompression)
+from opentoolbox.tools.fichiers.essentiels import seven_zip_size  # noqa: E402
+
+_slt = ("Path = a.7z\nType = 7z\nPhysical Size = 512\nHeaders Size = 98\n\n----------\nPath = dossier\nSize = \n"
+        "Folder = +\n\nPath = dossier/gros.bin\nSize = 10737418240\nPacked Size = 300\n\nPath = b.txt\nSize = 5\n")
+check("7z : taille décompressée", seven_zip_size(_slt) == 10737418245, str(seven_zip_size(_slt)))
+
+# chaque outil a sa propre icône (sinon celle de sa catégorie, identique pour des dizaines d'outils)
+from opentoolbox.tools import ICONS, load_all  # noqa: E402
+
+for _t in load_all():
+    check(f"icône propre : {_t.id}", bool(getattr(_t, "icon", "") or _t.id in ICONS))
+check("id unique", len({t.id for t in load_all()}) == len(load_all()))
 
 for f in failures:
     print(f"✖ {f}")

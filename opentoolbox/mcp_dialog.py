@@ -146,7 +146,8 @@ class McpDialog(QDialog):
                                "dossiers vides à la corbeille."))
         self.modify.setChecked(prefs().get("mcp/allow_modify", False, bool))
         lay.addWidget(self.modify)
-        lay.addWidget(QLabel(tr("<b>Dossiers accessibles</b> (un par ligne ; vide : tous les fichiers de l'ordinateur)")))
+        lay.addWidget(QLabel(tr("<b>Dossiers accessibles</b> (un par ligne ; vide : Documents, Bureau, Téléchargements, "
+                                "Images, Vidéos, Musique et dossier des résultats)")))
         self.roots = QPlainTextEdit()
         self.roots.setPlaceholderText(tr("Ex. : ") + str(Path.home() / "Documents"))
         self.roots.setToolTip(tr("Si des dossiers sont indiqués, l'assistant ne peut lire et écrire que dans ces "
@@ -157,6 +158,12 @@ class McpDialog(QDialog):
         except (ValueError, TypeError):
             pass
         lay.addWidget(self.roots)
+        self.unrestricted = QCheckBox(tr("Aucune limite : l'assistant peut lire et écrire tous les fichiers de "
+                                         "l'ordinateur"))
+        self.unrestricted.setChecked(prefs().get("mcp/unrestricted", False, bool))
+        self.unrestricted.toggled.connect(lambda on: self.roots.setEnabled(not on))
+        self.roots.setEnabled(not self.unrestricted.isChecked())
+        lay.addWidget(self.unrestricted)
         note = QLabel(tr("Les réglages s'appliquent au prochain démarrage du serveur par votre assistant "
                       "(redémarrez-le ou rechargez ses serveurs MCP)."))
         note.setObjectName("Muted")
@@ -179,6 +186,7 @@ class McpDialog(QDialog):
         p.set("mcp/compact", self.compact.isChecked())
         p.set("mcp/client", self.client.currentData())
         p.set("mcp/allow_modify", self.modify.isChecked())
+        p.set("mcp/unrestricted", self.unrestricted.isChecked())
         p.set("mcp/disabled_categories", json.dumps([n for n, cb in self.cats.items() if not cb.isChecked()]))
         roots = [ln.strip() for ln in self.roots.toPlainText().splitlines() if ln.strip()]
         p.set("mcp/allowed_roots", json.dumps([r for r in roots if Path(r).expanduser().is_absolute()]))

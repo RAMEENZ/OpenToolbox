@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
@@ -414,11 +414,16 @@ class HomePage(QWidget):
         return bool(tools)
 
     def rebuild_quick(self):
-        q = self.search.text().strip()
-        self.fav_box.setVisible(self._quick(self.fav_lay, tr("⭐  Favoris"), prefs().favorites()) and not q)
+        self._has_favs = self._quick(self.fav_lay, tr("⭐  Favoris"), prefs().favorites())
         favs = set(prefs().favorites())
         recents = [r for r in prefs().recents() if r not in favs][:6]
-        self.rec_box.setVisible(self._quick(self.rec_lay, tr("🕘  Récemment utilisés"), recents) and not q)
+        self._has_recents = self._quick(self.rec_lay, tr("🕘  Récemment utilisés"), recents)
+        self._show_quick()
+
+    def _show_quick(self):
+        q = self.search.text().strip()  # pendant une recherche, seules les sections filtrées s'affichent
+        self.fav_box.setVisible(self._has_favs and not q)
+        self.rec_box.setVisible(self._has_recents and not q)
 
     def refresh_deps(self):
         clear_layout(self.deps)
@@ -443,7 +448,7 @@ class HomePage(QWidget):
             g.setVisible(n > 0)
             total += n
         self.empty.setVisible(total == 0)
-        self.rebuild_quick()
+        self._show_quick()  # sans reconstruire les grilles à chaque touche
 
     def open_first(self):
         for _, g in self.sections:
@@ -551,12 +556,8 @@ class PrefsDialog(QDialog):
             self.root.setText(d)
 
     def reset_options(self):
-        s = QSettings()
-        s.beginGroup("options")
-        s.remove("")
-        s.endGroup()
-        QMessageBox.information(self, APP_NAME, tr("Réglages effacés : ils reprendront leurs valeurs par défaut "
-                                                "au prochain démarrage."))
+        prefs().reset_tool_options()  # les pages déjà ouvertes reprennent aussi leurs valeurs par défaut
+        QMessageBox.information(self, APP_NAME, tr("Réglages effacés : les outils ont repris leurs valeurs par défaut."))
 
     def save(self):
         p = prefs()
@@ -595,6 +596,14 @@ _RESTART_MSG = N_("La nouvelle langue s'appliquera au prochain lancement d'OpenT
 
 
 # --------------------------------------------------------------------------- fenêtre
+
+
+def run_dialog(dlg: QDialog) -> int:
+    """exec() puis destruction : sinon chaque ouverture laisse un dialogue (et ses widgets) attaché à la fenêtre."""
+    try:
+        return dlg.exec()
+    finally:
+        dlg.deleteLater()
 
 
 def unavailable_page(tool: Tool, e: Exception) -> QWidget:
@@ -823,7 +832,7 @@ class MainWindow(QMainWindow):
                 page = tool.create_widget()
             except Exception as e:  # noqa: BLE001 — une page qui ne se construit pas ne doit pas fermer l'application
                 if not isinstance(e, ImportError):
-                    sys.excepthook(type(e), e, e.__traceback__)  # journalisé (et détecté par les tests)
+                    sys.excepthook(type(e), e, e.__traceback__)  # journal des erreurs (et détecté par les tests)
                 page = unavailable_page(tool, e)
             page.setContentsMargins(18, 10, 18, 14)
             scroll = QScrollArea()
@@ -884,9 +893,10 @@ class MainWindow(QMainWindow):
 
     def suggest(self, paths: list[Path]):
         dlg = DropDialog(self, self.tools, paths)
-        if dlg.exec() and dlg.chosen:
-            self.open_tool(dlg.chosen)
-            page = self.page_widget(dlg.chosen.id)
+        chosen = dlg.chosen if run_dialog(dlg) else None
+        if chosen:
+            self.open_tool(chosen)
+            page = self.page_widget(chosen.id)
             if isinstance(page, BatchPage):
                 page.files.add_paths(paths)
 
@@ -929,6 +939,9 @@ class MainWindow(QMainWindow):
         a = QAction(tr("Mises à jour…"), self)
         a.triggered.connect(lambda: self.show_updates())
         h.addAction(a)
+        a = QAction(tr("Journal des erreurs"), self)
+        a.triggered.connect(self.open_crash_log)
+        h.addAction(a)
         a = QAction(tr("À propos d'{APP_NAME}", APP_NAME=APP_NAME), self)
         a.triggered.connect(lambda: QMessageBox.about(
             self, APP_NAME,
@@ -951,7 +964,8 @@ class MainWindow(QMainWindow):
             self.show_update_button(tr("⬆️  Installer la version {rsplit}", rsplit=stage.name.rsplit('-', 1)[-1]), None)
             return
         self._checker = AutoChecker(self)
-        self._checker.found.connect(lambda rel: self.show_update_button(f"⬆️  Version {rel.version} disponible", rel))
+        self._checker.found.connect(lambda rel: self.show_update_button(
+            tr("⬆️  Version {version} disponible", version=rel.version), rel))
         self._checker.maybe_check()
 
     def show_update_button(self, text, release):
@@ -962,12 +976,19 @@ class MainWindow(QMainWindow):
     def show_updates(self, release=None):
         from .update_dialog import UpdateDialog
 
-        UpdateDialog(self, release).exec()
+        run_dialog(UpdateDialog(self, release))
 
     def show_mcp(self):
         from .mcp_dialog import McpDialog
 
-        McpDialog(self).exec()
+        run_dialog(McpDialog(self))
+
+    def open_crash_log(self):
+        log = crash_log_path()
+        if log.is_file() and log.stat().st_size:
+            core.open_file(log)
+        else:
+            QMessageBox.information(self, APP_NAME, tr("Aucune erreur enregistrée."))
 
     def open_results(self):
         try:
@@ -983,7 +1004,7 @@ class MainWindow(QMainWindow):
             self.suggest([Path(f) for f in files])
 
     def open_prefs(self):
-        PrefsDialog(self).exec()
+        run_dialog(PrefsDialog(self))
         for s in self.pages.values():
             page = getattr(s, "inner", None)
             if isinstance(page, BatchPage) and page.tool.writes_output:
@@ -1003,7 +1024,7 @@ class MainWindow(QMainWindow):
         ]))
 
     def show_deps(self):
-        ComponentsDialog(self).exec()
+        run_dialog(ComponentsDialog(self))
 
     # ------------------------------------------------------------------ fermeture
 
@@ -1130,6 +1151,45 @@ class MainWindow(QMainWindow):
                     pass
         super().closeEvent(e)
         QApplication.quit()
+
+
+def crash_log_path() -> Path:
+    return core.data_dir() / "logs" / "erreurs.log"
+
+
+def install_crash_log() -> None:
+    """Version compilée sans console (sys.stderr vaut None) : sans ce journal, une exception levée dans un slot Qt
+    disparaît sans laisser de trace. Erreurs Python (fil principal et autres fils) et plantages natifs (faulthandler)."""
+    import datetime
+    import faulthandler
+    import threading
+    import traceback
+
+    log = crash_log_path()
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        if log.is_file() and log.stat().st_size > 1 << 20:  # 1 Mo : on repart d'un fichier neuf
+            log.replace(log.with_suffix(".log.1"))
+        f = open(log, "a", encoding="utf-8", buffering=1)  # noqa: SIM115 (gardé ouvert : faulthandler écrit dedans)
+    except OSError:
+        return
+    faulthandler.enable(f)
+    shown = []
+
+    def hook(t, e, tb):
+        f.write(f"--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S} · {APP_NAME} {APP_VERSION} · {sys.platform}\n"
+                + "".join(traceback.format_exception(t, e, tb)))
+        if sys.stderr is not None:
+            traceback.print_exception(t, e, tb)
+        app = QApplication.instance()
+        # une seule boîte par session, et seulement depuis le fil de l'interface
+        if app is not None and app.thread() is QThread.currentThread() and not shown:
+            shown.append(True)
+            QMessageBox.warning(None, APP_NAME, tr("Une erreur inattendue s'est produite. Les détails sont dans le "
+                                                   "journal (Aide › Journal des erreurs) :\n{log}", log=log))
+
+    sys.excepthook = hook
+    threading.excepthook = lambda a: hook(a.exc_type, a.exc_value, a.exc_traceback)
 
 
 def install_translations(app: QApplication) -> None:
@@ -1295,6 +1355,7 @@ def main() -> int:
     app.setApplicationVersion(APP_VERSION)
     app.setDesktopFileName("opentoolbox")
     init_language()  # avant toute page : chaque texte est traduit à sa création
+    install_crash_log()
     install_translations(app)
     icon = resource("icon.png")
     if icon.exists():

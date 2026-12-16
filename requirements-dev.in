@@ -4,3 +4,5 @@ mypy==1.20.0
 pip-audit
 pytest
 pytest-xdist
+pytest-cov
+pre-commit

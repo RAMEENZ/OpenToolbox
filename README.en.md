@@ -183,7 +183,8 @@ need the Internet by nature: speed test, video download, web page → PDF, netwo
   videos are read without following the links they contain (booby-trapped playlists); archives are extracted
   without being able to write outside the chosen folder.
 - When driven by an AI (MCP), OpenToolbox **never** goes online: web addresses and network shares are refused.
-  You can also restrict which folders the AI can access.
+  By default, the AI can only reach your Documents, Desktop, Downloads, Pictures, Videos and Music folders
+  (and the results folder); you can choose other folders, or lift the limit.
 
 ## 🎯 Ease of use
 

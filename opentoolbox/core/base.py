@@ -239,14 +239,17 @@ def find_exe(name: str) -> str | None:
     for d in (app_dir(), resources_dir() / "bin", data_dir() / "bin"):
         if (d / exe).is_file():
             return str(d / exe)
-    w = shutil.which(name)
-    if w:
-        return w
-    if name == "soffice":
+    if name == "soffice":  # la copie fournie (durcie, version connue) avant celle du système
         from ..components import bundled_soffice
 
         if found := bundled_soffice():
             return found
+    # PATH explicite, sans « . » ni entrée vide : shutil.which chercherait sinon aussi dans le dossier courant
+    # (sous Windows), donc un ffmpeg.exe déposé dans le dossier ouvert passerait pour l'exécutable du système
+    path = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep) if d.strip() not in ("", "."))
+    w = shutil.which(name, path=path)
+    if w:
+        return w
     if IS_MAC:
         for p in [f"{d}/{name}" for d in _MAC_DIRS] + _MAC_EXTRA.get(name, []):
             if Path(p).is_file():

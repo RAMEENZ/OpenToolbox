@@ -3,8 +3,9 @@
     python tests/smoke_test.py            (tous les outils)
     python tests/smoke_test.py pdf-merge  (un seul)
 
-Échoue (code 1) si un outil lève une exception inattendue. Les refus explicites (ToolError : « aucune image dans ce
-PDF », « réglage requis »…) sont normaux. Les outils dont un composant ou un modèle manque sont ignorés.
+Échoue (code 1) si un outil lève une exception inattendue, ou refuse (ToolError) alors qu'il n'est pas dans
+EXPECTED_REFUSALS avec la raison attendue : un refus n'est pas un succès. Les outils dont un composant ou un modèle
+manque sont ignorés.
 Lancé par GitHub Actions sous Windows, macOS et Linux.
 """
 from __future__ import annotations
@@ -32,6 +33,18 @@ from opentoolbox.core import BatchTool, Job, ToolError, run_batch  # noqa: E402
 from opentoolbox.mcp_server import opt_default  # noqa: E402
 from opentoolbox.tools import load_all  # noqa: E402
 from opentoolbox.tools.texte.essentiels import GeneratorTool, TransformTool  # noqa: E402
+
+# Refus normaux sur les fichiers et le texte d'essai : outil → morceau du message attendu
+EXPECTED_REFUSALS = {
+    "json": "JSON invalide", "jwt": "3 parties", "timestamp": "format de date", "bases": "nombre invalide",
+    "number-words": "nombre invalide", "chmod": "octaux", "subnet": "IPv4", "encrypt-text": "mot de passe",
+    "htpasswd": "mot de passe", "cron": "5 champs", "split-expenses": "ligne incomprise",
+    "punycode": "nom de domaine", "vcard": "au moins un nom", "stats": "pas un nombre",
+    "folder-compare": "deux dossiers",
+    "pdf-extract-images": "aucune image", "pdf-blank": "aucune page blanche", "audio-split-silence": "aucun silence",
+    "split-file": "plus petit qu'un morceau", "pdf-split-bookmarks": "pas de signets",
+    "transcribe": "aucune parole", "video-auto-subtitles": "aucune parole",
+}
 
 SAMPLE = "Bonjour le monde ! Texte d'essai avec accents : é à ç ; lien https://exemple.fr?utm_source=x.\nLigne 2 : 42."
 
@@ -97,6 +110,7 @@ def main() -> int:
         if only and t.id not in only:
             continue
         o = {x.key: opt_default(x) for x in getattr(t, "options", [])}
+        errors: list[str] = []
         try:
             if isinstance(t, GeneratorTool):
                 t.generate(o)
@@ -123,6 +137,7 @@ def main() -> int:
                     counts["ignoré"] += 1
                     continue
                 job = Job(lambda j: None)
+                job.logged.connect(lambda m: m.startswith("✖") and errors.append(m))  # raison d'un fichier en échec
                 core._CURRENT.job = job
                 out = work / "sortie"
                 out.mkdir()
@@ -134,8 +149,13 @@ def main() -> int:
             else:
                 continue
             counts["ok"] += 1
-        except ToolError:
-            counts["refus"] += 1
+        except ToolError as e:
+            why = " | ".join([str(e)] + errors)
+            if EXPECTED_REFUSALS.get(t.id, "\0") in why:
+                counts["refus"] += 1
+            else:
+                failures.append((t.id, f"refus inattendu : {why}"))
+                print(f"✖ {t.id} : refus inattendu : {why}", flush=True)
         except Exception:  # noqa: BLE001
             failures.append((t.id, traceback.format_exc()[-1200:]))
             print(f"✖ {t.id}\n{failures[-1][1]}", flush=True)

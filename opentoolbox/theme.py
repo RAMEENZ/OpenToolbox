@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from typing import cast
 
 from PySide6.QtCore import QObject, QSettings, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
@@ -163,6 +164,7 @@ class Prefs(QObject):
     favorites_changed = Signal()
     recents_changed = Signal()
     theme_changed = Signal()
+    options_reset = Signal()  # réglages mémorisés effacés : les formulaires ouverts reprennent leurs valeurs par défaut
 
     def __init__(self):
         super().__init__()
@@ -170,7 +172,7 @@ class Prefs(QObject):
 
     # favoris / récents
     def favorites(self) -> list[str]:
-        return list(self.s.value("favorites", [], type=list) or [])
+        return list(cast(list, self.s.value("favorites", [], type=list)) or [])
 
     def is_favorite(self, tid: str) -> bool:
         return tid in self.favorites()
@@ -186,7 +188,7 @@ class Prefs(QObject):
         return tid in fav
 
     def recents(self) -> list[str]:
-        return list(self.s.value("recents", [], type=list) or [])
+        return list(cast(list, self.s.value("recents", [], type=list)) or [])
 
     def add_recent(self, tid: str) -> None:
         r = [x for x in self.recents() if x != tid]
@@ -196,7 +198,7 @@ class Prefs(QObject):
 
     # options mémorisées par outil
     def tool_options(self, tid: str) -> dict:
-        raw = self.s.value(f"options/{tid}", "", type=str)
+        raw = str(self.s.value(f"options/{tid}", "", type=str) or "")
         try:
             data = json.loads(raw) if raw else {}
         except ValueError:
@@ -205,6 +207,12 @@ class Prefs(QObject):
 
     def save_tool_options(self, tid: str, values: dict) -> None:
         self.s.setValue(f"options/{tid}", json.dumps(values))
+
+    def reset_tool_options(self) -> None:
+        self.s.beginGroup("options")
+        self.s.remove("")
+        self.s.endGroup()
+        self.options_reset.emit()
 
     # réglages
     def get(self, key: str, default=None, typ=str):

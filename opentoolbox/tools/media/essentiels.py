@@ -811,6 +811,79 @@ class _YtLogger:
         self.job.log(f"✖ {msg}")
 
 
+def download_links(job: Job, urls: list[str], o: dict, out: Path) -> list[Path]:
+    """Télécharge chaque lien avec yt-dlp dans un dossier de travail, puis publie les fichiers terminés."""
+    try:
+        import yt_dlp
+    except ImportError:
+        raise ToolError(tr("Le module yt-dlp n'est pas installé (pip install yt-dlp)."))
+    from ...components import ensure
+
+    try:
+        ff = ensure("ffmpeg", job)  # facultatif ici : meilleure qualité (fusion audio + vidéo)
+    except ToolError as e:
+        job.log(f"⚠ {e}")
+        ff = None
+    done: list[str] = []
+
+    def hook(d):
+        if job.cancelled:
+            raise yt_dlp.utils.DownloadCancelled(tr("annulé"))
+        if d["status"] == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate")
+            if total:
+                job.fraction(d.get("downloaded_bytes", 0) / total)
+        elif d["status"] == "finished":
+            done.append(d.get("filename", ""))
+
+    final: list[str] = []
+
+    def post_hook(d):  # chemin définitif après fusion audio/vidéo ou conversion MP3
+        if d.get("status") == "finished":
+            fp = (d.get("info_dict") or {}).get("filepath")
+            if fp:
+                final.append(fp)
+
+    if o["mode"] == "video" and not ff:
+        job.log(tr("⚠ FFmpeg absent : qualité limitée aux fichiers déjà assemblés par le site."))
+    # dossier de travail, comme les traitements par lots : rien d'incomplet n'arrive dans les résultats
+    stage = _stage(out)
+    assert stage is not None
+    ydl_opts = {**ytdlp_options(o, stage, ff), "progress_hooks": [hook], "postprocessor_hooks": [post_hook],
+                "logger": _YtLogger(job)}
+    try:
+        failures = sum(not _download_one(job, yt_dlp, ydl_opts, url, i, len(urls)) for i, url in enumerate(urls))
+    except BaseException:
+        _discard(stage, job)
+        raise
+    if failures:
+        job.log(tr("{failures} lien(s) en échec.", failures=failures))
+    for p in stage.rglob("*"):  # restes d'un lien en échec
+        if p.is_file() and is_partial_download(p):
+            p.unlink(missing_ok=True)
+    # fichiers finaux d'abord, puis ceux sans post-traitement
+    res = list(dict.fromkeys(Path(f) for f in final + done if f and Path(f).exists()))
+    return _publish(stage, out, res)
+
+
+def _download_one(job: Job, yt_dlp, ydl_opts: dict, url: str, i: int, n: int) -> bool:
+    """Un lien ; False s'il a échoué (l'erreur est dans le journal), Cancelled si l'utilisateur a annulé."""
+    job.check()
+    job.segment(i, n)
+    job.log(f"⇣ {url}")
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            ydl.download([url])
+        return True
+    except yt_dlp.utils.DownloadCancelled:
+        raise Cancelled()
+    except Exception as e:  # noqa: BLE001
+        if job.cancelled:
+            raise Cancelled()
+        job.log(f"✖ {url} : {str(e)[-400:]}")
+        return False
+
+
 class DownloadPage(QWidget):
     def __init__(self, tool: Tool):
         super().__init__()
@@ -858,75 +931,4 @@ class DownloadPage(QWidget):
         out = make_output_dir(self.tool.name)
         self.panel.log(tr("Dossier de résultats : {out}", out=out))
 
-        def work(job: Job):
-            try:
-                import yt_dlp
-            except ImportError:
-                raise ToolError(tr("Le module yt-dlp n'est pas installé (pip install yt-dlp)."))
-            from ...components import ensure
-
-            try:
-                ff = ensure("ffmpeg", job)  # facultatif ici : meilleure qualité (fusion audio + vidéo)
-            except ToolError as e:
-                job.log(f"⚠ {e}")
-                ff = None
-            done: list[str] = []
-
-            def hook(d):
-                if job.cancelled:
-                    raise yt_dlp.utils.DownloadCancelled(tr("annulé"))
-                if d["status"] == "downloading":
-                    total = d.get("total_bytes") or d.get("total_bytes_estimate")
-                    if total:
-                        job.fraction(d.get("downloaded_bytes", 0) / total)
-                elif d["status"] == "finished":
-                    done.append(d.get("filename", ""))
-
-            final: list[str] = []
-
-            def post_hook(d):  # chemin définitif après fusion audio/vidéo ou conversion MP3
-                if d.get("status") == "finished":
-                    fp = (d.get("info_dict") or {}).get("filepath")
-                    if fp:
-                        final.append(fp)
-
-            if o["mode"] == "video" and not ff:
-                job.log(tr("⚠ FFmpeg absent : qualité limitée aux fichiers déjà assemblés par le site."))
-            # dossier de travail, comme les traitements par lots : rien d'incomplet n'arrive dans les résultats
-            stage = _stage(out)
-            assert stage is not None
-            ydl_opts = {**ytdlp_options(o, stage, ff), "progress_hooks": [hook], "postprocessor_hooks": [post_hook],
-                        "logger": _YtLogger(job)}
-            failures = 0
-            try:
-                for i, url in enumerate(urls):
-                    job.check()
-                    job.segment(i, len(urls))
-                    job.log(f"⇣ {url}")
-                    try:
-                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                            ydl.download([url])
-                    except yt_dlp.utils.DownloadCancelled:
-                        raise Cancelled()
-                    except Exception as e:  # noqa: BLE001
-                        if job.cancelled:
-                            raise Cancelled()
-                        failures += 1
-                        job.log(f"✖ {url} : {str(e)[-400:]}")
-            except BaseException:
-                _discard(stage, job)
-                raise
-            if failures:
-                job.log(tr("{failures} lien(s) en échec.", failures=failures))
-            for p in stage.rglob("*"):  # restes d'un lien en échec
-                if p.is_file() and is_partial_download(p):
-                    p.unlink(missing_ok=True)
-            res, seen = [], set()
-            for f in final + done:  # fichiers finaux d'abord, puis ceux sans post-traitement
-                p = Path(f)
-                if f and p.exists() and p not in seen:
-                    seen.add(p)
-                    res.append(p)
-            return _publish(stage, out, res)
-
-        self.panel.start(work, out)
+        self.panel.start(lambda job: download_links(job, urls, o, out), out)

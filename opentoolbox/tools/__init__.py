@@ -97,10 +97,13 @@ CATEGORY_ICON = dict(CATEGORIES)
 
 
 def icon_for(tool) -> str:
-    return ICONS.get(tool.id) or CATEGORY_ICON.get(tool.category, "🛠️")
+    return getattr(tool, "icon", "") or ICONS.get(tool.id) or CATEGORY_ICON.get(tool.category, "🛠️")
 
 
 def register(cls):
+    # un id en double mélangerait favoris, réglages mémorisés et nom MCP des deux outils
+    if any(t.id == cls.id for t in REGISTRY):
+        raise ValueError(f"identifiant d'outil en double : {cls.id!r}")
     REGISTRY.append(cls())
     return cls
 

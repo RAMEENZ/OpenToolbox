@@ -51,6 +51,7 @@ class OptionsForm(QWidget):
             for o in self.opts:
                 if o.kind != "password" and o.key in saved:
                     self.set_value(o.key, saved[o.key])
+            prefs().options_reset.connect(self.reset_defaults)
         self._update_visibility()
 
     def _build(self, o: Opt):
@@ -138,9 +139,21 @@ class OptionsForm(QWidget):
         except (TypeError, ValueError):
             pass
 
+    def reset_defaults(self) -> None:
+        """Valeurs par défaut, sans les réenregistrer (Préférences › Effacer les réglages mémorisés)."""
+        self._resetting = True
+        try:
+            for o in self.opts:
+                v = o.default if o.default is not None else {"bool": False, "int": 0, "float": 0.0}.get(o.kind, "")
+                self.set_value(o.key, v)
+        finally:
+            self._resetting = False
+        if hasattr(self, "_save_timer"):
+            self._save_timer.stop()
+
     def _changed(self, *_):
         self._update_visibility()
-        if self.memory_key:
+        if self.memory_key and not getattr(self, "_resetting", False):
             if not hasattr(self, "_save_timer"):
                 from PySide6.QtCore import QTimer
 
@@ -365,8 +378,33 @@ def output_label() -> str:
 # --------------------------------------------------------------------------- liste de fichiers
 
 MAX_DIR_FILES = 5000  # un dossier déposé (C:\, le dossier personnel) n'est pas parcouru en entier
+# le parcours se fait dans le fil de l'interface : borné aussi en entrées visitées et en durée, sinon déposer C:\ sur
+# un outil qui n'accepte qu'un format rare parcourrait tout le disque, fenêtre figée
+MAX_DIR_SCAN = 50_000
+MAX_DIR_SECONDS = 3.0
+THUMBS_PER_TICK = 12  # miniatures lues par passage de la boucle d'événements (la fenêtre reste réactive)
 
 IMAGE_THUMB_EXT = {"png", "jpg", "jpeg", "jfif", "webp", "bmp", "gif", "tif", "tiff", "ico", "avif", "heic", "svg"}
+
+
+class BoundedWalk:
+    """Parcours récursif d'un dossier, arrêté après MAX_DIR_SCAN entrées ou MAX_DIR_SECONDS (truncated : arrêté)."""
+
+    def __init__(self, root: Path, limit: int | None = None, seconds: float | None = None):
+        self.it = root.rglob("*")
+        self.left = MAX_DIR_SCAN if limit is None else limit
+        self.deadline = time.monotonic() + (MAX_DIR_SECONDS if seconds is None else seconds)
+        self.truncated = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self) -> Path:
+        if self.left <= 0 or time.monotonic() >= self.deadline:
+            self.truncated = next(self.it, None) is not None
+            raise StopIteration
+        self.left -= 1
+        return next(self.it)
 
 
 def describe_extensions(exts: tuple[str, ...]) -> str:
@@ -386,6 +424,7 @@ class FileList(QWidget):
         self.accept_dirs = accept_dirs
         self.placeholder = tr(placeholder)
         self._icons: QFileIconProvider | None = None
+        self._thumbs: list[tuple[QListWidgetItem, Path]] = []  # miniatures restant à lire
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -462,22 +501,43 @@ class FileList(QWidget):
 
     def _icon(self, p: Path):
         from PySide6.QtCore import QFileInfo
-        from PySide6.QtGui import QIcon, QImageReader, QPixmap
         from PySide6.QtWidgets import QFileIconProvider
 
-        if p.is_file() and p.suffix.lower().lstrip(".") in IMAGE_THUMB_EXT and p.stat().st_size < 40 << 20:
-            r = QImageReader(str(p))
-            r.setAutoTransform(True)
-            sz = r.size()
-            if sz.isValid() and sz.width() > 0:
-                sz.scale(80, 80, Qt.AspectRatioMode.KeepAspectRatio)
-                r.setScaledSize(sz)
-            img = r.read()
-            if not img.isNull():
-                return QIcon(QPixmap.fromImage(img))
         if self._icons is None:
             self._icons = QFileIconProvider()
         return self._icons.icon(QFileInfo(str(p)))
+
+    @staticmethod
+    def _thumbnail(p: Path):
+        from PySide6.QtGui import QIcon, QImageReader, QPixmap
+
+        if not (p.is_file() and p.suffix.lower().lstrip(".") in IMAGE_THUMB_EXT and p.stat().st_size < 40 << 20):
+            return None
+        r = QImageReader(str(p))
+        r.setAutoTransform(True)
+        sz = r.size()
+        if sz.isValid() and sz.width() > 0:
+            sz.scale(80, 80, Qt.AspectRatioMode.KeepAspectRatio)
+            r.setScaledSize(sz)
+        img = r.read()
+        return None if img.isNull() else QIcon(QPixmap.fromImage(img))
+
+    def _load_thumbnails(self):
+        """Miniatures des images, quelques-unes à la fois : l'icône générique s'affiche d'abord."""
+        from PySide6.QtCore import QTimer
+
+        batch, self._thumbs = self._thumbs[:THUMBS_PER_TICK], self._thumbs[THUMBS_PER_TICK:]
+        for it, p in batch:
+            try:
+                if self.list.row(it) < 0:  # retiré de la liste entre-temps
+                    continue
+                icon = self._thumbnail(p)
+                if icon is not None:
+                    it.setIcon(icon)
+            except (OSError, RuntimeError):  # fichier disparu ; élément détruit par « Tout retirer »
+                pass
+        if self._thumbs:
+            QTimer.singleShot(0, self._load_thumbnails)
 
     def add_paths(self, paths: Iterable[str | Path]):
         self._adding = True
@@ -493,18 +553,23 @@ class FileList(QWidget):
         existing = set(self.paths())
         rejected = 0
         notices = []
+        thumbs: list[tuple[QListWidgetItem, Path]] = []
         for raw in paths:
             p = Path(raw)
             cands: list[Path]
             if p.is_dir() and self.accept_dirs:
                 cands = [p]
             elif p.is_dir():
-                found = (x for x in p.rglob("*") if x.is_file() and self.accepts(x))
+                walk = BoundedWalk(p)
+                found = (x for x in walk if x.is_file() and self.accepts(x))
                 cands = sorted(itertools.islice(found, MAX_DIR_FILES + 1))
                 if len(cands) > MAX_DIR_FILES:
                     cands = cands[:MAX_DIR_FILES]
                     notices.append(tr("« {name} » : seuls les {n} premiers fichiers trouvés sont ajoutés", name=p.name or str(p),
                                       n=MAX_DIR_FILES))
+                elif walk.truncated:
+                    notices.append(tr("« {name} » : dossier trop grand, parcours interrompu (déposez un sous-dossier)",
+                                      name=p.name or str(p)))
             elif p.is_file() and self.accepts(p):
                 cands = [p]
             else:
@@ -532,9 +597,18 @@ class FileList(QWidget):
                 except OSError:
                     pass
                 self.list.addItem(it)
+                if c.suffix.lower().lstrip(".") in IMAGE_THUMB_EXT:
+                    thumbs.append((it, c))
         if rejected:
             notices.append(tr("{rejected} fichier(s) ignoré(s) : format non pris en charge", rejected=rejected))
         self._notice = " ; ".join(notices)
+        if thumbs:
+            pending = bool(self._thumbs)
+            self._thumbs += thumbs
+            if not pending:
+                from PySide6.QtCore import QTimer
+
+                QTimer.singleShot(0, self._load_thumbnails)
 
     def _remove_selected(self):
         for it in self.list.selectedItems():

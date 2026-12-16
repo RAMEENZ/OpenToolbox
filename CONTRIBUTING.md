@@ -69,13 +69,19 @@ python tests/calculs_test.py    # calculs français et du quotidien
 
 D'autres tests (`mcp_test`, `edge_test`, `pages_test`, `app_test`, `text_fuzz_test`, `redact_test`, `updater_test`) sont décrits dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Sans écran (Linux, serveur), ajoutez `QT_QPA_PLATFORM=offscreen`. La CI lance tous ces tests (sauf `office_links_test`, lancé à la construction d'une version) sur Windows, macOS et Linux à chaque envoi et à chaque pull request, avec `ruff check opentoolbox packaging tests` (règles dans `pyproject.toml`), `mypy` et `pip-audit` (failles connues des dépendances).
 
+Avant chaque commit, `pre-commit install` (une fois) lance d'office ruff et les contrôles de traduction et de liste
+des outils (`.pre-commit-config.yaml`). Un changement visible par l'utilisateur s'ajoute à la section « Non publié »
+de [CHANGELOG.md](CHANGELOG.md) : c'est elle qui devient la note de version. Couverture des tests :
+`pytest -n auto --cov=opentoolbox --cov-report=term-missing:skip-covered`.
+
 ## Règles du projet
 
 - Tout est traité en local : aucune connexion réseau que l'utilisateur n'a pas demandée, aucune télémétrie.
 - Les fichiers d'origine ne sont jamais modifiés ni écrasés (les résultats passent par un dossier temporaire, puis un nom libre comme `nom (2).pdf`).
 - Un composant ou un modèle téléchargé passe par `opentoolbox/checksums.py` : adresse figée et empreinte SHA-256.
 - Le code est écrit en français ; l'interface existe en français et en anglais, et tout texte affiché passe par `tr()` (règle 5 ci-dessus). Le serveur MCP et les outils propres à la France restent en français.
-- En contribuant, vous acceptez que votre travail soit publié sous la licence MIT du projet.
+- En contribuant, vous acceptez que votre travail soit publié sous la licence MIT du projet, et le
+  [code de conduite](CODE_OF_CONDUCT.md).
 
 ---
 
@@ -91,6 +97,7 @@ Thanks for helping. OpenToolbox is a young project maintained by one person, so 
 - **Displayed text**: wrap every new or changed UI string in `tr("…")` (or `N_("…")` for a module-level constant, translated where it is shown), run `python packaging/i18n_catalog.py --update`, then fill in its translation in `opentoolbox/i18n/en.json` (CI runs `--check`).
 - **Security issues**: no public issue, see [SECURITY.md](SECURITY.md).
 - **Before a pull request**: run `python tests/run_all.py` or `pytest -n auto` (or at least `smoke_test.py` and the tests that touch your change), regenerate the tool list with `python packaging/tool_list.py`, and keep `ruff check opentoolbox packaging tests` clean (rules in `pyproject.toml`). CI runs everything on Windows, macOS and Linux.
+- User-visible changes go under "Non publié" in [CHANGELOG.md](CHANGELOG.md) (it becomes the release notes); `pre-commit install` runs ruff and the translation and tool-list checks before each commit.
 - For a big change (a new language, a new module), open an issue first so we can agree on the approach.
 - Everything stays local: no network access the user did not ask for, no telemetry, and original files are never modified or overwritten.
 - By contributing, you agree to license your work under the project's MIT license.

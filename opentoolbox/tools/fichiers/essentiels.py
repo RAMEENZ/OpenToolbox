@@ -13,6 +13,7 @@ import stat
 import zipfile
 from collections import defaultdict
 from pathlib import Path
+from typing import Any, Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
@@ -184,7 +185,7 @@ class RenamePage(QWidget):
             self.go.setEnabled(False)
             return
         self.table.setRowCount(len(plan))
-        targets = defaultdict(int)
+        targets: defaultdict[str, int] = defaultdict(int)
         for _, b in plan:
             targets[str(b).casefold() if IS_WINDOWS else str(b)] += 1
         sources = {str(a) for a, _ in plan}
@@ -373,8 +374,7 @@ class DuplicatesPage(QWidget):
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels([tr("Fichier"), tr("Taille"), tr("Modifié le")])
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.tree.itemDoubleClicked.connect(lambda it, _: it.data(0, Qt.ItemDataRole.UserRole) and
-                                            reveal(it.data(0, Qt.ItemDataRole.UserRole)))
+        self.tree.itemDoubleClicked.connect(self._reveal_item)
         lay.addWidget(self.tree, 1)
         btns = QHBoxLayout()
         for lab, fn in ((tr("Garder le plus ancien"), lambda: self.auto_check("old")),
@@ -398,9 +398,13 @@ class DuplicatesPage(QWidget):
             return
         o = self.form.values()
         self.tree.clear()
-        self.panel.start(lambda job: find_duplicates(job, [root], o["min"] * 1024, o["hidden"]), None, self.show)
+        self.panel.start(lambda job: find_duplicates(job, [root], o["min"] * 1024, o["hidden"]), None, self.show_groups)
 
-    def show(self, groups):
+    def _reveal_item(self, it: QTreeWidgetItem, _col: int) -> None:
+        if path := it.data(0, Qt.ItemDataRole.UserRole):
+            reveal(path)
+
+    def show_groups(self, groups):  # pas show() : ce serait remplacer QWidget.show
         self.tree.clear()
         waste = 0
         for g in groups:
@@ -422,8 +426,7 @@ class DuplicatesPage(QWidget):
 
     def auto_check(self, mode):
         for i in range(self.tree.topLevelItemCount()):
-            top = self.tree.topLevelItem(i)
-            kids = [top.child(k) for k in range(top.childCount())]
+            kids = _kids(self.tree.topLevelItem(i))
             paths = [Path(k.data(0, Qt.ItemDataRole.UserRole)) for k in kids]
             if mode == "none":
                 keep = None
@@ -439,8 +442,7 @@ class DuplicatesPage(QWidget):
     def do_trash(self):
         sel = []
         for i in range(self.tree.topLevelItemCount()):
-            top = self.tree.topLevelItem(i)
-            kids = [top.child(k) for k in range(top.childCount())]
+            kids = _kids(self.tree.topLevelItem(i))
             checked = [k for k in kids if k.checkState(0) == Qt.CheckState.Checked]
             if len(checked) == len(kids):
                 error(self, tr("Tous les exemplaires de « {name} » sont cochés : gardez-en au moins un.", name=Path(kids[0].data(0, Qt.ItemDataRole.UserRole)).name))
@@ -456,9 +458,11 @@ class DuplicatesPage(QWidget):
         self.panel.log(tr("🗑 {ok} fichier(s) mis à la corbeille.", ok=ok) + (tr(" Échecs : {len_errs}", len_errs=len(errs)) if errs else ""))
         for i in reversed(range(self.tree.topLevelItemCount())):
             top = self.tree.topLevelItem(i)
-            for k in reversed(range(top.childCount())):
-                if not Path(top.child(k).data(0, Qt.ItemDataRole.UserRole)).exists():
-                    top.removeChild(top.child(k))
+            if top is None:
+                continue
+            for kid in _kids(top):
+                if not Path(kid.data(0, Qt.ItemDataRole.UserRole)).exists():
+                    top.removeChild(kid)
             if top.childCount() < 2:
                 self.tree.takeTopLevelItem(i)
 
@@ -470,6 +474,20 @@ def glob_escape(name: str) -> str:
 
 
 DISK_MARGIN = 256 << 20  # octets laissés libres après une extraction
+
+
+def seven_zip_size(listing: str) -> int:
+    """Taille totale décompressée d'après « 7z l -slt » (lignes « Size = N » de chaque élément)."""
+    return sum(int(m) for m in re.findall(r"(?m)^Size = (\d+)\s*$", listing))
+
+
+def _kids(top: QTreeWidgetItem | None) -> list[QTreeWidgetItem]:
+    return [c for k in range(top.childCount()) if (c := top.child(k)) is not None] if top is not None else []
+
+
+def _cell_data(table: QTableWidget, row: int) -> str:
+    it = table.item(row, 0)
+    return it.data(Qt.ItemDataRole.UserRole) if it is not None else ""
 
 
 def check_room(size: int, dest: Path) -> None:
@@ -579,13 +597,16 @@ class ExtractArchives(BatchTool):
                                 "ou installez-le depuis le menu Aide › Composants…"))
             # mot de passe sur l'entrée standard (7-Zip le demande) : jamais visible dans la liste des processus
             try:
+                # taille décompressée annoncée par l'archive, avant d'écrire quoi que ce soit (bombe de décompression)
+                listing = job.exec_cmd([exe, "l", "-slt", "-y", str(path)], stdin_text=o["pw"] + "\n")
+                check_room(seven_zip_size(listing), out)
                 job.exec_cmd([exe, "x", "-y", f"-o{dest}", str(path)], stdin_text=o["pw"] + "\n")
             except ToolError as e:
                 if "password" in str(e).lower():
                     raise ToolError(tr("archive protégée : mot de passe manquant ou incorrect."))
                 raise
             return dest
-        single = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}
+        single: dict[str, Callable[..., Any]] = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}
         if ext in single and not zipfile.is_zipfile(path):
             import tarfile
 
@@ -870,9 +891,9 @@ class StoragePage(QWidget):
         self.usage.setText(tr("Disque : {human_size_used} utilisés sur {human_size_total} — {human_size_free} libres ({free} %)", human_size_used=human_size(du.used), human_size_total=human_size(du.total), human_size_free=human_size(du.free), free=du.free * 100 // du.total))
         hidden = self.form.values()["hidden"]
         self.root = root
-        self.panel.start(lambda job: scan_sizes(job, root, hidden), None, self.show)
+        self.panel.start(lambda job: scan_sizes(job, root, hidden), None, self.show_sizes)
 
-    def show(self, res):
+    def show_sizes(self, res):  # pas show() : ce serait remplacer QWidget.show
         dirs, files, count = res
         total = sum(s for _, s in dirs) or 1
         self.dirs.setRowCount(len(dirs))
@@ -892,7 +913,7 @@ class StoragePage(QWidget):
 
     def selected_files(self) -> list[Path]:
         rows = sorted({i.row() for i in self.files.selectedIndexes()})
-        return [Path(self.files.item(r, 0).data(Qt.ItemDataRole.UserRole)) for r in rows]
+        return [Path(_cell_data(self.files, r)) for r in rows]
 
     def reveal_sel(self):
         sel = self.selected_files()
@@ -901,7 +922,7 @@ class StoragePage(QWidget):
         else:
             rows = {i.row() for i in self.dirs.selectedIndexes()}
             for r in rows:
-                reveal(Path(self.dirs.item(r, 0).data(Qt.ItemDataRole.UserRole)) / "x")
+                reveal(Path(_cell_data(self.dirs, r)) / "x")
 
     def trash_sel(self):
         sel = self.selected_files()
@@ -912,7 +933,7 @@ class StoragePage(QWidget):
             return
         ok, errs = move_to_trash(sel)
         for r in reversed(range(self.files.rowCount())):
-            if not Path(self.files.item(r, 0).data(Qt.ItemDataRole.UserRole)).exists():
+            if not Path(_cell_data(self.files, r)).exists():
                 self.files.removeRow(r)
         self.panel.log(tr("🗑 {ok} fichier(s) mis à la corbeille.", ok=ok) + (tr(" Échecs : {len_errs}", len_errs=len(errs)) if errs else ""))
 
