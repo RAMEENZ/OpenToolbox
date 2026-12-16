@@ -199,7 +199,7 @@ jobs:
         if: always()
         run: |
           python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
-          python -m coverage report | tail -1
+          python -m coverage report | grep TOTAL
 
   release:
     # sur un tag v*, publie les trois archives (Windows, macOS, Linux) dans une « Release » GitHub
