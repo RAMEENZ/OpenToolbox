@@ -25,7 +25,7 @@ confirmé est signalé comme tel.
 | s2 | ✅ | attribut `Tool.icon` (prioritaire sur `ICONS`), 🗓️ pour `ics-event`, test « chaque outil a son icône » |
 | s3 | ✅ | `register()` refuse un identifiant en double ; test d'unicité |
 | s4 | ✅ | LibreOffice fourni cherché avant le système ; `shutil.which` avec un PATH sans « . » ni entrée vide |
-| s5 | ⚠️ partiel | `environment: release` sur le job de publication ; reste à faire sur GitHub (avec accord) : limiter l'environnement aux tags `v*`, y déplacer `OTB_SIGNING_KEY`, supprimer le secret du dépôt |
+| s5 | ✅ | `environment: release` sur le job de publication ; environnement limité aux tags `v*`, `OTB_SIGNING_KEY` déplacé dedans, secret du dépôt supprimé (2026-12-16) |
 | s6 | ✅ | `handle` → `handle` + `dispatch` (22 → 12 et 11) ; `run_batch` → `_process_one` (19 → 16) ; `DownloadPage.run` (24) → `download_links` + `_download_one` |
 | s7 | ✅ | mypy étendu à `components.py`, `theme.py`, `tools/workflow.py`, `tools/fichiers/essentiels.py`, `tools/media/ia.py` (33 fichiers, 0 erreur) ; corrigé au passage : deux méthodes `show()` qui masquaient `QWidget.show`, `move()` qui masquait `QWidget.move` |
 | s8 | ✅ | la recherche ne fait plus que masquer les grilles Favoris/Récents (`_show_quick`) |

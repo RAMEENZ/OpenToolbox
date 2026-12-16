@@ -6,6 +6,8 @@ l'historique Git.
 
 ## Non publié
 
+## 1.11.0
+
 **Fiabilité**
 - Journal des erreurs : une erreur inattendue est enregistrée (Aide › Journal des erreurs) au lieu de passer
   inaperçue dans la version installée ; une fenêtre la signale une fois.
