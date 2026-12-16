@@ -420,6 +420,7 @@ def http_get(url: str, timeout: float = 8) -> tuple[int, dict, bytes, float]:
 @register
 class NetworkTools(Tool):
     id = "network"
+    online = N_("interroge des serveurs (ping, DNS, ports, sites web)")
     name = "Outils réseau"
     category = "Système"
     description = "Adresses IP (locale et publique), résolution DNS, test d'un port, ping et vérification d'un site web."

@@ -738,6 +738,69 @@ class Server:
         return {"content": [{"type": "text", "text": "\n".join(lines)}], "structuredContent": structured}
 
 
+# --------------------------------------------------------------------------- aperçu
+
+
+class _Capture:
+    """Sortie du serveur gardée en mémoire (aperçu) au lieu d'être envoyée à un assistant."""
+
+    def __init__(self) -> None:
+        self.lines: list[bytes] = []
+
+    def write(self, data: bytes) -> None:
+        self.lines.append(data)
+
+    def flush(self) -> None:
+        pass
+
+
+def preview(compact: bool = False) -> dict:
+    """Exactement ce que l'assistant reçoit avec les réglages actuels : les réponses du vrai serveur à
+    « initialize » et « tools/list », plus les limites appliquées sans lui être décrites (dossiers, réseau,
+    fichiers d'origine). Ni réseau, ni processus séparé."""
+    out = _Capture()
+    server = Server(out, compact=compact)
+    server.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": PROTOCOLS[0]}})
+    server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    init, tools = (json.loads(line)["result"] for line in out.lines)
+    st = mcp_settings()
+    roots = effective_roots(st)
+    return {
+        "command": launch_command(compact),
+        "initialize": init,
+        "tools/list": tools,
+        "limits": {
+            "folders": roots or "aucune limite : tous les fichiers de l'ordinateur",
+            "network": "bloqué (aucune connexion, aucun téléchargement de composant)",
+            "modify_originals": bool(st["allow_modify"]),
+            "disabled_categories": sorted(st["disabled"]),
+            "settings_damaged": bool(st.get("damaged")),
+        },
+    }
+
+
+def preview_main(args: list[str]) -> int:
+    """OpenToolbox --mcp-preview [--compact] [fichier.json] : l'aperçu en JSON (sortie standard ou fichier)."""
+    from .core import headless_qt_env
+
+    headless_qt_env()
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([sys.argv[0], "-platform", "offscreen"])
+    app.setApplicationName(APP_NAME)
+    app.setOrganizationName(APP_NAME)
+    text = json.dumps(preview("--compact" in args), ensure_ascii=False, indent=2) + "\n"
+    dest = [a for a in args if not a.startswith("--")]
+    if dest:
+        Path(dest[0]).write_text(text, encoding="utf-8")
+    elif sys.stdout is not None:
+        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        sys.stdout.write(text)
+    else:  # exécutable fenêtré sous Windows : pas de console
+        return 2
+    return 0
+
+
 # --------------------------------------------------------------------------- point d'entrée
 
 

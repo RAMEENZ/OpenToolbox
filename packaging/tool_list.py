@@ -4,7 +4,9 @@
     python packaging/tool_list.py --check   # CI : échoue si docs/OUTILS.md ou les nombres du README sont périmés
 
 Les nombres vérifiés dans le README : le total (« 240 outils », plusieurs fois), celui de chaque catégorie
-(« <b>📄 PDF</b> — 40 outils ») et celui des outils exposés au serveur MCP (« 191 outils exposés »).
+(« <b>📄 PDF</b> — 40 outils »), celui des outils exposés au serveur MCP (« 191 outils exposés »), et ceux des
+outils hors ligne et en ligne (« 247 des 251 outils fonctionnent sans Internet », « Les 4 outils qui ont besoin
+d'Internet »), d'après Tool.online.
 """
 from __future__ import annotations
 
@@ -41,12 +43,16 @@ def render(tools) -> str:
     out = ["# Liste des outils", "",
            "<!-- Fichier généré par packaging/tool_list.py depuis le code : ne pas modifier à la main. -->", "",
            f"OpenToolbox compte **{len(tools)} outils**. La colonne MCP indique ceux qu'une IA peut appeler par le "
-           "serveur MCP (outils sans page interactive ; « Aide › Connecter à une IA »).", ""]
+           "serveur MCP (outils sans page interactive ; « Aide › Connecter à une IA »). La colonne 🌐 indique ceux "
+           f"qui ont besoin d'Internet ({sum(bool(t.online) for t in tools)}) ; tous les autres fonctionnent hors "
+           "ligne, ce que vérifie `tests/offline_test.py`, réseau coupé.", ""]
     for cat, icon in CATEGORIES:
         mine = [t for t in tools if t.category == cat]
-        out += [f"## {icon} {cat} ({len(mine)})", "", "| Outil | Identifiant | Description | MCP |", "|---|---|---|---|"]
+        out += [f"## {icon} {cat} ({len(mine)})", "", "| Outil | Identifiant | Description | MCP | 🌐 |",
+                "|---|---|---|---|---|"]
         for t in mine:
-            out.append(f"| {cell(t.name)} | `{t.id}` | {cell(t.description)} | {'✓' if mcp_tool(t) else ''} |")
+            net = f"🌐 {cell(t.online)}" if t.online else ""
+            out.append(f"| {cell(t.name)} | `{t.id}` | {cell(t.description)} | {'✓' if mcp_tool(t) else ''} | {net} |")
         out.append("")
     return "\n".join(out)
 
@@ -60,7 +66,18 @@ def readme_errors(tools) -> list[str]:
     errors = []
     total = len(tools)
     mcp = sum(mcp_tool(t) for t in tools)
-    for m in re.finditer(r"(\d+) outils( exposés)?", text):
+    online = sum(bool(t.online) for t in tools)
+    for m in re.finditer(r"(\d+) des (\d+) outils fonctionnent sans Internet", text):
+        if (int(m.group(1)), int(m.group(2))) != (total - online, total):
+            line = text[: m.start()].count("\n") + 1
+            errors.append(f"README.md:{line} : « {m.group(0)} » au lieu de {total - online} des {total}")
+    for m in re.finditer(r"(\d+) outils qui ont besoin d'Internet", text):
+        if int(m.group(1)) != online:
+            line = text[: m.start()].count("\n") + 1
+            errors.append(f"README.md:{line} : « {m.group(0)} » au lieu de {online}")
+    if not re.search(r"\d+ des \d+ outils fonctionnent sans Internet", text):
+        errors.append("README.md : « N des T outils fonctionnent sans Internet » introuvable")
+    for m in re.finditer(r"(\d+) outils( exposés)?(?! qui ont besoin)", text):
         n = int(m.group(1))
         line = text[: m.start()].count("\n") + 1
         before = text[text.rfind("\n", 0, m.start()) + 1: m.start()]

@@ -24,7 +24,7 @@ from opentoolbox.core import headless_qt_env, headless_qt_fonts  # noqa: E402
 headless_qt_env()
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-app = QApplication([])
+app = QApplication.instance() or QApplication([])  # déjà créée si importé par offline_test
 headless_qt_fonts()
 
 from opentoolbox import core  # noqa: E402
@@ -44,6 +44,19 @@ EXPECTED_REFUSALS = {
     "pdf-extract-images": "aucune image", "pdf-blank": "aucune page blanche", "audio-split-silence": "aucun silence",
     "split-file": "plus petit qu'un morceau", "pdf-split-bookmarks": "pas de signets",
     "transcribe": "aucune parole", "video-auto-subtitles": "aucune parole",
+    "ai-summarize": "trop court pour être résumé",  # modèle livré avec la version compilée (offline_test --app)
+}
+
+# réglages sans valeur par défaut (mot de passe, fichier, pages…) : sans eux, l'outil serait sauté.
+# Un nom de fichier désigne un fichier d'essai (make_fixtures).
+PW = "Motdepasse-123"
+FILLED: dict[str, dict] = {
+    "pdf-extract": {"pages": "1"}, "pdf-delete": {"pages": "1"}, "pdf-annotate": {"terms": "Total"},
+    "pdf-protect": {"pw": PW, "pw2": PW}, "encrypt": {"pw": PW, "pw2": PW}, "pdf-sign": {"image": "image.png"},
+    "img-caption": {"top": "Bonjour"}, "video-replace-audio": {"audio": "son.wav"},
+    "video-subtitles": {"sub": "sous-titres.srt"}, "video-music": {"music": "son.wav"},
+    "mail-merge": {"template": "notes.md"}, "replace-in-files": {"find": "Bonjour", "repl": "Salut"},
+    "secure-delete": {"confirm": True},  # efface la copie de travail, jamais le fichier d'essai
 }
 
 SAMPLE = "Bonjour le monde ! Texte d'essai avec accents : é à ç ; lien https://exemple.fr?utm_source=x.\nLigne 2 : 42."
@@ -97,19 +110,33 @@ def make_fixtures(d: Path) -> list[Path]:
                        check=True)
         subprocess.run([ff, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=f=330:d=4", str(d / "son.wav")],
                        check=True)
+        subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(d / "son.wav"), str(d / "son.mp3")], check=True)
     return sorted(p for p in d.iterdir() if p.is_file())
 
 
 def main() -> int:
-    only = set(sys.argv[1:])
+    counts, failures, _ = run(set(sys.argv[1:]))
+    print(f"{counts['ok']} réussis, {counts['refus']} refus explicites, {counts['ignoré']} ignorés, "
+          f"{len(failures)} ERREUR(S)")
+    return 1 if failures else 0
+
+
+def run(only: set[str] = frozenset(), skip: set[str] = frozenset(), on_tool=None):  # type: ignore[assignment]
+    """Lance chaque outil. Renvoie (compteurs, [(outil, erreur)], {outil ignoré: raison})."""
     base = Path(tempfile.mkdtemp(prefix="otb-smoke-"))
     (base / "entrees").mkdir()
     fixtures = make_fixtures(base / "entrees")
     failures, counts = [], {"ok": 0, "refus": 0, "ignoré": 0}
+    ignored: dict[str, str] = {}
     for t in load_all():
-        if only and t.id not in only:
+        if (only and t.id not in only) or t.id in skip:
             continue
+        if on_tool:
+            on_tool(t.id)
         o = {x.key: opt_default(x) for x in getattr(t, "options", [])}
+        kinds = {x.key: x.kind for x in getattr(t, "options", [])}
+        for k, v in FILLED.get(t.id, {}).items():
+            o[k] = str(base / "entrees" / v) if kinds.get(k) == "file" else v
         errors: list[str] = []
         try:
             if isinstance(t, GeneratorTool):
@@ -121,6 +148,7 @@ def main() -> int:
                 cands = [p for p in fixtures if not exts or p.suffix.lower().lstrip(".") in exts]
                 if not cands or t.validate(o):
                     counts["ignoré"] += 1
+                    ignored[t.id] = "pas de fichier d'essai adapté" if not cands else f"réglages : {t.validate(o)}"
                     continue
                 work = Path(tempfile.mkdtemp(dir=base, prefix=t.id + "-"))
                 n = max(t.min_files, 1)
@@ -133,8 +161,10 @@ def main() -> int:
                     inputs.append(q)
                 if t.accept_dirs and not exts:
                     inputs = [src]
-                if any(not get_component(k).installed() for k in t.needs_install(inputs, o)):
+                missing = [k for k in t.needs_install(inputs, o) if not get_component(k).installed()]
+                if missing:
                     counts["ignoré"] += 1
+                    ignored[t.id] = "composant absent : " + ", ".join(missing)
                     continue
                 job = Job(lambda j: None)
                 job.logged.connect(lambda m: m.startswith("✖") and errors.append(m))  # raison d'un fichier en échec
@@ -160,9 +190,7 @@ def main() -> int:
             failures.append((t.id, traceback.format_exc()[-1200:]))
             print(f"✖ {t.id}\n{failures[-1][1]}", flush=True)
     shutil.rmtree(base, ignore_errors=True)
-    print(f"{counts['ok']} réussis, {counts['refus']} refus explicites, {counts['ignoré']} ignorés, "
-          f"{len(failures)} ERREUR(S)")
-    return 1 if failures else 0
+    return counts, failures, ignored
 
 
 if __name__ == "__main__":

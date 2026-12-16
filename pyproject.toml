@@ -77,6 +77,7 @@ python_files = ["test_*.py"]
 files = ["opentoolbox/updater.py", "opentoolbox/mcp_server.py", "opentoolbox/core", "opentoolbox/checksums.py",
          "opentoolbox/i18n", "opentoolbox/__init__.py", "opentoolbox/__main__.py", "opentoolbox/ai_models.py",
          "opentoolbox/mcp_dialog.py", "opentoolbox/update_dialog.py", "opentoolbox/tools/__init__.py",
+         "opentoolbox/search.py", "opentoolbox/palette.py",
          "opentoolbox/tools/documents/conversion.py", "opentoolbox/tools/documents/office_bridge.py",
          "opentoolbox/tools/documents/office_natif.py", "opentoolbox/tools/documents/epub.py",
          "opentoolbox/tools/fichiers/effacement.py", "opentoolbox/tools/fichiers/dossiers.py",

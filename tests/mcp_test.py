@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -154,6 +155,37 @@ expect("compact : run_tool arguments liste", [call(1, "run_tool", {"name": "case
        compact=True)
 expect("compact : run_tool", [call(1, "run_tool", {"name": "case", "arguments": {"input_text": "a"}})], 1, False,
        compact=True)
+
+# aperçu « Voir ce que l'assistant reçoit » : identique à ce que répond le vrai serveur, lancé comme par un
+# assistant (processus séparé, mêmes préférences, lues sans être modifiées)
+def real_server(compact: bool) -> tuple[dict, dict]:
+    import subprocess
+
+    lines = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": m.PROTOCOLS[0]}},
+             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}]
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([sys.executable, "-m", "opentoolbox", "--mcp"] + (["--compact"] if compact else []),
+                       input="".join(json.dumps(x) + "\n" for x in lines), capture_output=True, text=True,
+                       encoding="utf-8", env=env, timeout=120, cwd=Path(__file__).resolve().parent.parent)
+    got = {x["id"]: x["result"] for x in map(json.loads, r.stdout.splitlines()) if "id" in x}
+    return got[1], got[2]
+
+
+app.setOrganizationName(m.APP_NAME)  # préférences de l'application, comme le serveur
+app.setApplicationName(m.APP_NAME)
+for compact in (False, True):
+    label = "aperçu MCP" + (" compact" if compact else "")
+    try:
+        p = m.preview(compact)
+        init, tools = real_server(compact)
+        if p["tools/list"] != tools:
+            failures.append(f"{label} : liste d'outils différente de celle du serveur")
+        if p["initialize"] != init:
+            failures.append(f"{label} : réponse « initialize » différente de celle du serveur")
+        if p["command"][-1] != ("--compact" if compact else "--mcp"):
+            failures.append(f"{label} : commande de lancement inattendue {p['command']}")
+    except Exception as e:  # noqa: BLE001
+        failures.append(f"{label} : {type(e).__name__}: {e}")
 
 for f in failures:
     print(f"✖ {f}")

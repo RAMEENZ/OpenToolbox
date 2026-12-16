@@ -25,7 +25,8 @@ jobs:
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: |
-          (sudo apt-get update || true) && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0
+          # libva : pages multimédia (micro, webcam, enregistrement d'écran) construites par offline_test
+          (sudo apt-get update || true) && sudo apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libva2 libva-drm2 libpulse0 libdrm2 libgl1 libxrandr2
           python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock && .venv/bin/pip install --no-deps --no-build-isolation -e .
           .venv/bin/pyinstaller --noconfirm opentoolbox.spec
           .venv/bin/python packaging/vendor.py dist/OpenToolbox
@@ -33,6 +34,8 @@ jobs:
           .venv/bin/python packaging/selftest.py dist/OpenToolbox
           .venv/bin/python packaging/launch_test.py dist/OpenToolbox/OpenToolbox
           QT_QPA_PLATFORM=offscreen .venv/bin/python tests/office_links_test.py dist/OpenToolbox
+          # « tout en local » : chaque outil, avec les composants et modèles livrés, dans un espace réseau vide
+          QT_QPA_PLATFORM=offscreen PYTHONIOENCODING=utf-8 .venv/bin/python tests/offline_test.py --app dist/OpenToolbox --strict
           install -m 755 packaging/install.sh dist/OpenToolbox/install.sh
           .venv/bin/python packaging/release_files.py dist/OpenToolbox OpenToolbox-linux-x86_64
       - name: Build (Windows)
@@ -130,6 +133,10 @@ jobs:
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/smoke_test.py
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
+      # hors ligne : dans le job build (Linux), sur la version compilée qui contient tous les composants ; ici,
+      # 7-Zip et les langues d'OCR s'installent encore au premier besoin
+      - run: python tests/search_test.py
+        env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
       - run: python tests/options_test.py
         timeout-minutes: 20
         env: { QT_QPA_PLATFORM: offscreen, PYTHONIOENCODING: utf-8 }
@@ -223,6 +230,8 @@ jobs:
       - name: Signature (clé du projet) et SHA256SUMS
         env: { OTB_SIGNING_KEY: "${{ secrets.OTB_SIGNING_KEY }}" }
         run: sh packaging/sign_release.sh artifacts "$GITHUB_REF_NAME"
+      - name: Empreintes SHA-256 dans les notes de version
+        run: python3 packaging/release_notes.py --checksums artifacts/SHA256SUMS.txt >> release-notes.md
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
         with: { subject-path: "artifacts/*.zip, artifacts/*.tar.gz" }
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3

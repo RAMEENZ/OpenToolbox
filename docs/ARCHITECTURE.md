@@ -9,6 +9,8 @@ opentoolbox/
 ├── __init__.py         numéro de version (source unique)
 ├── __main__.py         point d'entrée : interface, ou serveur MCP avec --mcp
 ├── app.py              fenêtre principale : accueil, recherche, favoris, préférences
+├── search.py           recherche d'outils sans Qt : classement, fautes de frappe, synonymes
+├── palette.py          recherche rapide Ctrl+K (outils et commandes des menus), sélection « Pour commencer »
 ├── theme.py            thème clair/sombre, couleurs des catégories, préférences (QSettings)
 ├── core/               briques communes (tout est réexporté par core/__init__.py)
 │   ├── base.py         sans interface : ToolError, chemins, find_exe, ffmpeg_safe, petits utilitaires
@@ -157,7 +159,9 @@ python tests/options_test.py        # chaque valeur de chaque option
 python tests/edge_test.py           # fichiers vides, aléatoires, tronqués, noms piégés ; textes hostiles
 python tests/text_fuzz_test.py      # outils de texte et générateurs : corpus d'entrées × chaque option (min et max)
 python tests/pages_test.py          # pages interactives : chaque champ à ses valeurs extrêmes
-python tests/app_test.py            # fenêtre principale : navigation, recherche, favoris, dépôt (préférences isolées)
+python tests/app_test.py            # fenêtre principale : navigation, recherche, palette, favoris, dépôt (préférences isolées)
+python tests/search_test.py         # recherche : classement, fautes de frappe, synonymes, rapidité
+python tests/offline_test.py --app <dossier dist> --strict   # réseau coupé : chaque outil hors ligne, aucune connexion
 python tests/mcp_test.py            # serveur MCP face à des messages malformés ou hostiles
 python tests/regress_test.py        # non-régression : chaque bug corrigé reste corrigé
 python tests/updater_test.py        # mise à jour, signature, mise à jour légère, copie de secours (sans réseau)

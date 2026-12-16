@@ -16,7 +16,7 @@ from ...core import (
 )
 from .. import register
 from ...core.model import _discard, _publish, _stage
-from ...i18n import tr
+from ...i18n import N_, tr
 
 CAT = "Vidéo et audio"
 VIDEO_EXT = ("mp4", "mov", "mkv", "avi", "webm", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "mts", "m2ts", "3gp", "ogv")
@@ -749,6 +749,7 @@ class MediaInfo(BatchTool):
 @register
 class DownloadVideo(Tool):
     id = "video-download"
+    online = N_("télécharge les vidéos depuis Internet")
     name = "Télécharger une vidéo"
     category = CAT
     description = ("Télécharge des vidéos ou leur audio depuis YouTube, Vimeo, X, Instagram, TikTok et des "

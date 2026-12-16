@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QTextEdit,
 )
 
-app = QApplication([])
+app = QApplication.instance() or QApplication([])  # déjà créée si importé par offline_test
 headless_qt_fonts()
 
 from opentoolbox.core import BatchTool, Tool  # noqa: E402
@@ -38,6 +38,7 @@ TEXTS = ["", " ", "-1", "0", "1e309", "NaN", "abc", "12,5", "9999999999999999999
          "<b>x</b>", "🎉 é ‮", "x" * 5000, "a\x00b", "/" + "x" * 300 + "/" + "y" * 300, "1/0", "((((((((((", "2026-02-30", "25:61"]
 
 errors: list[str] = []
+skipped: list[str] = []  # pages remplacées faute de bibliothèque système (offline_test --strict les refuse)
 current = [""]
 
 
@@ -96,11 +97,19 @@ def fuzz(page) -> int:
 
 
 def main() -> int:
-    only = set(sys.argv[1:])
+    pages, checks = run(set(sys.argv[1:]))
+    print(f"\n{pages} pages, {checks} changements de valeur, {len(errors)} ERREUR(S)")
+    return 1 if errors else 0
+
+
+def run(only: set[str] = frozenset(), skip: set[str] = frozenset(), on_tool=None) -> tuple[int, int]:  # type: ignore[assignment]
+    """Construit et remplit chaque page ; les erreurs vont dans errors. Renvoie (pages, changements de valeur)."""
     pages = checks = 0
     for t in load_all():
-        if only and t.id not in only:
+        if (only and t.id not in only) or t.id in skip:
             continue
+        if on_tool:
+            on_tool(t.id)
         if not isinstance(t, Tool) or isinstance(t, (BatchTool, TransformTool, GeneratorTool)):
             continue
         current[0] = t.id
@@ -115,11 +124,11 @@ def main() -> int:
             pump()
         except ImportError as e:  # bibliothèque système absente (CI Linux sans libva) : page de remplacement
             print(f"(ignoré, bibliothèque absente : {e})", flush=True)
+            skipped.append(f"{t.id} : bibliothèque absente ({e})")
         except Exception:  # noqa: BLE001
             hook(*sys.exc_info())
         print(f"· {t.id}", flush=True)
-    print(f"\n{pages} pages, {checks} changements de valeur, {len(errors)} ERREUR(S)")
-    return 1 if errors else 0
+    return pages, checks
 
 
 if __name__ == "__main__":
