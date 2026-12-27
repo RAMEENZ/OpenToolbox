@@ -14,11 +14,11 @@
   <a href="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml"><img src="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml/badge.svg" alt="Build"></a>
 </p>
 
-<h3 align="center">The free everyday toolbox that processes everything on your own computer.</h3>
+<h1 align="center">OpenToolbox</h1>
 
 <p align="center">
-Merge PDFs, compress videos, convert images, create an invoice, read the text of a scan,<br>
-calculate a loan… <b>251 tools</b> in a single app, with no ads, no account and no uploading your files to the Internet.
+<b>251 desktop tools</b> for Windows, macOS and Linux, in English and French.<br>
+Merge PDFs, resize a folder of photos or transcribe a recording on your computer. Free, with no ads or account.
 </p>
 
 <p align="center">
@@ -35,12 +35,27 @@ calculate a loan… <b>251 tools</b> in a single app, with no ads, no account an
 > **Langue / Language**; it applies the next time OpenToolbox starts. Some calculators (income tax, French
 > payroll, unemployment benefits…) follow French rules, as they were written for France.
 
+**[Installation](#installation)** · [Quick start](#quick-start) · [Tool catalog in French](docs/OUTILS.md) ·
+[Run from source](#run-from-source) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+
+## Quick start
+
+Press **Ctrl+K** to find a tool or drop files onto the home screen to see compatible tools.
+
+- **Merge PDFs** takes two or more files. Drag them into order, choose a file name and click **Run**.
+- In **Resize images**, choose **Longest side** and enter `1600`. Smaller images keep their size by default.
+- In **JSON formatter**, paste `{"b":2,"a":1}` and sort the keys to see the formatted result as you type.
+
+Open **File › Open results folder** to find the dated output folders. The default location is
+`Downloads/OpenToolbox` or `OpenToolbox` in your home folder if Downloads is missing. In **Preferences**
+you can change the location or save results alongside the originals.
+
 ## ✨ Why OpenToolbox?
 
 | | |
 |---|---|
-| 🔒 **Your files stay with you** | Everything is processed on your computer. No uploads, no account, no telemetry. |
-| 📦 **Nothing else to install** | FFmpeg, 7-Zip, OCR (28 languages), LibreOffice and the AI models are included: one download, and everything works offline, except the few tools whose job is to go online. |
+| 🔒 **Local processing** | The app runs on your computer without telemetry. If you connect an external assistant, it receives the results of its tool calls. |
+| 📦 **Full archive** | FFmpeg, 7-Zip, OCR, LibreOffice and AI models are included. Tools requiring Internet access display 🌐. |
 | 🧰 **251 tools, one app** | PDF, images, video, audio, documents, text, files, system and everyday calculations. |
 | ⚡ **Simple and fast** | Drop your files in and the app suggests the right tools. Batch processing, progress and cancel. |
 | 🇫🇷 **Made in France** | Numbers in words, VAT, IBAN/SIRET, public holidays, gross ↔ net salary, invoices… |
@@ -110,22 +125,24 @@ unit converter, date calculator, calculator, everyday calculations (VAT, percent
 
 </details>
 
-## 🚀 Installation
+## Installation
+
+The full archives include Python and the main components. Choose the archive for your system,
+[verify the download](#verify-the-download-recommended) and extract the entire archive before starting the app.
 
 ### Windows
 1. Download **[OpenToolbox-windows.zip](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-windows.zip)**.
 2. Right-click › **Extract All**, then run `OpenToolbox.exe` in the extracted folder.
 
-> Windows may show "Windows protected your PC": the app is not signed (code signing costs money).
-> Click **More info › Run anyway**.
+> Windows may display a SmartScreen warning. Check the archive's origin and checksum before allowing it to run.
+> Discard the archive if the checksum differs.
 
-### macOS (Apple Silicon Mac, M1 to M4, macOS 15 Sequoia or later)
+### macOS (Apple Silicon, macOS 15 or later)
 1. Download **[OpenToolbox-macos-arm64.zip](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-macos-arm64.zip)**
    and open it: **OpenToolbox.app** appears. Drag it into the **Applications** folder.
 2. First launch: since the app is not signed by Apple (signing costs money), macOS says
    "Apple could not verify…". Click **Done**, then open **System Settings › Privacy & Security**, scroll down to
    "OpenToolbox was blocked" and click **Open Anyway** (only once).
-3. *One-command alternative* (Terminal): `xattr -dr com.apple.quarantine /Applications/OpenToolbox.app`
 
 Microsoft Office for Mac is not used: conversions go through LibreOffice, which is included.
 
@@ -152,7 +169,7 @@ and in `SHA256SUMS.txt`.
    below as `opentoolbox.pem`, download the archive's `.sig2` file, then (macOS: `shasum -a 256` instead of
    `sha256sum`):
    ```sh
-   F=OpenToolbox-linux-x86_64.tar.gz; V=1.12.0   # archive name and version number
+   F=OpenToolbox-linux-x86_64.tar.gz; V=1.12.1   # archive name and version number
    printf '%s\n%s\n%s\n' "$F" "$V" "$(sha256sum "$F" | cut -d' ' -f1)" > message
    base64 -d "$F.sig2" > signature
    openssl pkeyutl -verify -pubin -inkey opentoolbox.pem -rawin -in message -sigfile signature
@@ -212,10 +229,11 @@ settings download their model the first time you pick them.
 
 ### 🔒 Security and privacy
 
-- **100% local processing**: your files never leave your computer. No telemetry, no account.
+- Conversions run on your computer. When you enable MCP, the assistant receives the requested results,
+  which may include text extracted from your files.
 - The only connections are the ones you ask for: network tools (speed test, video download, website check),
   update checks (with your consent) and optional models.
-- **Every downloaded file is verified** against its SHA-256 hash, from a pinned address: a modified or unexpected
+- **Components and models are verified** against their SHA-256 hashes. A modified or unexpected
   file is rejected and deleted. If a component's original address disappears, a backup copy hosted by the project
   is used, verified against the same hash.
 - **Updates** must carry the project's signature (see "Updates"): otherwise they are rejected.
@@ -225,6 +243,8 @@ settings download their model the first time you pick them.
 - When driven by an AI (MCP), OpenToolbox **never** goes online: web addresses and network shares are refused.
   By default, the AI can only reach your Documents, Desktop, Downloads, Pictures, Videos and Music folders
   (and the results folder); you can choose other folders, or lift the limit.
+  If you restrict access, include the results folder in your list or specify an allowed `output_dir`.
+  The same restrictions apply to dated output folders.
 
 ## 🎯 Ease of use
 
@@ -285,14 +305,30 @@ name to save it, required on Windows where the app has no console). A test check
 
 ### Run from source
 
+The project requires Python 3.12 or newer. Use Python 3.12 to match CI. You will need Git,
+`venv`, `pip` and a graphical session for the Qt interface.
+
 ```bash
-git clone https://github.com/RAMEENZ/OpenToolbox.git && cd OpenToolbox
-python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock   # Python 3.12, same versions as CI
-.venv/bin/pip install --no-deps --no-build-isolation -e .
-.venv/bin/python -m opentoolbox
+git clone https://github.com/RAMEENZ/OpenToolbox.git
+cd OpenToolbox
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --require-hashes -r requirements.lock
+python -m pip install --no-deps --no-build-isolation -e .
+python -m pip check
+python -m opentoolbox
 ```
 
-Details (other Python versions, tests) in [CONTRIBUTING.md](CONTRIBUTING.md) (in French).
+On Windows, use `py -3.12 -m venv .venv`, skip activation and replace `python` on the following lines
+with `.\.venv\Scripts\python.exe`. Use **Help › Components** to prepare external tools and models for offline use.
+
+```sh
+python -m opentoolbox --selftest selftest.txt
+python packaging/tool_list.py --check
+python tests/run_all.py mcp regress
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for other Python versions and tests.
 
 ### Build an executable
 
@@ -301,7 +337,7 @@ PyInstaller does not cross-compile: build each version **on its own system**.
 - **Linux**: `./build_linux.sh` produces `dist/OpenToolbox/` (with FFmpeg, 7-Zip and OCR) and a `.tar.gz` archive.
   `./install_linux.sh` installs it in the applications menu.
 - **Windows**: `powershell -ExecutionPolicy Bypass -File build_windows.ps1 -WithFFmpeg`.
-- **GitHub Actions**: every push runs the tests; every `v*` tag builds and checks the three versions, signs them
+- **GitHub Actions** runs tests on pull requests and pushes to `main`. Each `v*` tag builds and checks the three versions, signs them
   (`OTB_SIGNING_KEY` secret) and publishes them in a Release. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (in French).
 
 ### Add a tool

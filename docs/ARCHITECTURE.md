@@ -133,9 +133,11 @@ ouvert. `exposed_tools()` expose les `BatchTool`, `TransformTool` et `GeneratorT
 catégories autorisées ; `--compact` n'expose que `find_tools`, `get_tool_schema` et `run_tool`.
 
 Garde-fous (`local_path`) : chemins locaux uniquement (pas d'URL, pas de partage réseau), résolus puis comparés
-aux dossiers autorisés (choisis par l'utilisateur, sinon `default_roots()` : dossiers de documents et des
-résultats ; aucune limite seulement si la case est cochée) ; fichiers d'origine jamais modifiés sans l'option correspondante ; aucune
-vérification de mise à jour.
+aux dossiers autorisés. Sans choix explicite, `default_roots()` retient les dossiers de documents et celui des
+résultats. Seule la case « Aucune limite » permet d’abandonner cette restriction. Pour un lot, `dated_output_dir()`
+calcule la destination par défaut sans écrire sur le disque. `output_dir_path()` contrôle cette destination ou
+celle fournie par le client avant que `run_batch()` ne crée le dossier. Les options qui modifient les originaux
+requièrent l’autorisation de l’utilisateur. Le serveur ne vérifie pas les mises à jour.
 
 ## Construction et CI
 
@@ -143,8 +145,9 @@ vérification de mise à jour.
 
 | Déclencheur | Tâches |
 |---|---|
-| chaque envoi sur `main`, chaque pull request | `tests` : ruff, test de fumée, mise à jour, calculs, caviardage, liste des outils, mypy et pip-audit (bloquants, sous Linux) |
-| tag `v*` (ou manuel) | `build` sur Windows, macOS et Linux : PyInstaller, composants intégrés, autotest, démarrage réel, test des liens LibreOffice, archives ; puis `release` : signature, attestation de provenance, publication |
+| Envoi sur `main`, pull request, tag `v*` ou lancement manuel | `tests` sous Python 3.12 sur les trois systèmes, dont `pip check`, Ruff, scripts de tests et catalogues. Linux ajoute le lanceur, mypy et pip-audit. Le job `coverage` mesure la couverture sous Linux. |
+| Tag `v*` ou lancement manuel | `build` sur Windows, macOS et Linux avec PyInstaller, composants intégrés, autotest, démarrage réel, test des liens LibreOffice et archives. Linux ajoute le test hors ligne strict. Le job `components` teste l’installation à la demande. |
+| Tag `v*` uniquement | `release` attend `build` et `tests`, signe les archives, atteste leur provenance et publie la version. |
 
 Une exécution en échec déclenche `.github/workflows/retry.yml` : les jobs arrêtés par GitHub lui-même (aucune
 machine macOS libre, panne réseau pendant un téléchargement) sont relancés 15 minutes plus tard, au plus six fois, et la publication
@@ -160,6 +163,7 @@ python tests/edge_test.py           # fichiers vides, aléatoires, tronqués, no
 python tests/text_fuzz_test.py      # outils de texte et générateurs : corpus d'entrées × chaque option (min et max)
 python tests/pages_test.py          # pages interactives : chaque champ à ses valeurs extrêmes
 python tests/app_test.py            # fenêtre principale : navigation, recherche, palette, favoris, dépôt (préférences isolées)
+python tests/install_test.py        # Linux : installer le lanceur, repasser aux sources et retirer le raccourci
 python tests/search_test.py         # recherche : classement, fautes de frappe, synonymes, rapidité
 python tests/offline_test.py --app <dossier dist> --strict   # réseau coupé : chaque outil hors ligne, aucune connexion
 python tests/mcp_test.py            # serveur MCP face à des messages malformés ou hostiles
