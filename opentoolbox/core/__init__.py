@@ -31,6 +31,7 @@ from .base import (  # noqa: F401
     REGEX_TIMEOUT,
     current_job,
     data_dir,
+    dated_output_dir,
     downloads_dir,
     ffmpeg_safe,
     final_dir,

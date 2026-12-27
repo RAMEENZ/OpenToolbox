@@ -106,6 +106,9 @@ def corrupt_input(e: BaseException) -> bool:
 def run_batch(job: Job, tool: BatchTool, paths: list[Path], opts: dict, out: Path | None, beside: bool = False,
               install: list | None = None) -> list[Path]:
     """Traite paths avec tool (fichier par fichier ou d'un coup) ; utilisé par l'interface et le serveur MCP."""
+    if len(paths) < tool.min_files:
+        raise ToolError(tr("Ajoutez au moins {min_files} fichier{v}.", min_files=tool.min_files,
+                           v="s" if tool.min_files > 1 else ""))
 
     def target(p: Path) -> Path | None:
         if not tool.writes_output:
@@ -193,8 +196,11 @@ _PUBLISH_LOCK = threading.Lock()
 def _stage(d: Path | None) -> Path | None:
     if d is None:
         return None
-    d.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix=STAGE_PREFIX, dir=d))
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix=STAGE_PREFIX, dir=d))
+    except (OSError, ValueError) as e:
+        raise ToolError(tr("Dossier des résultats inutilisable : {e}", e=e)) from e
 
 
 def _discard(stage: Path | None, job: Job) -> None:

@@ -149,10 +149,8 @@ class UpdateDialog(QDialog):
         QDesktopServices.openUrl(QUrl(url))
 
     def reject(self):
-        if self.panel.job and self.panel.job.isRunning():
-            self.panel.cancel()
-            self.panel.job.wait(5000)
-        super().reject()
+        if not self.panel.defer_close(self):
+            super().reject()
 
 
 class AutoChecker(QObject):

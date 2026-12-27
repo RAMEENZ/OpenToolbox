@@ -11,12 +11,12 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
+    QAbstractItemView, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
     QToolButton, QVBoxLayout, QWidget,
 )
 
-from .base import APP_NAME, IS_MAC, IS_WINDOWS, child_env, human_size, make_output_dir, open_file, output_root, reveal
+from .base import APP_NAME, IS_MAC, IS_WINDOWS, child_env, dated_output_dir, human_size, open_file, output_root, reveal
 from .jobs import Job
 from .model import BatchTool, Opt, Tool, run_batch
 from ..i18n import N_, tr
@@ -863,6 +863,17 @@ class RunPanel(QWidget):
         if self.job:
             self.job.cancel()
 
+    def defer_close(self, dialog: QDialog) -> bool:
+        """Annuler sans bloquer Qt. Détruire le dialogue détruirait aussi son QThread encore actif."""
+        job = self.job
+        if not job or not job.isRunning():
+            return False
+        if dialog.isEnabled():
+            dialog.setEnabled(False)
+            job.finished.connect(dialog.reject)
+            job.cancel()
+        return job.isRunning()  # le travail peut s'être terminé juste avant la connexion du signal
+
 
 class BatchPage(QWidget):
     def __init__(self, tool: BatchTool):
@@ -934,7 +945,7 @@ class BatchPage(QWidget):
         elif beside:
             out = paths[0].parent
         else:
-            out = make_output_dir(self.tool.name)
+            out = dated_output_dir(self.tool.name)  # création dans run_batch, hors du fil de l'interface
         tool = self.tool
 
         def work(job: Job):

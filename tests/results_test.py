@@ -129,6 +129,16 @@ def image_tests():
     with Image.open(rot) as im:
         check("img-rotate : largeur et hauteur échangées", im.size == (800, 1200), im.size)
 
+    from opentoolbox.tools.workflow import run_chain
+
+    dest = BASE / "chaine"
+    steps = [(TOOLS[tid], {o.key: opt_default(o) for o in TOOLS[tid].options} | opts)
+             for tid, opts in (("img-resize", {"size": 600}), ("img-convert", {"fmt": "png"}))]
+    (result,) = run_chain(Job(lambda j: None), steps, [photo], dest)
+    with Image.open(result) as im:
+        check("chaîne : taille et format", im.size == (600, 400) and im.format == "PNG")
+    check("chaîne : seul le résultat final est publié", list(dest.iterdir()) == [result])
+
 
 # --------------------------------------------------------------------------- fichiers
 def file_tests():
@@ -151,6 +161,11 @@ def file_tests():
     (d / "y.txt").write_text("y")
     rename_pairs([(d / "x.txt", d / "y.txt"), (d / "y.txt", d / "x.txt")])
     check("renommage croisé", (d / "x.txt").read_text() == "y" and (d / "y.txt").read_text() == "x")
+    other = Path(tempfile.mkdtemp(dir=BASE))
+    (other / "x.txt").write_text("existant")
+    run("folder-compare", [d, other], copy=True)
+    check("comparaison : copie des manquants uniquement",
+          (other / "x.txt").read_text() == "existant" and (other / "y.txt").read_text() == "x")
 
 
 # --------------------------------------------------------------------------- texte

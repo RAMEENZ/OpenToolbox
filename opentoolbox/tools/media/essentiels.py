@@ -217,7 +217,9 @@ class TrimMedia(BatchTool):
         info = probe(path)
         dur = duration(info)
         start = parse_time(o["start"]) or 0.0
-        end = parse_time(o["end"]) or dur
+        end = parse_time(o["end"])
+        if end is None:
+            end = dur
         if end <= start:
             raise ToolError(tr("la fin doit être après le début."))
         length = end - start
@@ -343,7 +345,11 @@ class VideoToGif(BatchTool):
     def process(self, job, path, o, out):
         info = probe(path)
         start = parse_time(o["start"]) or 0
-        length = parse_time(o["dur"]) or max(duration(info) - start, 0)
+        length = parse_time(o["dur"])
+        if length is None:
+            length = max(duration(info) - start, 0)
+        if length <= 0:
+            raise ToolError(tr("durée invalide."))
         vf = (f"fps={o['fps']},scale={o['width']}:-1:flags=lanczos,split[s0][s1];"
               f"[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=5")
         dest = out_path(out, path, ".gif")

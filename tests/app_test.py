@@ -11,8 +11,10 @@ from __future__ import annotations
 import faulthandler
 import sys
 import tempfile
+import threading
 import traceback
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(errors="replace")  # console Windows cp1252 : un emoji ne fait plus planter le test
@@ -131,9 +133,51 @@ def check_mcp_preview(w) -> None:
             errors.append("aperçu MCP : un outil exposé manque dans la version lisible")
         PreviewDialog(w, data).deleteLater()
     d = McpDialog(w)
+    d.roots.setPlainText(SETTINGS)
     d.save()
+    saved = prefs().get("mcp/allowed_roots")
+    d.roots.setPlainText("relatif")
+    with patch("opentoolbox.mcp_dialog.error") as warning:
+        if d.save() or not warning.called or prefs().get("mcp/allowed_roots") != saved:
+            errors.append("MCP : un dossier invalide a remplacé la restriction précédente")
+    d.roots.clear()
     d.reject()
     d.deleteLater()
+
+
+def check_invalid_preferences(w) -> None:
+    d = appmod.PrefsDialog(w)
+    d.mode.setCurrentIndex(1)
+    d.root.setText("~otb-inconnu/fichier")
+    with patch.object(appmod.QMessageBox, "warning") as warning, patch.object(Path, "expanduser", side_effect=RuntimeError):
+        d.save()
+        if not warning.called or prefs().get("output/mode", "dated") != "dated":
+            errors.append("préférences : enregistrement partiel malgré un chemin invalide")
+    d.deleteLater()
+
+
+def check_dialog_cancel(w) -> None:
+    """Un travail qui tarde à s'arrêter doit garder son dialogue parent en vie."""
+    from opentoolbox.update_dialog import UpdateDialog
+
+    for dialog in (appmod.ComponentsDialog(w), UpdateDialog(w)):
+        release = threading.Event()
+        closed = []
+        dialog.rejected.connect(lambda: closed.append(True))
+        dialog.panel.start(lambda job: release.wait(10))
+        job = dialog.panel.job
+        try:
+            with patch.object(appmod.QMessageBox, "question", return_value=appmod.QMessageBox.StandardButton.Yes):
+                dialog.reject()
+            if not job.cancelled or closed:
+                errors.append(f"{type(dialog).__name__} : fermeture avant la fin de la tâche")
+        finally:
+            release.set()
+            job.wait()
+        app.processEvents()
+        if not closed:
+            errors.append(f"{type(dialog).__name__} : dialogue encore ouvert après annulation")
+        dialog.deleteLater()
 
 
 def main() -> int:
@@ -193,6 +237,8 @@ def main() -> int:
     for name, make in (("préférences", lambda: appmod.PrefsDialog(w)), ("composants", lambda: appmod.ComponentsDialog(w))):
         run(f"dialogue {name}", lambda make=make: make().reject())
     run("aperçu MCP (ce que l'assistant reçoit)", lambda: check_mcp_preview(w))
+    run("dossier de résultats invalide", lambda: check_invalid_preferences(w))
+    run("fermeture pendant une installation", lambda: check_dialog_cancel(w))
     run("raccourcis", lambda: None)
     run("fermeture", w.close)
     print(f"\nfenêtre principale : {len(w.tools)} outils parcourus, {len(errors)} ERREUR(S)")

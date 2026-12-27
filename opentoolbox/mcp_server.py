@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .core import (
-    APP_NAME, APP_VERSION, IS_WINDOWS, BatchTool, Cancelled, Job, Opt, Tool, ToolError, make_output_dir, run_batch,
+    APP_NAME, APP_VERSION, IS_WINDOWS, BatchTool, Cancelled, Job, Opt, Tool, ToolError, dated_output_dir, run_batch,
     fold, set_output_root,
 )
 
@@ -53,7 +53,7 @@ def mcp_settings() -> dict:
     def str_list(key: str) -> list[str] | None:
         try:
             v = json.loads(p.get(key, "[]") or "[]")
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         return v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None
 
@@ -93,17 +93,23 @@ def effective_roots(st: dict) -> list[str]:
     return [] if st.get("unrestricted") else (st["roots"] or default_roots())
 
 
-def set_allowed_roots(roots: list[str]) -> None:
+def resolved_root(raw: str) -> Path | None:
+    """Un chemin de préférence inutilisable ne doit ni arrêter le serveur, ni élargir les accès."""
+    if "\x00" in raw or raw.replace("\\", "/").startswith("//"):
+        return None
+    try:
+        p = Path(raw).expanduser()
+        return p.resolve() if p.is_absolute() else None
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def set_allowed_roots(roots: list[str], *, require_roots: bool = False) -> None:
     ALLOWED_ROOTS.clear()
     for r in roots:
-        p = Path(r).expanduser()
-        if not p.is_absolute():
-            continue
-        try:
-            ALLOWED_ROOTS.append(p.resolve())
-        except OSError:
-            pass
-    if roots and not ALLOWED_ROOTS:
+        if (p := resolved_root(r)) is not None:
+            ALLOWED_ROOTS.append(p)
+    if (roots or require_roots) and not ALLOWED_ROOTS:
         # des dossiers étaient demandés mais aucun n'est utilisable : tout refuser (et non « aucune limite »)
         ALLOWED_ROOTS.append(Path(os.devnull).resolve() / "aucun-dossier-autorise")
 
@@ -178,16 +184,18 @@ def opt_schema(o: Opt) -> dict:
 def local_path(raw: Any, what: str) -> Path:
     r"""Chemin local absolu venant de l'IA. Refuse les adresses web (FFmpeg les téléchargerait) et les chemins réseau
     Windows (\\serveur\partage : leur simple consultation envoie l'empreinte NTLM de l'utilisateur au serveur)."""
-    s = str(raw).strip()
+    if not isinstance(raw, str):
+        raise ToolError(f"{what} : chemin attendu sous forme de texte.")
+    s = raw.strip()
     if "\x00" in s:
         raise ToolError(f"{what} : chemin invalide (caractère nul).")
     unc = s.replace("/", "\\").startswith("\\\\")  # « \srv », « //srv », « /\srv »… : partage réseau
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", s) or unc:
         raise ToolError(f"{what} : seuls les fichiers locaux sont acceptés (pas d'adresse web ni de partage réseau).")
-    p = Path(s).expanduser()
-    if not p.is_absolute():
-        raise ToolError(f"{what} : chemin relatif refusé (« {s} ») ; donnez un chemin absolu.")
     try:
+        p = Path(s).expanduser()
+        if not p.is_absolute():
+            raise ToolError(f"{what} : chemin relatif refusé (« {s} ») ; donnez un chemin absolu.")
         inside = within_allowed(p)  # résolu : un lien symbolique ou « .. » ne fait pas sortir des dossiers autorisés
     except (OSError, ValueError, RuntimeError):
         raise ToolError(f"{what} : chemin invalide.")
@@ -246,7 +254,7 @@ def output_dir_path(raw: Any) -> Path:
     p = local_path(raw, "« output_dir »")
     try:
         r = p.resolve()
-    except OSError:
+    except (OSError, ValueError, RuntimeError):
         raise ToolError("« output_dir » : chemin invalide.")
     for d in _forbidden_outputs():
         if r == d or r.is_relative_to(d):
@@ -258,11 +266,20 @@ def output_dir_path(raw: Any) -> Path:
 def coerce(o: Opt, value: Any) -> Any:
     try:
         if o.kind == "bool":
+            if isinstance(value, (bool, int)) and value in (0, 1):
+                return bool(value)
             if isinstance(value, str):
-                return value.strip().lower() in ("1", "true", "oui", "yes", "vrai", "on")
-            return bool(value)
+                s = value.strip().lower()
+                if s in ("1", "true", "oui", "yes", "vrai", "on"):
+                    return True
+                if s in ("0", "false", "non", "no", "faux", "off"):
+                    return False
+            raise ToolError(f"« {o.key} » attend un booléen (true ou false).")
         if o.kind == "int":
-            v = int(float(value))
+            number = float(value)
+            if isinstance(value, bool) or not number.is_integer():
+                raise ValueError
+            v = int(number)
             if not o.minimum <= v <= o.maximum:
                 raise ToolError(f"« {o.key} » doit être entre {int(o.minimum)} et {int(o.maximum)}.")
             return v
@@ -277,8 +294,10 @@ def coerce(o: Opt, value: Any) -> Any:
                     return v
             allowed = ", ".join(json.dumps(_json_value(v), ensure_ascii=False) for v, _ in _choices(o))
             raise ToolError(f"valeur invalide pour « {o.key} » : {value!r}. Valeurs possibles : {allowed}")
-        if o.kind in ("file", "folder") and value:
+        if o.kind in ("file", "folder") and value not in (None, ""):
             return str(local_path(value, f"« {o.key} »"))
+        if o.kind == "password" and not isinstance(value, str):
+            raise ToolError(f"« {o.key} » attend du texte.")
         return "" if value is None else str(value)
     except (TypeError, ValueError, OverflowError):  # OverflowError : int(1e309)
         raise ToolError(f"valeur invalide pour « {o.key} » : {value!r}") from None
@@ -622,7 +641,7 @@ class Server:
 
     def start_call(self, rid: Any, params: dict) -> None:
         name = params.get("name")
-        args = params.get("arguments") or {}
+        args = params.get("arguments", {})
         if self.compact:
             if not isinstance(args, dict):
                 self.fail(rid, -32602, "« arguments » doit être un objet.")
@@ -643,7 +662,7 @@ class Server:
                         {"name": d["name"], "title": d["title"], "description": d["description"],
                          "inputSchema": d["inputSchema"]}, ensure_ascii=False, indent=1)}]})
                     return
-                name, args = target.name, args.get("arguments") or {}
+                name, args = target.name, args.get("arguments", {})
             else:
                 self.fail(rid, -32602, f"Outil inconnu : {name}")
                 return
@@ -673,8 +692,11 @@ class Server:
             return  # le client a annulé : pas de réponse
         except ToolError as e:
             result = self.error_result(str(e), job)
-        except Exception:  # noqa: BLE001
-            result = self.error_result(traceback.format_exc(limit=6), job)
+        except Exception as e:  # noqa: BLE001
+            # Le client ne doit pas recevoir les chemins du code ni les valeurs de l'exception.
+            if sys.stderr is not None:
+                traceback.print_tb(e.__traceback__, limit=6, file=sys.stderr)
+            result = self.error_result(f"Erreur interne de l'outil « {ex.name} » ({type(e).__name__}).", job)
         finally:
             self.jobs.pop(rid, None)
         if job.cancelled:
@@ -716,12 +738,9 @@ class Server:
                                 "(le serveur MCP ne télécharge rien lui-même).")
         out_dir: Path | None = None
         if t.writes_output:
-            raw = args.get("output_dir")
-            if raw:
-                out_dir = output_dir_path(raw)
-                out_dir.mkdir(parents=True, exist_ok=True)
-            else:
-                out_dir = make_output_dir(t.name)
+            # Même contrôle pour la destination par défaut, avant tout mkdir dans run_batch.
+            raw = args["output_dir"] if "output_dir" in args else str(dated_output_dir(t.name))
+            out_dir = output_dir_path(raw)
         job.segment(0, 1)
         results = run_batch(job, t, paths, opts, out_dir, False)
         files = [str(p) for p in results]
@@ -770,7 +789,7 @@ def preview(compact: bool = False) -> dict:
         "initialize": init,
         "tools/list": tools,
         "limits": {
-            "folders": roots or "aucune limite : tous les fichiers de l'ordinateur",
+            "folders": "aucune limite : tous les fichiers de l'ordinateur" if st.get("unrestricted") else roots,
             "network": "bloqué (aucune connexion, aucun téléchargement de composant)",
             "modify_originals": bool(st["allow_modify"]),
             "disabled_categories": sorted(st["disabled"]),
@@ -789,6 +808,7 @@ def preview_main(args: list[str]) -> int:
     app = QApplication.instance() or QApplication([sys.argv[0], "-platform", "offscreen"])
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_NAME)
+    _load_output_root()
     text = json.dumps(preview("--compact" in args), ensure_ascii=False, indent=2) + "\n"
     dest = [a for a in args if not a.startswith("--")]
     if dest:
@@ -858,6 +878,13 @@ def _block_network() -> None:
     socket.getaddrinfo = refuse  # type: ignore[assignment]
 
 
+def _load_output_root() -> None:
+    from .theme import prefs
+
+    root = prefs().get("output_root", "")
+    set_output_root(Path(root) if root else None)
+
+
 def serve() -> int:
     from . import components
 
@@ -876,12 +903,9 @@ def serve() -> int:
     app.setApplicationName(APP_NAME)
     app.setOrganizationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)
-    from .theme import prefs
-
-    root = prefs().get("output_root", "")
-    if root:
-        set_output_root(Path(root))
-    set_allowed_roots(effective_roots(mcp_settings()))
+    _load_output_root()
+    settings = mcp_settings()
+    set_allowed_roots(effective_roots(settings), require_roots=not settings.get("unrestricted"))
     server = Server(fout, compact="--compact" in sys.argv[1:])
     for raw in iter(fin.readline, b""):
         line = raw.strip()
