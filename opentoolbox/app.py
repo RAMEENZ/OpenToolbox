@@ -197,13 +197,12 @@ class ComponentsDialog(QDialog):
         self._run(work)
 
     def reject(self):
-        if self.panel.job and self.panel.job.isRunning():
+        if self.panel.job and self.panel.job.isRunning() and not self.panel.job.cancelled:
             if QMessageBox.question(self, tr("Composants"), tr("Une installation est en cours. L'annuler ?")) != \
                     QMessageBox.StandardButton.Yes:
                 return
-            self.panel.cancel()
-            self.panel.job.wait(5000)
-        super().reject()
+        if not self.panel.defer_close(self):
+            super().reject()
 
 
 def compatible_tools(tools: list[Tool], paths: list[Path]) -> list[Tool]:
@@ -584,21 +583,21 @@ class PrefsDialog(QDialog):
 
     def save(self):
         p = prefs()
-        p.set("output/mode", self.mode.currentData())
-        p.set("open_when_done", self.open_done.isChecked())
-        p.set("close_to_tray", self.to_tray.isChecked())
         root = self.root.text().strip()
         if root:
-            path = Path(root).expanduser()
             try:
+                path = Path(root).expanduser()
                 if not path.is_absolute():
                     raise OSError(tr("indiquez un chemin complet (par exemple C:\\Users\\vous\\Documents\\Résultats)."))
                 path.mkdir(parents=True, exist_ok=True)
-            except OSError as e:
+            except (OSError, ValueError, RuntimeError) as e:
                 QMessageBox.warning(self, tr("Préférences"), tr("Dossier des résultats inutilisable : {e}", e=e))
                 return
             set_output_root(path)
             p.set("output_root", str(path))
+        p.set("output/mode", self.mode.currentData())
+        p.set("open_when_done", self.open_done.isChecked())
+        p.set("close_to_tray", self.to_tray.isChecked())
         if self.theme.currentData() != p.get("theme", "system"):
             p.set("theme", self.theme.currentData())
         if self.lang.currentData() != saved_language():

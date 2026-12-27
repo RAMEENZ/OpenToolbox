@@ -3,13 +3,15 @@
 #   ./install.sh            installe (copie dans ~/.local/share/opentoolbox)
 #   ./install.sh --remove   désinstalle
 set -e
+: "${HOME:?Dossier personnel introuvable}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 APPDIR="$HOME/.local/share/opentoolbox"
 BIN="$HOME/.local/bin/opentoolbox"
 DESKTOP="$HOME/.local/share/applications/opentoolbox.desktop"
 ICON="$HOME/.local/share/icons/hicolor/256x256/apps/opentoolbox.png"
 if [ "${1:-}" = "--remove" ]; then
-  rm -rf "$APPDIR" "$BIN" "$DESKTOP" "$ICON"
+  rm -rf "$APPDIR"
+  rm -f "$BIN" "$DESKTOP" "$ICON"
   echo "OpenToolbox est désinstallé."
   exit 0
 fi
@@ -18,15 +20,16 @@ if [ "$HERE" != "$APPDIR" ]; then
   rm -rf "$APPDIR"
   cp -r "$HERE" "$APPDIR"
 fi
-ln -sf "$APPDIR/OpenToolbox" "$BIN"
+ln -sfT "$APPDIR/OpenToolbox" "$BIN"
 cp "$APPDIR/_internal/assets/icon.png" "$ICON"
+escaped=$(printf '%s' "$BIN" | sed 's/\\/\\\\\\\\/g; s/["$`]/\\\\&/g; s/%/%%/g')
 cat > "$DESKTOP" <<DESK
 [Desktop Entry]
 Type=Application
 Name=OpenToolbox
 GenericName=Boîte à outils
 Comment=PDF, images, vidéo, audio, documents, texte et fichiers
-Exec=$BIN %F
+Exec="$escaped" %F
 Icon=opentoolbox
 Terminal=false
 Categories=Utility;Office;AudioVideo;Graphics;

@@ -40,7 +40,6 @@ EXPECTED_REFUSALS = {
     "number-words": "nombre invalide", "chmod": "octaux", "subnet": "IPv4", "encrypt-text": "mot de passe",
     "htpasswd": "mot de passe", "cron": "5 champs", "split-expenses": "ligne incomprise",
     "punycode": "nom de domaine", "vcard": "au moins un nom", "stats": "pas un nombre",
-    "folder-compare": "deux dossiers",
     "pdf-extract-images": "aucune image", "pdf-blank": "aucune page blanche", "audio-split-silence": "aucun silence",
     "split-file": "plus petit qu'un morceau", "pdf-split-bookmarks": "pas de signets",
     "transcribe": "aucune parole", "video-auto-subtitles": "aucune parole",
@@ -114,6 +113,17 @@ def make_fixtures(d: Path) -> list[Path]:
     return sorted(p for p in d.iterdir() if p.is_file())
 
 
+def batch_inputs(tool: BatchTool, candidates: list[Path], work: Path) -> list[Path]:
+    """Copies indépendantes des fichiers d'essai, avec assez de dossiers pour comparer ou copier."""
+    src = work / "entree"
+    src.mkdir()
+    n = max(1, tool.min_files)
+    paths = [shutil.copy(p, src / f"{i}-{p.name}") for i, p in enumerate((candidates * n)[:n])]
+    if tool.accept_dirs and not tool.extensions:
+        return [src] + [Path(tempfile.mkdtemp(dir=work)) for _ in range(n - 1)]
+    return [Path(p) for p in paths]
+
+
 def main() -> int:
     counts, failures, _ = run(set(sys.argv[1:]))
     print(f"{counts['ok']} réussis, {counts['refus']} refus explicites, {counts['ignoré']} ignorés, "
@@ -151,16 +161,7 @@ def run(only: set[str] = frozenset(), skip: set[str] = frozenset(), on_tool=None
                     ignored[t.id] = "pas de fichier d'essai adapté" if not cands else f"réglages : {t.validate(o)}"
                     continue
                 work = Path(tempfile.mkdtemp(dir=base, prefix=t.id + "-"))
-                n = max(t.min_files, 1)
-                src = work / "entree"  # séparé de « sortie » : un outil ne doit pas retraiter ses propres résultats
-                src.mkdir()
-                inputs = []
-                for i, p in enumerate((cands * n)[:n]):
-                    q = src / f"{i}-{p.name}"
-                    shutil.copy(p, q)
-                    inputs.append(q)
-                if t.accept_dirs and not exts:
-                    inputs = [src]
+                inputs = batch_inputs(t, cands, work)
                 missing = [k for k in t.needs_install(inputs, o) if not get_component(k).installed()]
                 if missing:
                     counts["ignoré"] += 1

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 if hasattr(time, "tzset"):  # Linux, macOS : heure de Paris pour les cas de changement d'heure
     os.environ["TZ"] = "Europe/Paris"
@@ -156,8 +157,11 @@ for dis, roots in (('"Système"', "[]"), ("5", "[]"), ("[]", '"C:/Users/moi"'), 
     check(f"MCP réglages abîmés {dis} {roots}", st["damaged"] and len(st["disabled"]) >= 8)
 prefs().set("mcp/disabled_categories", "[]")
 prefs().set("mcp/allowed_roots", "[]")
-m.set_allowed_roots(["dossier/relatif"])
-check("MCP dossiers inutilisables", refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
+m.set_allowed_roots([], require_roots=True)
+check("MCP aucun dossier standard disponible", refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
+for bad_root in ("dossier/relatif", "~otb-inconnu/docs", str(Path.home() / "a\x00b")):
+    m.set_allowed_roots([bad_root])
+    check("MCP dossiers inutilisables", refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
 m.set_allowed_roots([])
 check("MCP sans limite", not refused(lambda: m.local_path(str(Path(__file__).resolve()), "f")))
 # sans dossier choisi : dossiers usuels, jamais tout le disque ; aucune limite seulement sur demande explicite
@@ -231,7 +235,7 @@ import subprocess  # noqa: E402
 import tarfile  # noqa: E402
 import zipfile  # noqa: E402
 
-from opentoolbox.core import Job  # noqa: E402
+from opentoolbox.core import Job, parse_time, run_batch, unique_path  # noqa: E402
 
 JOB = Job(lambda j: None)
 WORK = Path(tempfile.mkdtemp(prefix="otb-regress-review-"))
@@ -262,6 +266,64 @@ check("caviardage : préréglage IBAN", len(find_all(redaction_patterns({"iban":
 import lzma  # noqa: E402
 
 from opentoolbox.tools.fichiers import essentiels as fe  # noqa: E402
+
+# Les originaux et les fichiers étrangers au lot survivent à un conflit en deuxième passe.
+with tempfile.TemporaryDirectory() as tmp:
+    directory = Path(tmp)
+    a, b, busy = (directory / n for n in ("a.txt", "b.txt", "occupe.txt"))
+    old_tmp = directory / f".otb-rename-{os.getpid()}-0.txt"
+    old_undo = directory / f".otb-undo-{os.getpid()}-a.txt"
+    originals = {p: p.name.encode() for p in (a, b, busy, old_tmp, old_undo)}
+    for p, data in originals.items():
+        p.write_bytes(data)
+    try:
+        fe.rename_pairs([(a, b), (b, busy)])
+    except FileExistsError:
+        pass
+    else:
+        failures.append("renommage : destination occupée acceptée")
+    check("renommage annulé sans perte", set(directory.iterdir()) == set(originals)
+          and all(p.read_bytes() == data for p, data in originals.items()))
+    link = directory / "lien.txt"
+    try:
+        link.symlink_to(directory / "absent")
+    except OSError:
+        print("· lien symbolique impossible ici : cas ignoré")
+    else:
+        check("nom occupé par un lien cassé", unique_path(link) == directory / "lien (2).txt")
+        try:
+            fe.rename_pairs([(a, link)])
+        except FileExistsError:
+            pass
+        check("renommage : lien cassé préservé", link.is_symlink() and a.exists())
+
+    join = T["split-file"]
+    first = directory / "essai[1].001"
+    first.write_bytes(b"abc")
+    (directory / "essai[1].003").write_bytes(b"g")
+    (directory / "essai[1].autre.002").write_bytes(b"xyz")
+    check("recollage : morceau manquant", refused(lambda: join.process(JOB, first, {"mode": "join"}, directory)))
+    check("recollage : aucun résultat tronqué", not (directory / "essai[1]").exists())
+    second = directory / "essai[1].002"
+    second.write_bytes(b"def")
+    check("recollage : sélection du .001 obligatoire",
+          refused(lambda: join.process(JOB, second, {"mode": "join"}, directory)))
+    check("recollage complet", join.process(JOB, first, {"mode": "join"}, directory).read_bytes() == b"abcdefg")
+
+    check("lot combiné vide", refused(lambda: run_batch(JOB, T["zip"], [], {}, directory)))
+    check("destination occupée", refused(lambda: run_batch(JOB, T["zip"], [busy], {}, busy)))
+    check("lot individuel : destination occupée", refused(lambda: run_batch(JOB, join, [first], {"mode": "join"}, busy)))
+    check("destination occupée : refus prévu", not JOB.unexpected)
+    with patch("opentoolbox.core.model.tempfile.mkdtemp", side_effect=PermissionError("accès refusé")):
+        check("création du dossier de travail refusée", refused(lambda: run_batch(JOB, T["zip"], [busy], {}, directory)))
+
+check("temps : valeurs usuelles", [parse_time(v) for v in ("", "90", "1:30", "00:01:30,5")] == [None, 90, 90, 90.5])
+for value in ("nan", "inf", "1e309", "-1", "1:-2", "1:2:3:4", "1:60", "00:61:00"):
+    check(f"temps invalide {value}", refused(lambda: parse_time(value)))
+with patch("opentoolbox.tools.media.essentiels.probe", return_value={"format": {"duration": 12}}):
+    for tid, key in (("media-trim", "end"), ("video-gif", "dur")):
+        check(f"{tid} : zéro explicite refusé", refused(lambda: T[tid].process(
+            JOB, WORK / "test.mp4", {"start": "0", key: "0"}, WORK)))
 
 unzip = T["unzip"]
 z = WORK / "a.zip"
@@ -307,6 +369,19 @@ check("IMC en français", T["bmi"].generate(BMI).startswith("IMC : 22,9  (corpul
 
 # dossier déposé : nombre de fichiers plafonné, avec un message
 from opentoolbox.core import widgets as w  # noqa: E402
+
+# Le formulaire ne doit jamais persister de valeur confidentielle dans QSettings.
+for _t in T.values():
+    options = getattr(_t, "options", [])
+    check(f"clés uniques : {_t.id}", len({o.key for o in options}) == len(options))
+    passwords = [o.key for o in options if o.kind == "password"]
+    if passwords:
+        form = w.OptionsForm(options, memory_key=_t.id)
+        for key in passwords:
+            form.set_value(key, os.urandom(8).hex())
+        form._flush()
+        check(f"aucun mot de passe mémorisé : {_t.id}", not set(passwords).intersection(prefs().tool_options(_t.id)))
+        form.deleteLater()
 
 big = WORK / "gros"
 big.mkdir()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+import math
 import os
 import re
 import shutil
@@ -69,9 +70,14 @@ def safe_name(s: str) -> str:
     return s or "sans-nom"
 
 
-def make_output_dir(tool_name: str) -> Path:
+def dated_output_dir(tool_name: str) -> Path:
+    """Calcule le chemin sans le créer, notamment avant le contrôle des dossiers autorisés par MCP."""
     stamp = datetime.date.today().isoformat()
-    d = output_root() / f"{stamp} - {safe_name(tool_name)}"
+    return output_root() / f"{stamp} - {safe_name(tool_name)}"
+
+
+def make_output_dir(tool_name: str) -> Path:
+    d = dated_output_dir(tool_name)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -90,7 +96,8 @@ def unique_path(p: Path) -> Path:
     p = Path(p)
 
     def taken(c: Path) -> bool:
-        return c.exists() or final_dir(c).exists()
+        # Un lien dont la cible a disparu occupe toujours son nom.
+        return os.path.lexists(c) or os.path.lexists(final_dir(c))
 
     if not taken(p):
         return p
@@ -398,11 +405,17 @@ def parse_time(s: str) -> float | None:
         return None
     try:
         parts = [float(x) for x in s.split(":")]
+        if len(parts) > 3 or any(x < 0 or x >= 60 for x in parts[1:]) or parts[0] < 0:
+            raise ValueError
+        if not all(x.is_integer() for x in parts[:-1]):
+            raise ValueError
+        total = 0.0
+        for x in parts:
+            total = total * 60 + x
+        if not math.isfinite(total):
+            raise ValueError
     except ValueError:
-        raise ToolError(tr("Temps invalide : « {s} » (ex. 1:30 ou 00:01:30.5)", s=s))
-    total = 0.0
-    for x in parts:
-        total = total * 60 + x
+        raise ToolError(tr("Temps invalide : « {s} » (ex. 1:30 ou 00:01:30.5)", s=s)) from None
     return total
 
 

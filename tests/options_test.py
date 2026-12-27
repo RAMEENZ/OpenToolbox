@@ -16,7 +16,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke_test import SAMPLE, make_fixtures  # noqa: E402  (crée aussi l'application Qt sans fenêtre)
+from smoke_test import SAMPLE, batch_inputs, make_fixtures  # noqa: E402  (crée aussi l'application Qt sans fenêtre)
 
 from opentoolbox import core  # noqa: E402
 from opentoolbox.components import get_component  # noqa: E402
@@ -67,16 +67,7 @@ def run_one(t, o, fixtures, base: Path) -> None:
     if msg:
         raise ToolError(f"réglage refusé : {msg}")
     work = Path(tempfile.mkdtemp(dir=base, prefix=t.id + "-"))
-    src = work / "entree"
-    src.mkdir()
-    n = max(t.min_files, 1)
-    inputs = []
-    for i, p in enumerate((cands * n)[:n]):
-        q = src / f"{i}-{p.name}"
-        shutil.copy(p, q)
-        inputs.append(q)
-    if t.accept_dirs and not exts:
-        inputs = [src]
+    inputs = batch_inputs(t, cands, work)
     if any(not get_component(k).installed() for k in t.needs_install(inputs, o)):
         raise LookupError("composant absent")
     job = Job(lambda j: None)

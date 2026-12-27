@@ -14,11 +14,12 @@
   <a href="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml"><img src="https://github.com/RAMEENZ/OpenToolbox/actions/workflows/build.yml/badge.svg" alt="Construction"></a>
 </p>
 
-<h3 align="center">La boîte à outils du quotidien, gratuite, en français, qui traite tout sur votre ordinateur.</h3>
+<h1 align="center">OpenToolbox</h1>
 
 <p align="center">
-Fusionner des PDF, compresser des vidéos, convertir des images, créer une facture, lire le texte d'un scan,<br>
-calculer un prêt… <b>251 outils</b> réunis dans une seule application, sans publicité, sans compte et sans envoyer vos fichiers sur Internet.
+<b>251 outils</b> de bureau en français et en anglais, pour Windows, macOS et Linux.<br>
+Fusionnez des PDF, redimensionnez des photos par lots ou transcrivez un enregistrement sur votre ordinateur.<br>
+L’application est gratuite, sans compte et sans publicité.
 </p>
 
 <p align="center">
@@ -31,12 +32,32 @@ calculer un prêt… <b>251 outils</b> réunis dans une seule application, sans 
 
 ---
 
+**[Installation](#installation)** · [Premiers pas](#premiers-pas) · [Catalogue par catégorie](docs/OUTILS.md) ·
+[Depuis les sources](#lancer-depuis-les-sources) · [Architecture](#architecture) · [Contribuer](CONTRIBUTING.md)
+
+## Premiers pas
+
+Ouvrez **OpenToolbox**, puis utilisez **Ctrl+K** pour chercher un outil. Vous pouvez aussi déposer des fichiers
+sur l’accueil pour afficher les outils compatibles.
+
+| À faire | Étapes | Résultat |
+|---|---|---|
+| Assembler deux PDF | Ouvrez **Fusionner des PDF**, déposez les deux fichiers, faites-les glisser dans l’ordre souhaité et cliquez sur **Lancer**. | Avec le nom proposé, vous obtenez `Fusion.pdf`. |
+| Préparer des photos pour le Web | Dans **Redimensionner des images**, choisissez **Plus grand côté**, entrez `1600` et lancez le lot. | Une photo de 4 800 × 3 200 px passe à 1 600 × 1 067 px. Les petites images gardent leur taille par défaut. |
+| Mettre du JSON en forme | Dans **Formateur JSON**, collez `{"b":2,"a":1}` et cochez **Trier les clés**. | Le texte indenté commence par la clé `a` et se met à jour pendant la saisie. |
+
+**Où sont mes fichiers ?** Par défaut, les résultats vont dans un dossier daté par outil sous
+`Téléchargements/OpenToolbox` (ou `OpenToolbox` dans votre dossier personnel si le dossier de téléchargement
+est absent). **Fichier › Ouvrir le dossier des résultats** ouvre ce dossier de base. Dans **Préférences**
+(`Ctrl+,`), vous pouvez changer son emplacement ou enregistrer à côté des originaux. En cas de doublon,
+la fusion suivante crée par exemple `Fusion (2).pdf`.
+
 ## ✨ Pourquoi OpenToolbox ?
 
 | | |
 |---|---|
-| 🔒 **Vos fichiers restent chez vous** | Tout est traité sur votre ordinateur. Aucun envoi, aucun compte, aucune télémétrie. |
-| 📦 **Rien à installer** | FFmpeg, 7-Zip, l'OCR (28 langues), LibreOffice et les modèles d'IA sont inclus : un seul téléchargement, et tout fonctionne hors ligne, sauf les quelques outils dont c'est le rôle d'aller sur Internet. |
+| 🔒 **Traitement local** | L’application traite vos fichiers sur votre ordinateur, sans télémétrie. Si vous connectez un assistant externe, il reçoit les résultats des outils qu’il appelle. |
+| 📦 **Archive complète** | FFmpeg, 7-Zip, l’OCR, LibreOffice et des modèles d’IA sont inclus. Le symbole 🌐 signale les outils qui ont besoin d’Internet. |
 | 🧰 **251 outils, une seule application** | PDF, images, vidéo, audio, documents, texte, fichiers, système et calculs du quotidien. |
 | ⚡ **Simple et rapide** | Glissez vos fichiers, l'application propose les bons outils. Traitement par lots, progression et annulation. |
 | 🇫🇷 **Pensé en français** | Nombres en toutes lettres, TVA, IBAN/SIRET, jours fériés, salaire brut ↔ net, factures… |
@@ -57,6 +78,9 @@ calculer un prêt… <b>251 outils</b> réunis dans une seule application, sans 
 | ![Filtres photo](docs/screenshots/images.png) | ![Simulateur de prêt](docs/screenshots/loan.png) |
 
 ## 🧰 Les outils
+
+Explorez les huit catégories ci-dessous ou consultez le [catalogue généré depuis le registre](docs/OUTILS.md).
+Il indique le rôle de chaque outil, son identifiant, sa disponibilité via MCP et son éventuel besoin de connexion.
 
 <details>
 <summary><b>📄 PDF</b> — 40 outils</summary>
@@ -107,22 +131,28 @@ convertisseur d'unités, calculateur de dates, calculatrice, calculs du quotidie
 
 </details>
 
-## 🚀 Installation
+## Installation
+
+### Prérequis
+
+Les archives complètes contiennent Python et les composants de base. Choisissez celle de votre plateforme,
+[vérifiez le téléchargement](#vérifier-le-téléchargement-recommandé) puis extrayez **toute l’archive** avant
+de lancer l’application. Gardez l’exécutable avec ses dossiers de ressources.
+Pour développer, suivez plutôt les [instructions Python](#lancer-depuis-les-sources).
 
 ### Windows
 1. Téléchargez **[OpenToolbox-windows.zip](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-windows.zip)**.
 2. Clic droit › **Extraire tout**, puis lancez `OpenToolbox.exe` dans le dossier extrait.
 
-> Windows peut afficher « Windows a protégé votre ordinateur » : l'application n'est pas signée (la signature
-> est payante). Cliquez sur **Informations complémentaires › Exécuter quand même**.
+> Windows peut afficher un avertissement SmartScreen. Vérifiez la provenance et l’empreinte de l’archive
+> avant d’autoriser l’exécution. En cas de différence, supprimez l’archive.
 
-### macOS (Mac Apple Silicon M1 à M4, macOS 15 Sequoia ou plus récent)
+### macOS (Apple Silicon, macOS 15 ou plus récent)
 1. Téléchargez **[OpenToolbox-macos-arm64.zip](https://github.com/RAMEENZ/OpenToolbox/releases/latest/download/OpenToolbox-macos-arm64.zip)**
    et ouvrez-le : **OpenToolbox.app** apparaît. Faites-le glisser dans le dossier **Applications**.
 2. Premier lancement : l'application n'étant pas signée par Apple (la signature est payante), macOS affiche
    « Apple ne peut pas vérifier… ». Cliquez sur **Terminé**, puis ouvrez **Réglages Système › Confidentialité et
    sécurité**, descendez jusqu'à « OpenToolbox a été bloqué » et cliquez sur **Ouvrir quand même** (une seule fois).
-3. *Alternative en une commande* (Terminal) : `xattr -dr com.apple.quarantine /Applications/OpenToolbox.app`
 
 Microsoft Office pour Mac n'est pas piloté : les conversions passent par LibreOffice, inclus.
 
@@ -149,7 +179,7 @@ et dans `SHA256SUMS.txt`.
    enregistrez la clé publique ci-dessous dans `opentoolbox.pem`, téléchargez le fichier `.sig2` de l'archive,
    puis (macOS : `shasum -a 256` au lieu de `sha256sum`) :
    ```sh
-   F=OpenToolbox-linux-x86_64.tar.gz; V=1.12.0   # nom de l'archive et numéro de la version
+   F=OpenToolbox-linux-x86_64.tar.gz; V=1.12.1   # nom de l'archive et numéro de la version
    printf '%s\n%s\n%s\n' "$F" "$V" "$(sha256sum "$F" | cut -d' ' -f1)" > message
    base64 -d "$F.sig2" > signature
    openssl pkeyutl -verify -pubin -inkey opentoolbox.pem -rawin -in message -sigfile signature
@@ -212,10 +242,11 @@ facultatifs « modèle plus gros » ou « autre langue » téléchargent leur mo
 
 ### 🔒 Sécurité et confidentialité
 
-- **Traitement 100 % local** : vos fichiers ne quittent jamais l'ordinateur. Aucune télémétrie, aucun compte.
+- Les conversions sont effectuées sur votre ordinateur. Si vous activez MCP, l’assistant reçoit les résultats
+  demandés, qui peuvent inclure du texte extrait de vos fichiers.
 - Les seules connexions sont celles que vous demandez : outils réseau (test de débit, téléchargement de vidéo,
   vérification de site), vérification des mises à jour (avec votre accord) et modèles facultatifs.
-- **Chaque fichier téléchargé est vérifié** par son empreinte SHA-256, à une adresse figée : un fichier modifié
+- **Les composants et modèles téléchargés sont vérifiés** par leur empreinte SHA-256, à une adresse figée. Un fichier modifié
   ou inattendu est refusé et supprimé. Si l'adresse d'origine d'un composant disparaît, une copie de secours
   hébergée par le projet est utilisée, vérifiée par la même empreinte.
 - Les **mises à jour** doivent porter la signature du projet (voir « Mises à jour ») : sinon, elles sont refusées.
@@ -225,6 +256,8 @@ facultatifs « modèle plus gros » ou « autre langue » téléchargent leur mo
 - Piloté par une IA (MCP), OpenToolbox n'accède **jamais** au réseau : adresses web et partages réseau refusés.
   Par défaut, l'IA n'accède qu'à vos dossiers Documents, Bureau, Téléchargements, Images, Vidéos et Musique
   (et au dossier des résultats) ; vous pouvez choisir d'autres dossiers, ou lever la limite.
+  Si vous limitez l’accès à une liste de dossiers, incluez le dossier des résultats ou indiquez à l’assistant
+  une destination `output_dir` autorisée. Cette règle vaut aussi pour les résultats datés.
 
 ## 🎯 Ergonomie
 
@@ -285,23 +318,87 @@ est identique à ce que répond le vrai serveur.
 
 ### Lancer depuis les sources
 
-```bash
-git clone https://github.com/RAMEENZ/OpenToolbox.git && cd OpenToolbox
-python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock   # Python 3.12, versions de la CI
-.venv/bin/pip install --no-deps --no-build-isolation -e .
-.venv/bin/python -m opentoolbox
+Le projet déclare **Python 3.12 ou plus récent**. Utilisez **Python 3.12** pour reproduire les versions testées
+sur les trois systèmes en CI. Il faut Git, `venv`, `pip` et une session graphique pour l’interface Qt.
+Sous Ubuntu ou Debian, vérifiez la présence de `libegl1`, `libxkbcommon-x11-0` et `libxcb-cursor0`.
+
+```sh
+git clone https://github.com/RAMEENZ/OpenToolbox.git
+cd OpenToolbox
 ```
 
-Détails (autre version de Python, tests) dans [CONTRIBUTING.md](CONTRIBUTING.md).
+**Linux et macOS**
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install --require-hashes -r requirements.lock
+python -m pip install --no-deps --no-build-isolation -e .
+python -m pip check
+python -m opentoolbox
+```
+
+**Windows avec PowerShell** (sans activation du terminal)
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --require-hashes -r requirements.lock
+.\.venv\Scripts\python.exe -m pip install --no-deps --no-build-isolation -e .
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m opentoolbox
+```
+
+Depuis les sources, les exécutables externes, les langues d’OCR et les modèles d’IA se gèrent dans
+**Aide › Composants**. Préparez-les avant une utilisation hors connexion. Si vous avez créé l’environnement
+avec `uv venv` sans `pip`, utilisez `uv pip install` et `uv pip check` dans le dossier du projet.
+
+### Vérifier l’installation
+
+Avec l’environnement activé (ou le chemin complet vers son Python), les commandes suivantes fonctionnent
+sans ouvrir la fenêtre principale.
+
+```sh
+python -m opentoolbox --selftest autotest.txt
+python packaging/tool_list.py --check
+python tests/run_all.py mcp regress
+```
+
+Le rapport `autotest.txt` indique le nombre d’outils chargés, la présence du catalogue anglais, les moteurs d’IA
+et l’OCR. Pour lancer la suite complète, installez aussi les outils de développement.
+
+```sh
+python -m pip install --require-hashes -r requirements-dev.lock
+python -m pytest -n 4 -q
+```
+
+Les tests depuis les sources peuvent ignorer des traitements qui nécessitent un modèle absent.
+Le [guide de contribution](CONTRIBUTING.md) explique comment cibler un outil ou utiliser une autre version de Python.
+
+### Architecture
+
+| Point d’entrée | Rôle |
+|---|---|
+| [`__main__.py`](opentoolbox/__main__.py) et [`app.py`](opentoolbox/app.py) | Démarrage, fenêtre PySide6, recherche et préférences. |
+| [`tools/`](opentoolbox/tools/__init__.py) | Chargement des huit catégories et enregistrement des classes avec `@register`. |
+| [`core/`](opentoolbox/core/) | Options `Opt`, formulaires Qt, tâches `Job` et traitement des lots par `run_batch`. |
+| [`mcp_server.py`](opentoolbox/mcp_server.py) | Accès local par entrée et sortie standard, filtrage des outils et des chemins. |
+| [`components.py`](opentoolbox/components.py) et [`ai_models.py`](opentoolbox/ai_models.py) | Détection et installation des composants et modèles. |
+| [`tests/`](tests/) et [`packaging/`](packaging/) | Tests par outil, vérification des résultats, traductions, catalogue et construction des archives. |
+
+Un traitement par lots passe du formulaire ou du client MCP à `run_batch`. L’outil écrit dans un dossier de
+travail, puis le cœur publie les résultats sous des noms disponibles. Le [guide d’architecture](docs/ARCHITECTURE.md)
+détaille le parcours d’un lot, les mises à jour et la CI. L’[audit de la version 1.12.0](docs/AUDIT.md)
+recense les défauts reproduits, les corrections et les vérifications à relancer.
 
 ### Construire un exécutable
 
 PyInstaller ne fait pas de compilation croisée : construisez chaque version **sur son système**.
 
-- **Linux** : `./build_linux.sh` produit `dist/OpenToolbox/` (avec FFmpeg, 7-Zip et l'OCR) et une archive `.tar.gz`.
+- **Linux** : `./build_linux.sh` produit `dist/OpenToolbox/` avec les composants intégrés et une archive `.tar.gz`.
+  L’option `--light` omet l’intégration des composants et modèles.
   `./install_linux.sh` l'installe dans le menu des applications.
 - **Windows** : `powershell -ExecutionPolicy Bypass -File build_windows.ps1 -WithFFmpeg`.
-- **GitHub Actions** : chaque envoi lance les tests ; chaque tag `v*` construit et vérifie les trois versions,
+- **GitHub Actions** : les tests s’exécutent sur les pull requests et les envois sur `main`. Chaque tag `v*` construit et vérifie les trois versions,
   les signe (secret `OTB_SIGNING_KEY`) et les publie dans une Release. Voir [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### Ajouter un outil
@@ -309,7 +406,7 @@ PyInstaller ne fait pas de compilation croisée : construisez chaque version **s
 Chaque outil est une classe enregistrée avec `@register` dans `opentoolbox/tools/<catégorie>/*.py` (liste
 complète : [docs/OUTILS.md](docs/OUTILS.md), générée par `python packaging/tool_list.py`) :
 
-- `BatchTool` : liste de fichiers + options déclaratives (`Opt`) + `process()`. File d'attente, progression,
+- `BatchTool` : liste de fichiers + options déclaratives (`Opt`) + `process()` ou `process_all()` si `combine = True`. File d'attente, progression,
   annulation et dossier de sortie sont gérés automatiquement.
 - `TransformTool` : texte en entrée, résultat mis à jour en direct (`transform()`).
 - `GeneratorTool` : options puis `generate()`.

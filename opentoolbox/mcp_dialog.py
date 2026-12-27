@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
     QPushButton, QRadioButton, QTabWidget, QVBoxLayout,
 )
 
-from .core import IS_WINDOWS, mono_font
-from .mcp_server import launch_command, preview
+from .core import IS_WINDOWS, error, mono_font
+from .mcp_server import launch_command, preview, resolved_root
 from .theme import prefs
 from .tools import CATEGORIES
 from .i18n import N_, tr
@@ -185,7 +185,8 @@ class McpDialog(QDialog):
         self.how.setText(how)
 
     def show_preview(self):
-        self.save()  # l'aperçu suit les cases telles qu'elles sont cochées maintenant
+        if not self.save():
+            return
         dlg = PreviewDialog(self, preview(self.compact.isChecked()))
         try:
             dlg.exec()
@@ -193,18 +194,23 @@ class McpDialog(QDialog):
             dlg.deleteLater()
 
     def done(self, r):
-        self.save()
-        super().done(r)
+        if self.save():
+            super().done(r)
 
-    def save(self):
+    def save(self) -> bool:
+        roots = [ln.strip() for ln in self.roots.toPlainText().splitlines() if ln.strip()]
+        if not self.unrestricted.isChecked() and any(resolved_root(r) is None for r in roots):
+            error(self, tr("Dossiers accessibles : indiquez un chemin local absolu par ligne."))
+            self.roots.setFocus()
+            return False
         p = prefs()
         p.set("mcp/compact", self.compact.isChecked())
         p.set("mcp/client", self.client.currentData())
         p.set("mcp/allow_modify", self.modify.isChecked())
         p.set("mcp/unrestricted", self.unrestricted.isChecked())
         p.set("mcp/disabled_categories", json.dumps([n for n, cb in self.cats.items() if not cb.isChecked()]))
-        roots = [ln.strip() for ln in self.roots.toPlainText().splitlines() if ln.strip()]
-        p.set("mcp/allowed_roots", json.dumps([r for r in roots if Path(r).expanduser().is_absolute()]))
+        p.set("mcp/allowed_roots", json.dumps(roots))
+        return True
 
 
 def preview_summary(p: dict) -> str:

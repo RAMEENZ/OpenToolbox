@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core import (
-    BatchTool, FileList, Job, OptionsForm, RunPanel, Tool, ToolError, error, header, make_output_dir, panel, run_batch,
+    BatchTool, FileList, Job, OptionsForm, RunPanel, Tool, ToolError, dated_output_dir, error, header, panel, run_batch,
 )
 from . import REGISTRY, icon_for, register
 from ..i18n import tr
@@ -89,7 +89,6 @@ def run_chain(job: Job, steps: list[tuple[BatchTool, dict]], paths: list[Path], 
             if msg:
                 raise ToolError(tr("étape {k} « {name} » : {msg}", k=k, name=tool.name, msg=msg))
             out = final_out if last else Path(tmp) / f"etape{k}"
-            out.mkdir(parents=True, exist_ok=True)
             job.log(tr("— Étape {k}/{len_steps} : {name} ({len_files} fichier(s))", k=k, len_steps=len(steps), name=tool.name, len_files=len(files)))
             install = [c for c in map(get_component, tool.needs_install(files, opts)) if not c.installed()]
             refused = [c for c in install if c.key not in approved]
@@ -349,6 +348,6 @@ class WorkflowPage(QWidget):
             return
         approved = frozenset(c.key for c in missing)
         label = self.chain_combo.currentData() or tr("Chaîne d'actions")
-        out = make_output_dir(label if label.startswith("Chaîne") else tr("Chaîne - {label}", label=label))
+        out = dated_output_dir(label if label.startswith("Chaîne") else tr("Chaîne - {label}", label=label))
         self.panel.log(tr("Dossier de résultats : {out}", out=out))
         self.panel.start(lambda job: run_chain(job, steps, paths, out, approved), out)

@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import stat
+import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
@@ -142,7 +143,7 @@ class RenamePage(QWidget):
         if o["sort"] == "name":
             paths.sort(key=lambda p: p.name.casefold())
         elif o["sort"] == "date":
-            paths.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0)
+            paths.sort(key=lambda p: _mtime(p, 0))
         res = []
         for i, p in enumerate(paths):
             stem, ext = p.stem, p.suffix
@@ -194,7 +195,7 @@ class RenamePage(QWidget):
             self.table.setItem(r, 0, QTableWidgetItem(a.name))
             it = QTableWidgetItem(b.name)
             key = str(b).casefold() if IS_WINDOWS else str(b)
-            if targets[key] > 1 or (b.exists() and str(b) not in sources and b != a and not _same_file(a, b)):
+            if targets[key] > 1 or (os.path.lexists(b) and str(b) not in sources and b != a and not _same_file(a, b)):
                 it.setForeground(QBrush(QColor("#d33")))
                 it.setToolTip(tr("Conflit : ce nom existe déjà ou est utilisé deux fois."))
                 conflicts += 1
@@ -254,30 +255,35 @@ def _same_file(a: Path, b: Path) -> bool:
 def rename_pairs(pairs: list[tuple[Path, Path]]) -> None:
     """Renomme a → b pour chaque paire, en deux passes (noms temporaires) pour permettre les chaînes et
     permutations (1→2, 2→3…) et les changements de casse seule. En cas d'erreur, tout est remis en place."""
+    folders: dict[Path, Path] = {}
     tmp: list[tuple[Path, Path, Path]] = []
-    done: list[tuple[Path, Path]] = []
+    done = 0
     try:
         for i, (a, b) in enumerate(pairs):
-            t = a.with_name(f".otb-rename-{os.getpid()}-{i}{a.suffix}")
+            # Un dossier privé par répertoire source, sur le même disque que les originaux.
+            if a.parent not in folders:
+                folders[a.parent] = Path(tempfile.mkdtemp(prefix=".otb-rename-", dir=a.parent))
+            t = folders[a.parent] / str(i)
             a.rename(t)
             tmp.append((a, t, b))
-        for a, t, b in tmp:
-            if b.exists():
+        for _, t, b in tmp:
+            if os.path.lexists(b):
                 raise FileExistsError(tr("« {name} » existe déjà", name=b.name))
             t.rename(b)
-            done.append((a, b))
+            done += 1
     except OSError:
-        for a, b in reversed(done):
-            if b.exists():
-                b.rename(a.with_name(f".otb-undo-{os.getpid()}-{a.name}"))
+        # Revenir à la fin de la première passe avant de restaurer les noms (permutations).
+        for _, t, b in reversed(tmp[:done]):
+            b.rename(t)
         for a, t, _ in tmp:
-            if t.exists():
+            if not os.path.lexists(a):
                 t.rename(a)
-        for a, _ in done:
-            u = a.with_name(f".otb-undo-{os.getpid()}-{a.name}")
-            if u.exists():
-                u.rename(a)
         raise
+    finally:
+        for folder in folders.values():
+            # Ne jamais effacer les originaux si la restauration elle-même a échoué.
+            if not any(folder.iterdir()):
+                folder.rmdir()
 
 
 # --------------------------------------------------------------------------- doublons
@@ -1128,22 +1134,22 @@ class SplitJoinFile(BatchTool):
                     k += 1
             job.log(tr("{name} : {len_res} morceaux. Pour recoller, choisissez « {name2} ».", name=path.name, len_res=len(res), name2=res[0].name))
             return res
-        m = re.fullmatch(r"(.+)\.(\d{3})", path.name)
-        if not m:
+        if not path.name.endswith(".001") or path.name[:-4] in ("", ".", ".."):
             raise ToolError(tr("choisissez le premier morceau (fichier se terminant par .001)."))
-        base = m.group(1)
-        parts = []
-        k = 1
-        while (path.parent / f"{base}.{k:03d}").exists():
-            parts.append(path.parent / f"{base}.{k:03d}")
-            k += 1
-        if not parts:
-            raise ToolError(tr("morceau introuvable : {base}.001", base=base))
+        base = path.name[:-4]
+        # Vérifier toute la série avant d'écrire. Les numéros continuent après .999.
+        parts = sorted((p for p in path.parent.glob(f"{glob_escape(base)}.*")
+                        if re.fullmatch(r"[0-9]{3,}", p.name[len(base) + 1:])), key=lambda p: int(p.suffix[1:]))
+        if len(parts) < 2:
+            raise ToolError(tr("Il faut au moins deux morceaux pour reconstituer le fichier."))
+        for k, p in enumerate(parts, 1):
+            if p.suffix != f".{k:03d}" or p.is_symlink() or not p.is_file():
+                raise ToolError(tr("Morceau manquant ou invalide : {name}", name=f"{base}.{k:03d}"))
         sizes = [p.stat().st_size for p in parts]
-        if len(set(sizes[:-1])) > 1 or (len(sizes) > 1 and sizes[-1] > sizes[0]):
+        if not all(sizes) or len(set(sizes[:-1])) > 1 or sizes[-1] > sizes[0]:
             raise ToolError(tr("les morceaux n'ont pas tous la même taille : ils proviennent sans doute de plusieurs "
                             "découpages différents. Gardez uniquement ceux du même découpage."))
-        total = sum(p.stat().st_size for p in parts) or 1
+        total = sum(sizes)
         dest = unique_path(out / base)
         done = 0
         with open(dest, "wb") as fo:

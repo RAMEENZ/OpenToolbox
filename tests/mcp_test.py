@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -119,18 +120,28 @@ expect("ligne non UTF-8", [b"\xff\xfe\x00{"], 1, True)
 # appels d'outils
 expect("outil inconnu", [call(1, "nexiste-pas", {})], 1, True)
 expect("nom d'outil non texte", [call(1, ["case"], {})], 1, True)
-expect("arguments liste", [call(1, "case", [1])], 1, True)
+for invalid_args in ([1], [], False, 0, ""):
+    expect(f"arguments invalides {invalid_args!r}", [call(1, "uuid", invalid_args)], 1, True)
 expect("arguments texte", [call(1, "case", "x")], 1, True)
 expect("_meta texte", [call(1, "case", {"input_text": "a"}, _meta="x")], 1)
 expect("texte manquant", [call(1, "case", {})], 1, True)
 expect("texte non texte", [call(1, "case", {"input_text": 5})], 1, True)
 expect("texte correct", [call(1, "case", {"input_text": "abc"})], 1, False)
+with patch.object(m.Server, "execute", side_effect=ValueError("détail confidentiel")), patch("sys.stderr", io.StringIO()):
+    reply = expect("erreur interne", [call(1, "case", {"input_text": "abc"})], 1, True)
+    if "détail confidentiel" in str(reply):
+        failures.append("MCP : contenu de l'exception renvoyé au client")
 expect("entier infini", [call(1, "password", {"len": 1e309})], 1, True)
 expect("entier NaN", [call(1, "password", {"len": "nan"})], 1, True)
 expect("entier liste", [call(1, "password", {"len": [1]})], 1, True)
 expect("entier objet", [call(1, "password", {"len": {"a": 1}})], 1, True)
 expect("choix inexistant", [call(1, "hash-text", {"input_text": "a", "algo": "nexistepas"})], 1)
-expect("booléen texte", [call(1, "password", {"len": 12, "symbols": "peut-être"})], 1)
+for value in ("peut-être", [False], {"valeur": False}, 2, None):
+    expect(f"booléen invalide {value!r}", [call(1, "json", {"input_text": "{}", "sort": value})], 1, True)
+for value in (True, False, 1, 0, "oui", "false"):
+    expect(f"booléen valide {value!r}", [call(1, "json", {"input_text": "{}", "sort": value})], 1, False)
+expect("entier fractionnaire", [call(1, "password", {"len": 12.5})], 1, True)
+expect("mot de passe non textuel", [call(1, "hash-text", {"input_text": "test", "hmac": [1]})], 1, True)
 expect("option inconnue", [call(1, "case", {"input_text": "a", "nimporte": 1})], 1)
 expect("fichiers absents", [call(1, "pdf-info", {})], 1, True)
 expect("fichiers non liste", [call(1, "pdf-info", {"files": 5})], 1, True)
@@ -140,11 +151,35 @@ expect("adresse web", [call(1, "pdf-info", {"files": ["https://exemple.fr/a.pdf"
 expect("partage réseau", [call(1, "pdf-info", {"files": ["\\\\serveur\\partage\\a.pdf"]})], 1, True)
 expect("chemin relatif", [call(1, "pdf-info", {"files": ["a.pdf"]})], 1, True)
 expect("octet nul dans le chemin", [call(1, "pdf-info", {"files": ["C:/a\x00.pdf"]})], 1, True)
+expect("utilisateur inconnu", [call(1, "pdf-info", {"files": ["~otb-inconnu/f.pdf"]})], 1, True)
 with tempfile.TemporaryDirectory() as d:
     (Path(d) / "vide.pdf").write_bytes(b"")
     expect("PDF vide", [call(1, "pdf-info", {"files": [str(Path(d) / "vide.pdf")]})], 1, True)
     expect("dossier de sortie relatif", [call(1, "pdf-compress", {"files": [str(Path(d) / "vide.pdf")],
                                                                   "output_dir": "sortie"})], 1, True)
+    root = Path(d) / "autorise"
+    root.mkdir()
+    src = root / "notes.txt"
+    src.write_text("test", encoding="utf-8")
+    args = {"files": [str(src)]}
+    outside = Path(d) / "hors-limites"
+    m.set_allowed_roots([str(root)])
+    m.set_output_root(outside)
+    try:
+        expect("destination par défaut interdite", [call(1, "zip", args)], 1, True)
+        expect("destination explicite interdite", [call(1, "zip", {**args, "output_dir": str(outside)})], 1, True)
+        if outside.exists():
+            failures.append("MCP a créé un dossier avant de vérifier les autorisations")
+        expect("destination explicite autorisée", [call(1, "zip", {**args, "output_dir": str(root)})], 1, False)
+        m.set_output_root(root)
+        for invalid in (str(src), [], False):
+            expect("destination invalide", [call(1, "zip", {**args, "output_dir": invalid})], 1, True)
+        expect("destination datée autorisée", [call(1, "zip", args)], 1, False)
+        if len(list(root.rglob("*.zip"))) != 2 or src.read_text(encoding="utf-8") != "test":
+            failures.append("MCP : archives absentes ou original modifié")
+    finally:
+        m.set_output_root(None)
+        m.set_allowed_roots([])
 expect("deux appels même id", [call(7, "case", {"input_text": "a"}), call(7, "case", {"input_text": "b"})], 2)
 
 # mode compact
@@ -153,6 +188,7 @@ expect("compact : requête non texte", [call(1, "find_tools", {"query": ["x"]})]
 expect("compact : schéma inconnu", [call(1, "get_tool_schema", {"name": "x"})], 1, True, compact=True)
 expect("compact : run_tool arguments liste", [call(1, "run_tool", {"name": "case", "arguments": [1]})], 1, True,
        compact=True)
+expect("compact : tableau vide", [call(1, "run_tool", {"name": "uuid", "arguments": []})], 1, True, compact=True)
 expect("compact : run_tool", [call(1, "run_tool", {"name": "case", "arguments": {"input_text": "a"}})], 1, False,
        compact=True)
 

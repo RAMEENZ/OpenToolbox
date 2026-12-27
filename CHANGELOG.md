@@ -6,6 +6,21 @@ l'historique Git.
 
 ## Non publié
 
+## 1.12.1
+
+- Le serveur MCP vérifie aussi la destination par défaut avant de créer des fichiers. Si vous avez choisi
+  les dossiers accessibles, ajoutez le dossier des résultats ou demandez une destination autorisée.
+- Les réglages de dossiers invalides sont signalés avant l’enregistrement. Une destination indisponible
+  pendant un traitement par lots donne un message dans le journal.
+- Fermer la fenêtre des composants ou des mises à jour pendant un téléchargement laisse le temps à la tâche
+  de s’arrêter sans bloquer la fenêtre.
+- Le renommage par lot protège les noms temporaires et les liens cassés. Le réassemblage vérifie la suite
+  des morceaux à partir du fichier `.001` avant de créer le résultat.
+- Les outils multimédias signalent les temps invalides. Une fin ou une durée de zéro n’est plus interprétée
+  comme une demande de traiter tout le fichier.
+- Sous Linux, réinstaller depuis les sources conserve l’exécutable de la version compilée. Le raccourci
+  prend en charge les espaces dans le chemin du dossier personnel.
+
 ## 1.12.0
 
 **Trouver un outil**

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Boîte à outils de bureau multiplateforme : PDF, images, vidéo, audio, documents, texte, fichiers."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
     "PySide6>=6.6",
     "pypdf[crypto]>=5.0",
@@ -39,7 +39,7 @@ dependencies = [
 
 [project.optional-dependencies]
 heic = ["pillow-heif>=0.16"]
-build = ["pyinstaller>=6.5", "setuptools>=68"]  # setuptools : installation sans isolation (verrou)
+build = ["pyinstaller>=6.5", "setuptools>=77.0.3"]  # setuptools : installation sans isolation (verrou)
 
 [project.gui-scripts]
 opentoolbox = "opentoolbox.app:main"
